@@ -1,0 +1,9 @@
+# Private Android release signing material — never commit
+/signing/
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.base64.txt
+/local.properties
+**/local.properties

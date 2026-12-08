@@ -32115,13 +32115,20 @@ img, video { max-width: 100%; height: auto; }
       const key = `${anime.id}_s${seasonIdx}_ep${epNum}`;
       const nativeRec = directFile ? null : getNativeUriRecord(key);
       const vaultRec = (directFile || nativeRec) ? null : await getVideoFromVault(key);
+      const cloudDriveRec = (!directFile && !nativeRec && !vaultRec &&
+        typeof window.__v150FindDriveEpisodeFile === "function")
+        ? window.__v150FindDriveEpisodeFile(anime, seasonIdx, epNum) : null;
       const videoEl = document.getElementById("inAppVideo");
       const stageEl = document.getElementById("ytVideoStage");
       if (stageEl) stageEl.classList.remove("is-native-vlc-active");
 
       const playbackRecord = directFile
         ? { blob: directFile, fileName: directFile.name || "episode.mp4" }
-        : (nativeRec ? { uri: nativeRec.uri, fileName: nativeRec.fileName, size: nativeRec.size } : vaultRec);
+        : (nativeRec
+            ? { uri: nativeRec.uri, fileName: nativeRec.fileName, size: nativeRec.size }
+            : (vaultRec || (cloudDriveRec?.uri
+                ? { uri: cloudDriveRec.uri, fileName: cloudDriveRec.name || "Cloud Episode", size: Number(cloudDriveRec.size) || 0, source: "cloud" }
+                : null)));
 
       window._selectedEpNum = epNum;
       autoNextDismissedKey = "";
@@ -32155,7 +32162,7 @@ img, video { max-width: 100%; height: auto; }
       const chGenre = document.getElementById("ytChannelGenre"); if (chGenre) chGenre.textContent = anime.categoryName || "Anime";
       document.getElementById("ytWatchTitle").textContent = `${anime.title} — Episode ${epNum}`;
       document.getElementById("ytWatchSub").textContent = `${season.name} · Episode ${epNum} · ${
-        playbackRecord ? "Offline HD" : "Preview Mode"
+        cloudDriveRec ? "Google Drive" : (playbackRecord ? "Offline HD" : "Preview Mode")
       }`;
       const _upBtnLbl = document.getElementById("v1479BelowUploadLabel");
       const _upBtnEl = document.getElementById("v1479BelowUploadBtn");
@@ -38605,6 +38612,13 @@ img, video { max-width: 100%; height: auto; }
 
       window.__bitAnimeVaultCopyError = function(epKey, errMsg) {
         if (bannerEl) bannerEl.style.display = "none";
+        if (window.__v150PendingCloudDownloadKey === epKey) {
+          window.__v150PendingCloudDownloadKey = "";
+          const downloadBtn = document.getElementById("v150BelowDownloadBtn");
+          if (downloadBtn) downloadBtn.disabled = false;
+          const downloadLabel = document.getElementById("v150BelowDownloadLabel");
+          if (downloadLabel) downloadLabel.textContent = "Download Episode";
+        }
         showToast(errMsg || "Could not save video to Private App Vault.");
       };
 
@@ -50018,6 +50032,7 @@ img, video { max-width: 100%; height: auto; }
           return titleFromFile === wantedTitle || folderTitle === wantedTitle;
         }) || null;
       }
+      window.__v150FindDriveEpisodeFile = findDriveEpisodeFile;
 
       async function handleDownloadEpisodeAction() {
         const aId = (typeof currentPlayingContext !== "undefined" && currentPlayingContext.animeId) || (typeof currentDetailAnimeId !== "undefined" ? currentDetailAnimeId : null);

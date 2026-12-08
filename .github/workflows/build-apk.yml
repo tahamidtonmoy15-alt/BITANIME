@@ -83,6 +83,8 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.bitanime.pro' versionCode='${{ steps.meta.outputs.version_code }}' versionName='${{ steps.meta.outputs.version_name }}'"
           mkdir -p dist-apks
+          gradle -p android signingReport --no-daemon > dist-apks/SIGNING_REPORT.txt
+          grep -A 6 -B 2 'Variant: debug' dist-apks/SIGNING_REPORT.txt || true
           cp "$APK" "dist-apks/BitAnime-Pro-v${{ steps.meta.outputs.version_name }}-Debug.apk"
           (cd dist-apks && sha256sum *.apk > SHA256SUMS.txt)
 
@@ -152,6 +154,7 @@ jobs:
           path: |
             dist-apks/*.apk
             dist-apks/SHA256SUMS.txt
+            dist-apks/SIGNING_REPORT.txt
           if-no-files-found: error
           retention-days: 14
 

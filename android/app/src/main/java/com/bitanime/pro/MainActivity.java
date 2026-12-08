@@ -1070,7 +1070,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String getDriveFolderStatusJson() {
-            return getDriveFolderStatusJson().toString();
+            return MainActivity.this.getDriveFolderStatusJson().toString();
         }
 
         @JavascriptInterface
@@ -1084,8 +1084,8 @@ public class MainActivity extends AppCompatActivity {
             try {
                 Uri uri = getSavedDriveTreeUri();
                 if (uri != null) {
-                    int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-                    try { getContentResolver().releasePersistableUriPermission(uri, flags); } catch (Exception ignored) {}
+                    try { getContentResolver().releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+                    try { getContentResolver().releasePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception ignored) {}
                 }
                 getSharedPreferences(DRIVE_TREE_PREFS, MODE_PRIVATE).edit().remove(DRIVE_TREE_URI_KEY).apply();
                 emitDriveFolderChanged(getDriveFolderStatusJson());

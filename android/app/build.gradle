@@ -19,8 +19,8 @@ android {
         applicationId "com.bitanime.pro"
         minSdk 23
         targetSdk 35
-        versionCode 179
-        versionName "150.5"
+        versionCode 181
+        versionName "150.7"
 
         // Derive public GitHub Releases OTA endpoint from CI/environment (never hardcoded or guessed)
         def otaRepo = (System.getenv("BITANIME_OTA_REPO") ?: System.getenv("GITHUB_REPOSITORY") ?: "").trim()
@@ -73,6 +73,7 @@ dependencies {
     implementation 'androidx.core:core:1.15.0'
     implementation 'androidx.activity:activity:1.9.2'
     implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'com.google.android.gms:play-services-auth:21.6.0'
     implementation 'org.videolan.android:libvlc-all:3.6.0'
     implementation 'androidx.media3:media3-exoplayer:1.4.1'
     implementation 'androidx.media3:media3-ui:1.4.1'

@@ -65,6 +65,9 @@ import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 import java.io.File;
@@ -73,6 +76,8 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Locale;
 import org.videolan.libvlc.LibVLC;
 import org.videolan.libvlc.Media;
@@ -135,6 +140,7 @@ public class BitAnimeHybridPlayer {
     // State
     private int viewMode = VIEW_HIDDEN;
     private String sourcePath = "";
+    private Map<String, String> sourceRequestHeaders = Collections.emptyMap();
     private String videoTitle = "BitAnime Episode";
     private String activeDecoder = MODE_HW;
     private String externalSubPath = "";
@@ -390,6 +396,17 @@ public class BitAnimeHybridPlayer {
     }
 
     public void playMedia(String pathOrUri, String title, long resumeMs, String preferredDecoder, boolean startFullscreen) {
+        sourceRequestHeaders = Collections.emptyMap();
+        playMediaInternal(pathOrUri, title, resumeMs, preferredDecoder, startFullscreen);
+    }
+
+    public void playMediaWithHeaders(String pathOrUri, String title, long resumeMs, String preferredDecoder,
+                                     boolean startFullscreen, Map<String, String> requestHeaders) {
+        sourceRequestHeaders = requestHeaders == null ? Collections.emptyMap() : new HashMap<>(requestHeaders);
+        playMediaInternal(pathOrUri, title, resumeMs, preferredDecoder, startFullscreen);
+    }
+
+    private void playMediaInternal(String pathOrUri, String title, long resumeMs, String preferredDecoder, boolean startFullscreen) {
         if (pathOrUri == null || pathOrUri.trim().isEmpty()) return;
         sourcePath = pathOrUri.trim();
         videoTitle = (title != null && !title.trim().isEmpty()) ? title.trim() : "BitAnime Episode";
@@ -1536,6 +1553,11 @@ public class BitAnimeHybridPlayer {
         ImageView nextBtn = makeVectorBtn(R.drawable.ic_mx_next, 34, 7, 0, v -> callbacks.onEpisodeNavRequested("next"));
         miniBar.addView(nextBtn);
 
+        ImageView closeBtn = makeVectorBtn(R.drawable.ic_mx_close, 30, 7, Color.parseColor("#1AFFFFFF"), v -> closePlayer());
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(dp(30), dp(30));
+        closeLp.leftMargin = dp(4);
+        miniBar.addView(closeBtn, closeLp);
+
         // Live inset progress line cleanly curved inside floating pill
         miniProgressFill = new View(activity);
         miniProgressFill.setBackground(roundBg(Color.parseColor("#F43F5E"), 0, 2));
@@ -1925,6 +1947,7 @@ public class BitAnimeHybridPlayer {
         handler.removeCallbacks(blackScreenWatchdog);
         releaseEngines();
 
+        if (sourceRequestHeaders != null && !sourceRequestHeaders.isEmpty()) mode = MODE_HW;
         activeDecoder = mode;
         firstFrameRendered = false;
         requestedStartPos = Math.max(0L, startPosMs);
@@ -1945,7 +1968,13 @@ public class BitAnimeHybridPlayer {
             applyFitMode();
             applyZoomTransform();
 
-            exoPlayer = new ExoPlayer.Builder(activity).build();
+            DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                    .setAllowCrossProtocolRedirects(true)
+                    .setDefaultRequestProperties(sourceRequestHeaders == null ? Collections.emptyMap() : sourceRequestHeaders);
+            DefaultDataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(activity, httpFactory);
+            exoPlayer = new ExoPlayer.Builder(activity)
+                    .setMediaSourceFactory(new DefaultMediaSourceFactory(dataSourceFactory))
+                    .build();
             exoPlayerView.setPlayer(exoPlayer);
             exoPlayer.setPlaybackParameters(new PlaybackParameters(currentSpeed));
             exoPlayer.setRepeatMode(isLooping ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
@@ -1972,7 +2001,9 @@ public class BitAnimeHybridPlayer {
                         }
                     }
                     if ((hasV && !supV) || (hasA && !supA)) {
-                        if (!autoSwitchedToSw) {
+                        if (sourceRequestHeaders != null && !sourceRequestHeaders.isEmpty()) {
+                            showFatalError();
+                        } else if (!autoSwitchedToSw) {
                             autoSwitchedToSw = true;
                             long pos = Math.max(requestedStartPos, getCurrentPositionSafe());
                             handler.post(() -> startEngine(MODE_SW, pos));
@@ -1993,7 +2024,9 @@ public class BitAnimeHybridPlayer {
                 public void onIsPlayingChanged(boolean playing) { updatePlayIcons(playing); }
                 @Override
                 public void onPlayerError(@NonNull PlaybackException error) {
-                    if (!autoSwitchedToSw) {
+                    if (sourceRequestHeaders != null && !sourceRequestHeaders.isEmpty()) {
+                        showFatalError();
+                    } else if (!autoSwitchedToSw) {
                         autoSwitchedToSw = true;
                         long pos = Math.max(requestedStartPos, getCurrentPositionSafe());
                         startEngine(MODE_SW, pos);

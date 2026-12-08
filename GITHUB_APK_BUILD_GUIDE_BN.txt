@@ -1,33 +1,31 @@
-# BitAnime Pro v150.5 (Build 179) — GitHub Actions দিয়ে APK বানানোর সম্পূর্ণ গাইড
+# BitAnime Pro v150.7 (Build 181) — GitHub Actions APK Build
 
-এই ZIP ফাইলের ভেতর GitHub Actions থেকে সরাসরি Android APK বানানোর জন্য প্রয়োজনীয় সবকিছু দেওয়া আছে:
-- android/ (সম্পূর্ণ Android Gradle প্রজেক্ট, Java প্লেয়ার, LibVLC + ExoPlayer, নতুন লাল B আইকন, v150.5 index.html ও posters.manifest.json)
-- .github/workflows/build-apk.yml (অটোমেটিক APK বিল্ড ওয়ার্ফ্লো)
-- updates/latest.json ও docs/
+## Source rule
+এই build-এর একমাত্র Android source হলো `BitAnime_Pro_v150_7_GitHub_APK_Complete.zip`। Workflow ওই ZIP না পেলে Build fail করবে। অন্য পুরোনো ZIP বা repository-তে আগে থেকে থাকা `android/` folder fallback হিসেবে ব্যবহার হবে না।
 
-## ধাপ ১: ZIP এক্সট্র্যাক্ট করুন
-1. এই ZIP ফাইলটি কম্পিউটার বা ফোনে Extract (Unzip) করুন।
-2. নিশ্চিত হন যে ফোল্ডারের ভেতর সরাসরি `.github`, `android`, `tools`, `updates` এবং `posters.manifest.json` আছে।
+## Step 1 — ZIP upload
+1. GitHub repository `tahamidtonmoy15-alt/BITANIME` খুলুন।
+2. নিশ্চিত করুন branch `main`।
+3. `BitAnime_Pro_v150_7_GitHub_APK_Complete.zip` repository root-এ upload করুন।
+4. ZIP-এর `.github/workflows/build-apk.yml` ফাইলটি repository-তে `.github/workflows/build-apk.yml` পথেই রাখুন। GitHub website-এ hidden `.github` upload না হলে PC-তে ওই path দিয়ে file add/commit করুন।
 
-## ধাপ ২: GitHub রিপোজিটরিতে আপলোড করুন
-1. GitHub-এ নতুন একটি রিপোজিটরি খুলুন (অথবা আপনার পুরোনো APK রিপোজিটরিতে যান)।
-2. ব্রাউজার দিয়ে আপলোড করলে `.github` হিডেন ফোল্ডার বাদ পড়তে পারে—তাই সবচেয়ে ভালো হয় Git দিয়ে পুশ করা অথবা রিপোতে `.github/workflows/build-apk.yml` ফাইলটি নিশ্চিত করে আপলোড করা।
-3. সব ফাইল `main` ব্রাঞ্চে Commit/Push করুন।
+## Step 2 — Debug APK build
+1. Repository-এর **Actions** tab খুলুন।
+2. **Build BitAnime Pro v150.7 APK + OTA** workflow নির্বাচন করুন।
+3. **Run workflow** চাপুন; `publish_release` = `false` রাখুন।
+4. Run শেষ হয়ে Build job সবুজ হলে run খুলুন।
+5. **Artifacts** থেকে `BitAnime-Pro-v150.7-APKs` download করুন। ZIP extract করলে `BitAnime-Pro-v150.7-Debug.apk` পাবেন। এটি test build।
 
-## ধাপ ৩: GitHub Actions থেকে APK বিল্ড করুন
-1. রিপোজিটরির উপরের **Actions** ট্যাবে যান।
-2. বাম পাশে **Build & Publish BitAnime Pro v150.5 Android APK + OTA Release** সিলেক্ট করুন।
-3. ডান পাশে **Run workflow** → সবুজ **Run workflow** বাটনে ক্লিক করুন (Push করলেও অটো শুরু হবে)।
-4. ৩–৫ মিনিট অপেক্ষা করুন (সবুজ টিক ✓ চিহ্ন আসবে)।
-
-## ধাপ ৪: APK ডাউনলোড ও ইনস্টল করুন
-1. শেষ হওয়া Workflow Run-এর নামের ওপর ক্লিক করুন।
-2. নিচে **Artifacts** সেকশনে **BitAnime-Pro-v150.5-APKs** ডাউনলোড করুন।
-3. ডাউনলোড হওয়া ZIP আনজিপ করলে ভেতরে `BitAnime-Pro-v150.5-Debug.apk` পাবেন (সরাসরি যেকোনো Android ফোনে ইনস্টল করা যাবে)।
-
-## (ঐচ্ছিক) Signed Release APK + OTA Update চাইলে:
-রিপোজিটরির **Settings → Secrets and variables → Actions**-এ এই ৪টি Secret যোগ করে `publish_release: true` দিয়ে Run workflow চালালে Signed Release APK-ও তৈরি হয়ে GitHub Releases-এ চলে যাবে:
+## Step 3 — Signed Release / OTA
+Signed Release বানাতে একই পূর্বের Release keystore প্রয়োজন। Repository **Settings → Secrets and variables → Actions**-এ আগেই একই key দিয়ে এই secret চারটি configure থাকতে হবে:
 - `KEYSTORE_BASE64`
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+Google Drive setup-এর জন্য `docs/V150_7_PRIVATE_DRIVE_SETUP_BN.md` অনুসরণ করুন। Release key না থাকলে নতুন key বানিয়ে v150.6-এর ওপর update দেওয়ার চেষ্টা করবেন না—Android signature match না হলে in-place update ব্যর্থ হবে।
+
+Secrets যাচাই হওয়ার পরে workflow-তে `publish_release` = `true` নির্বাচন করে চালান, অথবা `v150.7` tag push করুন। সফল হলে GitHub Release-এ signed APK, `latest.json` ও SHA256SUMS প্রকাশ হবে; অ্যাপের Settings → App Update-এ বর্তমান OTA system সেই manifest দেখবে।
+
+## Note
+Build সবুজ না হওয়া পর্যন্ত APK তৈরি হয়েছে ধরে নেবেন না। Debug build সফল হওয়া মানেই signed OTA Release তৈরি হয়েছে এমন নয়।

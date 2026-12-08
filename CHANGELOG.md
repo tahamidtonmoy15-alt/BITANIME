@@ -1,3 +1,15 @@
+# BitAnime Pro v150.7 — Private Google Drive Cloud Sync
+
+- Added user-initiated Google Drive sign-in with the limited `drive.file` scope.
+- Added batch selection and upload for up to 100 videos at once.
+- Added filename parsing for Anime / Season / Episode, duplicate episode detection, and private Drive folder organization.
+- Added 8 MiB resumable chunk uploads with progress and server-confirmed resume offsets.
+- Added Cloud Library sync and authenticated native Media3 streaming without making videos public.
+- Kept the existing local vault, player controls, navigation and OTA updater.
+- Version: `150.7`; Version Code: `181`; Package: `com.bitanime.pro`.
+
+---
+
 # BitAnime Pro v134.0 — ID-LOCK (exact poster per season + full watch order)
 
 ## Root causes found

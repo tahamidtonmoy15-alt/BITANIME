@@ -1,42 +1,42 @@
-# BITANIME — Android Anime Watching App
+# BitAnime Pro v150.7 (Build 181)
 
-## Current Android source metadata
-- **Application ID / Package:** `com.bitanime.pro`
-- **Version name:** `150.5`
-- **Version code:** `179`
-- **minSdk / compileSdk / targetSdk:** `23 / 35 / 35`
-- **Build stack:** Java 17, Android Gradle Plugin 8.7.3, Gradle 8.11.1
-- **Playback libraries:** LibVLC 3.6.0 and AndroidX Media3 ExoPlayer 1.4.1
+Private-first Android anime library with native video playback, an offline vault, the existing in-app OTA updater, and Google Drive Cloud Sync.
 
-The Android project is in `android/`. The WebView application assets are in `android/app/src/main/assets/public/`.
+## App metadata
+- **Application ID:** `com.bitanime.pro`
+- **Version Name:** `150.7`
+- **Version Code:** `181` (upgrade code for v150.6 / 180)
+- **minSdk / compileSdk / targetSdk:** `23` / `35` / `35`
+- **Runtime:** Java 17, Gradle 8.11.1, LibVLC 3.6.0, Media3 ExoPlayer 1.4.1
 
-## GitHub Actions
-The repository includes two workflows:
+## v150.7 Cloud additions
+- Google Drive authorization is requested only after the user taps a Cloud action.
+- Only the least-privilege `drive.file` OAuth scope is requested.
+- Up to 100 selected videos can be uploaded in one batch.
+- Filenames with `S01E01`, `Season 1 Episode 01`, or `EP 01` patterns are parsed into Anime / Season / Episode metadata.
+- Files are organized as `BitAnime Cloud / Anime Title / Season NN`.
+- The app checks its own Cloud Library for an existing episode key before uploading, then syncs the private library into Downloads.
+- Uploads use Google Drive resumable upload in 8 MiB chunks. The app reads the server's `Range` acknowledgement before continuing.
+- Cloud videos stream in the native Media3 player with an OAuth bearer token. They are not made public and are not copied to phone storage unless the user separately saves an offline copy.
 
-- **Build BitAnime Android APK + OTA Release** (`.github/workflows/build-apk.yml`)
-  - A push to `main` that changes `android/**` or this workflow starts a Debug APK CI build.
-  - A manual run with `publish_release = false` builds a Debug APK artifact.
-  - A signed Release APK and GitHub Release OTA manifest are produced only after the four protected signing secrets are configured and a manual run selects `publish_release = true`.
-- **Bake BitAnime Offline Catalog** (`.github/workflows/bake-308-offline.yml`)
-  - Manually packages the generated offline catalog and poster reports.
+## Important Cloud limitations
+- `drive.file` lets the app manage files it creates (and files the user explicitly opens with the app); it does **not** give the app permission to scan every unrelated existing item in the user's Drive.
+- Duplicate detection is within the BitAnime-managed Cloud Library. A similarly named video elsewhere in Drive is not visible to this app until the user explicitly opens it with BitAnime.
+- Keep BitAnime open while a batch is uploading. The uploader can recover a network interruption while the current upload session remains active, but its session URI is not persisted across app process restarts.
+- Google access tokens are short-lived. BitAnime requests authorization again when the user starts another Cloud action.
+- Google Cloud OAuth configuration must be completed once for the exact Android package and signing-certificate SHA-1. See `docs/V150_7_PRIVATE_DRIVE_SETUP_BN.md`.
 
-Debug APKs are for testing only. Do not use a Debug APK as the permanent installation when you intend to receive in-place updates from the signed Release channel.
+## OTA and signing
+- The existing `BitAnimeOtaUpdater.java` flow is retained: fetch the release manifest, download with resume support, verify SHA-256 and signing identity, then hand off to Android's user-confirmed installer.
+- Package name is unchanged and version code is increased to 181 so Android can update an installed v150.6 / 180 build.
+- The release keystore is intentionally **not** included. For in-place OTA updates, configure the same release signing key already used by the installed app as protected GitHub Actions secrets. Do not generate a replacement key for an existing installation.
+- The workflow always builds a Debug APK for testing. It publishes a signed Release APK and `latest.json` only when the four release-signing secrets are valid and a release is explicitly requested.
 
-## In-app update design
-The Android source includes a native OTA updater that reads the latest manifest from this repository's GitHub Releases, verifies the downloaded APK checksum, package name, and signing identity, then opens Android's package installer. Android still requires the device owner to confirm installation.
+## Single-source GitHub build
+The workflow accepts exactly one source archive:
 
-For reliable in-place updates, every installed Release must keep the same application ID and release signing key, and each future build must use a higher `versionCode`. The first permanent install should be a signed Release build.
+`BitAnime_Pro_v150_7_GitHub_APK_Complete.zip`
 
-## Release signing security
-The release keystore is intentionally **not** stored in this public repository. For an app that has already been installed as a signed Release, use the **same original release keystore** that signed it—do not generate a replacement key. Keep a separate secure offline backup.
+It fails when that exact ZIP is missing or invalid. It does not scan old ZIP names and does not fall back to Android source files already present in the repository. The archive supplied with this project is the only Android source for the build.
 
-Configure these GitHub Actions secrets only from your private local keystore backup:
-- `KEYSTORE_BASE64`
-- `KEYSTORE_PASSWORD`
-- `KEY_ALIAS`
-- `KEY_PASSWORD`
-
-Never commit a keystore, Base64 keystore contents, passwords, OAuth client secrets, or other credentials. See [SECURITY_SIGNING.md](SECURITY_SIGNING.md).
-
-## Current status
-The source tree and CI workflows are present. GitHub Actions has successfully built a Debug APK artifact. A signed Release build and in-app OTA publishing still require the original release keystore secrets. Google Drive OAuth setup is in progress; the final Android OAuth client must use the release certificate fingerprint.
+See `GITHUB_APK_BUILD_GUIDE_BN.txt`, `BUILD_AND_INSTALL.md`, `docs/V150_7_PRIVATE_DRIVE_SETUP_BN.md`, and `docs/V150_7_CHANGELOG.md`.

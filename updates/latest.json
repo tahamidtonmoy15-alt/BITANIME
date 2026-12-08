@@ -1,14 +1,16 @@
 {
-  "versionName": "150.5",
-  "versionCode": 179,
-  "apkAssetName": "BitAnime-Pro-v150.5-Release-Signed.apk",
+  "versionName": "150.7",
+  "versionCode": 181,
+  "apkAssetName": "BitAnime-Pro-v150.7-Release-Signed.apk",
   "apkUrl": "REPLACE_BY_GITHUB_ACTIONS_WITH_HTTPS_RELEASE_URL",
   "apkSizeBytes": 0,
   "sha256": "REPLACE_BY_GITHUB_ACTIONS_WITH_REAL_64_CHAR_SHA256",
   "releaseNotes": [
-    "v150.5: Fixed #animeGrid leaking under Downloads & Weekly tabs (overrode html.v99 #animeGrid display:grid !important when hidden)",
-    "Separated Downloads card top-left '\u2193 EP' badge and top-right '\u2715' delete button (zero overlap)",
-    "Fixed Downloaded Episodes modal & Hindi Dub picker modal sizing/stacking (z-index 95 above bottom dock, centered 520px card on desktop, clean bottom sheet on mobile)"
+    "BitAnime Pro v150.7: Private Google Drive sign-in with the least-privilege drive.file scope.",
+    "Bulk upload up to 100 videos with Anime / Season / Episode filename detection and duplicate skipping.",
+    "Drive folders are organized as BitAnime Cloud / Anime / Season NN; uploads use resumable 8 MiB chunks and show progress.",
+    "Sync the private Cloud Library and stream uploaded episodes in the native Media3 player without making Drive files public.",
+    "Existing local vault, player controls, app navigation, and native OTA updater are retained."
   ],
   "minimumSupportedVersionCode": 94,
   "mandatory": false,

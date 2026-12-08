@@ -507,7 +507,7 @@ public class MainActivity extends AppCompatActivity {
                     if (takeFlags != 0) getContentResolver().takePersistableUriPermission(treeUri, takeFlags);
                     getSharedPreferences(DRIVE_TREE_PREFS, MODE_PRIVATE).edit()
                             .putString(DRIVE_TREE_URI_KEY, treeUri.toString()).apply();
-                    emitDriveFolderChanged(getDriveFolderStatusJson());
+                    emitDriveFolderChanged(MainActivity.this.getDriveFolderStatusJson());
                 } catch (Exception e) {
                     JSONObject status = new JSONObject();
                     try {

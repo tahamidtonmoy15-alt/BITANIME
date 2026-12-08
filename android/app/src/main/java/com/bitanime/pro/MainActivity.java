@@ -1088,7 +1088,7 @@ public class MainActivity extends AppCompatActivity {
                     try { getContentResolver().releasePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception ignored) {}
                 }
                 getSharedPreferences(DRIVE_TREE_PREFS, MODE_PRIVATE).edit().remove(DRIVE_TREE_URI_KEY).apply();
-                emitDriveFolderChanged(getDriveFolderStatusJson());
+                emitDriveFolderChanged(MainActivity.this.getDriveFolderStatusJson());
                 return true;
             } catch (Exception e) {
                 return false;

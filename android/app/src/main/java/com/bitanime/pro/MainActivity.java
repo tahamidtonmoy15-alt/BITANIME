@@ -946,6 +946,7 @@ public class MainActivity extends AppCompatActivity {
             Uri treeUri = getSavedDriveTreeUri();
             boolean connected = treeUri != null && hasPersistedDriveTreePermission(treeUri);
             out.put("connected", connected);
+            out.put("canUpload", connected && hasPersistedDriveTreeWritePermission(treeUri));
             out.put("folderName", "");
             out.put("provider", treeUri != null ? String.valueOf(treeUri.getAuthority()) : "");
             if (connected) {

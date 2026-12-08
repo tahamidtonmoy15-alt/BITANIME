@@ -1390,6 +1390,26 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public boolean downloadDriveDocumentNative(String uriString, String episodeKey, String fileName, long sizeBytes) {
+            try {
+                if (uriString == null || episodeKey == null || !episodeKey.matches("[a-zA-Z0-9._-]+_s[0-9]+_ep[0-9]+")) return false;
+                Uri treeUri = getSavedDriveTreeUri();
+                Uri documentUri = Uri.parse(uriString);
+                if (treeUri == null || !hasPersistedDriveTreePermission(treeUri)
+                        || !hasPersistedDriveTreeWritePermission(treeUri)
+                        || !"content".equalsIgnoreCase(documentUri.getScheme())
+                        || !treeUri.getAuthority().equals(documentUri.getAuthority())) return false;
+                String displayName = (fileName == null || fileName.trim().isEmpty())
+                        ? "BitAnime_Episode.mp4" : fileName.trim();
+                if (!isDriveVideoFile(displayName, "video/*")) return false;
+                copyVideoToPrivateVaultAsync(episodeKey, documentUri, displayName, Math.max(0L, sizeBytes));
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public boolean isNetworkOnline() { return checkDeviceOnline(); }
 
         @JavascriptInterface

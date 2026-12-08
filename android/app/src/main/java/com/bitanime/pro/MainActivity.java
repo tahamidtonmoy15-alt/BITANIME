@@ -18,6 +18,7 @@ import android.net.NetworkRequest;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.provider.DocumentsContract;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
@@ -59,15 +60,21 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 public class MainActivity extends AppCompatActivity {
     private static final int BITANIME_PICK_VIDEO_REQUEST = 41071;
     private static final int WEBVIEW_FILE_CHOOSER_REQUEST = 41072;
     private static final int BITANIME_PICK_SUBTITLE_REQUEST = 41073;
+    private static final int BITANIME_PICK_DRIVE_TREE_REQUEST = 41074;
+    private static final String DRIVE_TREE_PREFS = "bitanime_drive_tree";
+    private static final String DRIVE_TREE_URI_KEY = "selected_tree_uri";
 
     private WebView webView = null;
     private View contentRoot = null;
@@ -491,6 +498,28 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == BITANIME_PICK_DRIVE_TREE_REQUEST) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                Uri treeUri = data.getData();
+                int takeFlags = data.getFlags() &
+                        (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                try {
+                    if (takeFlags != 0) getContentResolver().takePersistableUriPermission(treeUri, takeFlags);
+                    getSharedPreferences(DRIVE_TREE_PREFS, MODE_PRIVATE).edit()
+                            .putString(DRIVE_TREE_URI_KEY, treeUri.toString()).apply();
+                    emitDriveFolderChanged(getDriveFolderStatusJson());
+                } catch (Exception e) {
+                    JSONObject status = new JSONObject();
+                    try {
+                        status.put("connected", false);
+                        status.put("error", "Could not keep access to the selected folder. Please select it again.");
+                    } catch (Exception ignored) {}
+                    emitDriveFolderChanged(status);
+                }
+            }
+            return;
+        }
+
         if (requestCode == WEBVIEW_FILE_CHOOSER_REQUEST) {
             if (filePathCallback != null) {
                 Uri[] results = null;
@@ -859,8 +888,218 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) { return false; }
     }
 
+    private Uri getSavedDriveTreeUri() {
+        try {
+            String raw = getSharedPreferences(DRIVE_TREE_PREFS, MODE_PRIVATE)
+                    .getString(DRIVE_TREE_URI_KEY, "");
+            return raw == null || raw.trim().isEmpty() ? null : Uri.parse(raw);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private boolean hasPersistedDriveTreePermission(Uri treeUri) {
+        if (treeUri == null) return false;
+        try {
+            for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+                if (treeUri.equals(permission.getUri()) && permission.isReadPermission()) return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private JSONObject getDriveFolderStatusJson() {
+        JSONObject out = new JSONObject();
+        try {
+            Uri treeUri = getSavedDriveTreeUri();
+            boolean connected = treeUri != null && hasPersistedDriveTreePermission(treeUri);
+            out.put("connected", connected);
+            out.put("folderName", "");
+            out.put("provider", treeUri != null ? String.valueOf(treeUri.getAuthority()) : "");
+            if (connected) {
+                String rootId = DocumentsContract.getTreeDocumentId(treeUri);
+                Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
+                try (Cursor c = getContentResolver().query(rootDoc,
+                        new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                                DocumentsContract.Document.COLUMN_MIME_TYPE},
+                        null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        int nameCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+                        int mimeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
+                        if (nameCol >= 0) out.put("folderName", c.getString(nameCol));
+                        if (mimeCol >= 0) out.put("mimeType", c.getString(mimeCol));
+                    }
+                } catch (Exception ignored) {}
+            } else if (treeUri != null) {
+                out.put("error", "Folder permission is no longer available. Connect the folder again.");
+            }
+        } catch (Exception e) {
+            try { out.put("connected", false); out.put("error", "Could not read Drive folder status."); }
+            catch (Exception ignored) {}
+        }
+        return out;
+    }
+
+    private void emitDriveFolderChanged(JSONObject status) {
+        if (status == null) return;
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            webView.evaluateJavascript(
+                    "if(window.__bitAnimeDriveFolderChanged){window.__bitAnimeDriveFolderChanged("
+                            + JSONObject.quote(status.toString()) + ");}", null);
+        });
+    }
+
+    private void openDriveFolderPicker() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(intent, BITANIME_PICK_DRIVE_TREE_REQUEST);
+        } catch (Exception e) {
+            JSONObject status = new JSONObject();
+            try {
+                status.put("connected", false);
+                status.put("error", "This device does not provide a folder picker.");
+            } catch (Exception ignored) {}
+            emitDriveFolderChanged(status);
+        }
+    }
+
+    private boolean isDriveVideoFile(String name, String mimeType) {
+        if (mimeType != null && mimeType.toLowerCase(java.util.Locale.US).startsWith("video/")) return true;
+        String lower = name == null ? "" : name.toLowerCase(java.util.Locale.US);
+        return lower.endsWith(".mp4") || lower.endsWith(".mkv") || lower.endsWith(".webm")
+                || lower.endsWith(".mov") || lower.endsWith(".m4v") || lower.endsWith(".avi")
+                || lower.endsWith(".ts") || lower.endsWith(".ogv") || lower.endsWith(".mpeg")
+                || lower.endsWith(".mpg") || lower.endsWith(".3gp");
+    }
+
+    private void scanDriveFolder(Uri treeUri, String parentDocumentId, String relativePath,
+                                 JSONArray output, Set<String> visited, int[] visitedCount,
+                                 int depth) {
+        if (depth > 12 || visitedCount[0] >= 12000) return;
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocumentId);
+        String[] columns = new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        };
+        try (Cursor cursor = getContentResolver().query(childrenUri, columns, null, null, null)) {
+            if (cursor == null) return;
+            int idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+            int nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            int mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
+            int sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
+            int modifiedCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
+            if (idCol < 0 || nameCol < 0) return;
+            while (cursor.moveToNext() && visitedCount[0] < 12000) {
+                String documentId = cursor.getString(idCol);
+                String name = cursor.getString(nameCol);
+                String mimeType = mimeCol >= 0 ? cursor.getString(mimeCol) : "";
+                if (documentId == null || name == null || !visited.add(documentId)) continue;
+                visitedCount[0]++;
+                String childPath = relativePath.isEmpty() ? name : relativePath + "/" + name;
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mimeType)) {
+                    scanDriveFolder(treeUri, documentId, childPath, output, visited, visitedCount, depth + 1);
+                } else if (isDriveVideoFile(name, mimeType)) {
+                    JSONObject item = new JSONObject();
+                    try {
+                        item.put("id", documentId);
+                        item.put("name", name);
+                        item.put("mimeType", mimeType == null ? "" : mimeType);
+                        item.put("size", sizeCol >= 0 && !cursor.isNull(sizeCol) ? cursor.getLong(sizeCol) : 0L);
+                        item.put("lastModified", modifiedCol >= 0 && !cursor.isNull(modifiedCol) ? cursor.getLong(modifiedCol) : 0L);
+                        item.put("relativePath", relativePath);
+                        item.put("uri", DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId).toString());
+                        output.put(item);
+                    } catch (Exception ignored) {}
+                }
+            }
+        } catch (SecurityException ignored) {
+            // Provider permission may have been revoked while syncing.
+        } catch (Exception ignored) {}
+    }
+
+    private void syncDriveFolderVideos() {
+        new Thread(() -> {
+            JSONObject result = new JSONObject();
+            JSONArray items = new JSONArray();
+            try {
+                Uri treeUri = getSavedDriveTreeUri();
+                if (treeUri == null || !hasPersistedDriveTreePermission(treeUri)) {
+                    result.put("ok", false);
+                    result.put("error", "Connect your BITANIME CLOUD folder first.");
+                } else {
+                    String rootId = DocumentsContract.getTreeDocumentId(treeUri);
+                    int[] visitedCount = new int[]{0};
+                    scanDriveFolder(treeUri, rootId, "", items, new HashSet<>(), visitedCount, 0);
+                    result.put("ok", true);
+                    result.put("items", items);
+                    result.put("count", items.length());
+                    result.put("scannedDocuments", visitedCount[0]);
+                    result.put("truncated", visitedCount[0] >= 12000);
+                    result.put("folder", getDriveFolderStatusJson().optString("folderName", "BITANIME CLOUD"));
+                }
+            } catch (Exception e) {
+                try {
+                    result.put("ok", false);
+                    result.put("error", "Drive folder sync failed. Reconnect the folder and try again.");
+                } catch (Exception ignored) {}
+            }
+            final String payload = result.toString();
+            runOnUiThread(() -> {
+                if (webView != null) webView.evaluateJavascript(
+                        "if(window.__bitAnimeDriveTreeSyncComplete){window.__bitAnimeDriveTreeSyncComplete("
+                                + JSONObject.quote(payload) + ");}", null);
+            });
+        }, "BitAnimeDriveFolderSync").start();
+    }
+
     private class BitAnimeNativeBridge {
         private final Map<String, WriteSession> pendingSessions = new ConcurrentHashMap<>();
+
+        @JavascriptInterface
+        public boolean chooseDriveFolderNative() {
+            runOnUiThread(() -> openDriveFolderPicker());
+            return true;
+        }
+
+        @JavascriptInterface
+        public String getDriveFolderStatusJson() {
+            return getDriveFolderStatusJson().toString();
+        }
+
+        @JavascriptInterface
+        public boolean syncDriveVideosNative() {
+            syncDriveFolderVideos();
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean disconnectDriveFolderNative() {
+            try {
+                Uri uri = getSavedDriveTreeUri();
+                if (uri != null) {
+                    int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                    try { getContentResolver().releasePersistableUriPermission(uri, flags); } catch (Exception ignored) {}
+                }
+                getSharedPreferences(DRIVE_TREE_PREFS, MODE_PRIVATE).edit().remove(DRIVE_TREE_URI_KEY).apply();
+                emitDriveFolderChanged(getDriveFolderStatusJson());
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean playDriveDocumentNative(String uri, String title) {
+            if (uri == null || !uri.startsWith("content://")) return false;
+            return launchHybridPlayback(uri, title, 0L, "auto", false);
+        }
 
         @JavascriptInterface
         public boolean isNetworkOnline() { return checkDeviceOnline(); }

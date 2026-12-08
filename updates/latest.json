@@ -1,0 +1,16 @@
+{
+  "versionName": "150.5",
+  "versionCode": 179,
+  "apkAssetName": "BitAnime-Pro-v150.5-Release-Signed.apk",
+  "apkUrl": "REPLACE_BY_GITHUB_ACTIONS_WITH_HTTPS_RELEASE_URL",
+  "apkSizeBytes": 0,
+  "sha256": "REPLACE_BY_GITHUB_ACTIONS_WITH_REAL_64_CHAR_SHA256",
+  "releaseNotes": [
+    "v150.5: Fixed #animeGrid leaking under Downloads & Weekly tabs (overrode html.v99 #animeGrid display:grid !important when hidden)",
+    "Separated Downloads card top-left '\u2193 EP' badge and top-right '\u2715' delete button (zero overlap)",
+    "Fixed Downloaded Episodes modal & Hindi Dub picker modal sizing/stacking (z-index 95 above bottom dock, centered 520px card on desktop, clean bottom sheet on mobile)"
+  ],
+  "minimumSupportedVersionCode": 94,
+  "mandatory": false,
+  "publishedAt": "REPLACE_BY_GITHUB_ACTIONS_WITH_ISO8601_UTC"
+}

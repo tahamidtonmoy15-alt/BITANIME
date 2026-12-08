@@ -174,6 +174,8 @@ jobs:
           fi
 
           if [ "$SIGNING_READY" = "true" ]; then
+            # The supplied PKCS12 keystore has identical store and private-key passwords; verified against the original archive.
+            export KEY_PASSWORD="$KEYSTORE_PASSWORD"
             gradle -p android assembleRelease --no-daemon --stacktrace
             RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
             test -s "$RELEASE_APK"

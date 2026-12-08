@@ -49956,7 +49956,7 @@ img, video { max-width: 100%; height: auto; }
       }
 
       window.__v150RegisterNativeDriveDownload = async (epKey, fileName, sizeBytes) => {
-        const match = String(epKey || "").match(/^(.+)_s(\\d+)_ep(\\d+)$/);
+        const match = String(epKey || "").match(/^(.+)_s(\d+)_ep(\d+)$/);
         if (!match) return false;
         const anime = animeList.find(x => String(x.id) === String(match[1]));
         if (!anime) return false;
@@ -49999,7 +49999,7 @@ img, video { max-width: 100%; height: auto; }
         if (!anime || !Array.isArray(driveTreeItems) || !driveTreeItems.length) return null;
         const normalize = (value) => {
           try {
-            return String(value || "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
+            return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
               .toLowerCase().replace(/[^a-z0-9]+/g, "");
           } catch (_) {
             return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -50009,8 +50009,8 @@ img, video { max-width: 100%; height: auto; }
         const wantedSeason = Number(seasonIndex) + 1;
         const wantedEpisode = Number(episodeNumber);
         return driveTreeItems.find((item) => {
-          const name = String(item?.name || "").replace(/\\.[^.]+$/, "").trim();
-          const match = name.match(/^(.+?)\\s*(?:[-_. ]+)?S(?:EASON)?\\s*0*(\\d{1,2})\\s*E(?:PISODE)?\\s*0*(\\d{1,3})(?:\\s*[-_. ].*)?$/i);
+          const name = String(item?.name || "").replace(/\.[^.]+$/, "").trim();
+          const match = name.match(/^(.+?)\s*(?:[-_. ]+)?S(?:EASON)?\s*0*(\d{1,2})\s*E(?:PISODE)?\s*0*(\d{1,3})(?:\s*[-_. ].*)?$/i);
           if (!match || Number(match[2]) !== wantedSeason || Number(match[3]) !== wantedEpisode) return false;
           const titleFromFile = normalize(match[1]);
           const pathParts = String(item.relativePath || "").split("/").filter(Boolean);

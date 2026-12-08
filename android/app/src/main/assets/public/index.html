@@ -49829,10 +49829,14 @@ img, video { max-width: 100%; height: auto; }
         try {
           const payload = typeof raw === "string" ? JSON.parse(raw) : raw;
           if (!payload || !payload.ok) {
+            const syncBtn = document.getElementById("v150SyncDriveFolderBtn");
+            if (syncBtn) { syncBtn.disabled = !driveTreeStatus.connected; syncBtn.textContent = "Sync Episodes"; }
             if (typeof showToast === "function") showToast(payload?.error || "Drive folder sync failed.");
             return;
           }
           driveTreeItems = Array.isArray(payload.items) ? payload.items : [];
+          const syncBtn = document.getElementById("v150SyncDriveFolderBtn");
+          if (syncBtn) { syncBtn.disabled = !driveTreeStatus.connected; syncBtn.textContent = "Sync Episodes"; }
           try { localStorage.setItem(DRIVE_TREE_STORE_KEY, JSON.stringify(driveTreeItems)); } catch (_) {}
           renderDriveTreeVideos();
           const statusText = document.getElementById("v150DriveFolderStatusText");

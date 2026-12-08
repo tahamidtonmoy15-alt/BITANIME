@@ -20849,10 +20849,12 @@ img, video { max-width: 100%; height: auto; }
           <p class="text-[11px] text-slate-400 leading-relaxed">Choose your BITANIME CLOUD folder from the Android file picker. BitAnime receives access only to the folder tree you select. Videos already uploaded from Google Drive on your PC can then be listed and opened here.</p>
           <div class="flex flex-wrap items-center gap-2">
             <button id="v150ConnectDriveFolderBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold active:scale-95 transition">Choose Drive Folder</button>
+            <button id="v150UploadDriveFilesBtn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-xs font-bold text-emerald-200 disabled:opacity-35 active:scale-95 transition">Upload Videos</button>
             <button id="v150SyncDriveFolderBtn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-slate-200 disabled:opacity-35 active:scale-95 transition">Sync Episodes</button>
             <button id="v150DisconnectDriveFolderBtn" type="button" class="hidden px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/25 text-xs font-semibold text-rose-200">Disconnect</button>
           </div>
           <p id="v150DriveFolderStatusText" class="text-[11px] text-slate-400" aria-live="polite">Checking folder permission…</p>
+          <p id="v150DriveUploadStatusText" class="hidden text-[10px] text-emerald-300" aria-live="polite"></p>
           <div id="v150DriveVideosList" class="max-h-64 overflow-y-auto space-y-2 pr-1"></div>
         </div>
 
@@ -49805,15 +49807,20 @@ img, video { max-width: 100%; height: auto; }
         driveTreeStatus = status && typeof status === "object" ? status : { connected: false };
         const text = document.getElementById("v150DriveFolderStatusText");
         const syncBtn = document.getElementById("v150SyncDriveFolderBtn");
+        const uploadBtn = document.getElementById("v150UploadDriveFilesBtn");
         const disconnectBtn = document.getElementById("v150DisconnectDriveFolderBtn");
         const connected = Boolean(driveTreeStatus.connected);
+        const canUpload = connected && Boolean(driveTreeStatus.canUpload);
         if (text) {
           text.textContent = connected
-            ? 'Connected: ' + (driveTreeStatus.folderName || 'Selected Google Drive folder') + ' · access is limited to this folder'
+            ? (canUpload
+                ? 'Connected: ' + (driveTreeStatus.folderName || 'Selected Google Drive folder') + ' · read/write access limited to this folder'
+                : 'Connected with read access only. Re-select the folder and allow modification to upload.')
             : (driveTreeStatus.error || 'No Drive folder connected. Choose BITANIME CLOUD to begin.');
-          text.className = connected ? 'text-[11px] text-emerald-300' : 'text-[11px] text-slate-400';
+          text.className = connected ? (canUpload ? 'text-[11px] text-emerald-300' : 'text-[11px] text-amber-300') : 'text-[11px] text-slate-400';
         }
         if (syncBtn) syncBtn.disabled = !connected;
+        if (uploadBtn) uploadBtn.disabled = !canUpload || Boolean(window.__bitAnimeDriveUploading);
         if (disconnectBtn) disconnectBtn.classList.toggle("hidden", !connected);
         const cloudLabel = document.getElementById("v150CloudBtnLbl");
         if (cloudLabel) cloudLabel.textContent = connected ? 'Drive Connected ✓' : 'Connect Drive';
@@ -49845,6 +49852,47 @@ img, video { max-width: 100%; height: auto; }
           if (typeof renderDownloadsSection === "function") renderDownloadsSection();
         } catch (_) {
           if (typeof showToast === "function") showToast("Could not read the Drive sync result.");
+        }
+      };
+
+      window.__bitAnimeDriveUploadEvent = (raw) => {
+        let payload = raw;
+        try { if (typeof raw === "string") payload = JSON.parse(raw); } catch (_) { payload = {}; }
+        const status = document.getElementById("v150DriveUploadStatusText");
+        const button = document.getElementById("v150UploadDriveFilesBtn");
+        const type = String(payload?.type || "");
+        if (type === "start") {
+          window.__bitAnimeDriveUploading = true;
+          if (button) { button.disabled = true; button.textContent = "Uploading…"; }
+          if (status) { status.classList.remove("hidden"); status.textContent = payload.message || "Preparing uploads…"; }
+          return;
+        }
+        if (type === "file_progress") {
+          const current = Number(payload.copiedBytes) || 0;
+          const totalBytes = Number(payload.totalBytes) || 0;
+          const mb = (current / 1048576).toFixed(1);
+          const totalMb = totalBytes > 0 ? " / " + (totalBytes / 1048576).toFixed(1) + " MB" : "";
+          if (status) status.textContent = (payload.index || 0) + "/" + (payload.total || 0) + " · " + (payload.fileName || "Video") + " · " + mb + " MB" + totalMb;
+          return;
+        }
+        if (type === "file_done" || type === "skip" || type === "file_error") {
+          if (status) status.textContent = payload.message || "";
+          if (type === "file_error" && typeof showToast === "function") showToast(payload.message || "Upload failed.");
+          return;
+        }
+        if (type === "error") {
+          window.__bitAnimeDriveUploading = false;
+          if (button) { button.disabled = !driveTreeStatus.canUpload; button.textContent = "Upload Videos"; }
+          if (status) { status.classList.remove("hidden"); status.textContent = payload.message || "Upload could not start."; }
+          if (typeof showToast === "function") showToast(payload.message || "Drive upload error.");
+          return;
+        }
+        if (type === "complete") {
+          window.__bitAnimeDriveUploading = false;
+          if (button) { button.disabled = !driveTreeStatus.canUpload; button.textContent = "Upload Videos"; }
+          if (status) { status.classList.remove("hidden"); status.textContent = payload.message || "Upload complete."; }
+          if (typeof showToast === "function") showToast(payload.message || "Drive upload complete.");
+          return;
         }
       };
 
@@ -50301,6 +50349,17 @@ img, video { max-width: 100%; height: auto; }
         const btn = document.getElementById("v150SyncDriveFolderBtn");
         if (btn) { btn.disabled = true; btn.textContent = "Syncing…"; }
         BitAnimeAndroid.syncDriveVideosNative();
+      });
+      document.getElementById("v150UploadDriveFilesBtn")?.addEventListener("click", () => {
+        if (!driveTreeStatus.canUpload) {
+          if (typeof showToast === "function") showToast("Choose your BITANIME CLOUD folder and allow file modification first.");
+          return;
+        }
+        if (!window.BitAnimeAndroid || typeof BitAnimeAndroid.chooseDriveVideosForUploadNative !== "function") {
+          if (typeof showToast === "function") showToast("Bulk Drive upload is available in the installed Android app.");
+          return;
+        }
+        BitAnimeAndroid.chooseDriveVideosForUploadNative();
       });
       document.getElementById("v150DisconnectDriveFolderBtn")?.addEventListener("click", () => {
         if (window.BitAnimeAndroid && typeof BitAnimeAndroid.disconnectDriveFolderNative === "function") {

@@ -1,15 +1,15 @@
-# BitAnime Pro v150.7 (Build 181)
+# BitAnime Pro v150.8 (Build 182)
 
 Private-first Android anime library with native video playback, an offline vault, the existing in-app OTA updater, and Google Drive Cloud Sync.
 
 ## App metadata
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `150.7`
-- **Version Code:** `181` (upgrade code for v150.6 / 180)
+- **Version Name:** `150.8`
+- **Version Code:** `182` (upgrade code for v150.7 / 181)
 - **minSdk / compileSdk / targetSdk:** `23` / `35` / `35`
 - **Runtime:** Java 17, Gradle 8.11.1, LibVLC 3.6.0, Media3 ExoPlayer 1.4.1
 
-## v150.7 Cloud additions
+## v150.8 Cloud additions
 - Google Drive authorization is requested only after the user taps a Cloud action.
 - Only the least-privilege `drive.file` OAuth scope is requested.
 - Up to 100 selected videos can be uploaded in one batch.
@@ -28,15 +28,23 @@ Private-first Android anime library with native video playback, an offline vault
 
 ## OTA and signing
 - The existing `BitAnimeOtaUpdater.java` flow is retained: fetch the release manifest, download with resume support, verify SHA-256 and signing identity, then hand off to Android's user-confirmed installer.
-- Package name is unchanged and version code is increased to 181 so Android can update an installed v150.6 / 180 build.
+- Package name is unchanged and version code is increased to 182 so Android can update an installed v150.7 / 181 build.
 - The release keystore is intentionally **not** included. For in-place OTA updates, configure the same release signing key already used by the installed app as protected GitHub Actions secrets. Do not generate a replacement key for an existing installation.
 - The workflow always builds a Debug APK for testing. It publishes a signed Release APK and `latest.json` only when the four release-signing secrets are valid and a release is explicitly requested.
 
 ## Single-source GitHub build
 The workflow accepts exactly one source archive:
 
-`BitAnime_Pro_v150_7_GitHub_APK_Complete.zip`
+`BitAnime_Pro_v150_8_GitHub_APK_Complete.zip`
 
 It fails when that exact ZIP is missing or invalid. It does not scan old ZIP names and does not fall back to Android source files already present in the repository. The archive supplied with this project is the only Android source for the build.
 
-See `GITHUB_APK_BUILD_GUIDE_BN.txt`, `BUILD_AND_INSTALL.md`, `docs/V150_7_PRIVATE_DRIVE_SETUP_BN.md`, and `docs/V150_7_CHANGELOG.md`.
+See `GITHUB_APK_BUILD_GUIDE_BN.txt`, `BUILD_AND_INSTALL.md`, `docs/V150_7_PRIVATE_DRIVE_SETUP_BN.md`, and `docs/V150_8_CHANGELOG.md`.
+
+
+## v150.8 Cloud playback fix
+- Cloud Episodes `PLAY` passes the selected Drive file directly into playback and waits until the Anime detail sheet has opened.
+- Cloud playback errors are surfaced rather than silently opening only the Anime detail page.
+- Upload Videos button contrast and touch size are improved for narrow Android screens.
+
+Source ZIP: `BitAnime_Pro_v150_8_GitHub_APK_Complete.zip`.

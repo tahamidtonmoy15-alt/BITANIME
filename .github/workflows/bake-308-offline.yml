@@ -1,0 +1,76 @@
+name: Bake BitAnime Offline Catalog
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup_file:
+        description: "Optional backup JSON filename in the repository root"
+        required: false
+        default: ""
+      verify_urls:
+        description: "Verify poster URLs before baking"
+        required: false
+        default: "true"
+
+permissions:
+  contents: read
+
+jobs:
+  bake-offline-catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build and bake poster catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERIFY_FLAG=""
+          if [ "${{ github.event.inputs.verify_urls }}" != "false" ]; then
+            VERIFY_FLAG="--verify"
+          fi
+          if [ -n "${{ github.event.inputs.backup_file }}" ] && [ -f "${{ github.event.inputs.backup_file }}" ]; then
+            node tools/build-canon.mjs $VERIFY_FLAG --backup "${{ github.event.inputs.backup_file }}"
+          elif [ -f "bitanime-backup.json" ]; then
+            node tools/build-canon.mjs $VERIFY_FLAG --backup bitanime-backup.json
+          else
+            node tools/build-canon.mjs $VERIFY_FLAG
+          fi
+
+      - name: Package offline web bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-baked/posters dist-baked/tools
+          cp android/app/src/main/assets/public/index.html dist-baked/index.html
+          cp android/app/src/main/assets/public/manifest.json dist-baked/manifest.json
+          cp android/app/src/main/assets/public/icon.png dist-baked/icon.png
+          cp posters.manifest.json dist-baked/posters.manifest.json
+          cp posters/.gitkeep dist-baked/posters/.gitkeep
+          cp tools/build-canon.mjs dist-baked/tools/build-canon.mjs
+          cp tools/canon_overrides.json dist-baked/tools/canon_overrides.json
+          cp tools/build-posters.mjs dist-baked/tools/build-posters.mjs
+          cp tools/verify-posters.mjs dist-baked/tools/verify-posters.mjs
+          cp tools/poster_overrides.json dist-baked/tools/poster_overrides.json
+          cp poster_report.html dist-baked/poster_report.html
+          cp CHANGELOG.md dist-baked/CHANGELOG.md
+          if [ -f "docs/V134_BANGLA_GUIDE.md" ]; then cp docs/V134_BANGLA_GUIDE.md dist-baked/V134_BANGLA_GUIDE.md; fi
+          (cd dist-baked && zip -r ../BitAnime_Offline_Catalog.zip .)
+
+      - name: Upload baked catalog
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitAnime-Offline-Catalog
+          path: |
+            BitAnime_Offline_Catalog.zip
+            canon_review.txt
+            canon_report.txt
+            canon.json
+          if-no-files-found: error
+          retention-days: 14

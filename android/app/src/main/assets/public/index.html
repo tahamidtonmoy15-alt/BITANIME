@@ -20840,17 +20840,20 @@ img, video { max-width: 100%; height: auto; }
           </div>
         </div>
 
-        <!-- Optional Future Cloud Drive Endpoint Config Drawer -->
-        <div id="v150CloudConfigBox" class="hidden p-3.5 rounded-2xl bg-white/[0.04] border border-white/12 space-y-2.5">
+        <!-- Private Google Drive folder connection (Android Storage Access Framework) -->
+        <div id="v150CloudConfigBox" class="hidden p-3.5 rounded-2xl bg-white/[0.04] border border-white/12 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <p class="text-xs font-bold text-white">Cloud Drive Download Endpoint (Optional)</p>
-            <button id="v150CloudCloseBtn" type="button" class="w-6 h-6 rounded-full bg-white/10 text-[10px] text-white flex items-center justify-center">✕</button>
+            <p class="text-xs font-bold text-white">BITANIME CLOUD Folder</p>
+            <button id="v150CloudCloseBtn" type="button" class="w-6 h-6 rounded-full bg-white/10 text-[10px] text-white flex items-center justify-center" aria-label="Close">✕</button>
           </div>
-          <p class="text-[11px] text-slate-400 leading-relaxed">Future Cloud Ready: Paste your Google Apps Script Web App URL to download anime episodes directly from your 5 TB Google Drive into offline storage.</p>
-          <div class="flex items-center gap-2">
-            <input id="v150CloudUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-black/45 border border-white/15 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
-            <button id="v150SaveCloudUrlBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">Save</button>
+          <p class="text-[11px] text-slate-400 leading-relaxed">Choose your BITANIME CLOUD folder from the Android file picker. BitAnime receives access only to the folder tree you select. Videos already uploaded from Google Drive on your PC can then be listed and opened here.</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="v150ConnectDriveFolderBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold active:scale-95 transition">Choose Drive Folder</button>
+            <button id="v150SyncDriveFolderBtn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-slate-200 disabled:opacity-35 active:scale-95 transition">Sync Episodes</button>
+            <button id="v150DisconnectDriveFolderBtn" type="button" class="hidden px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/25 text-xs font-semibold text-rose-200">Disconnect</button>
           </div>
+          <p id="v150DriveFolderStatusText" class="text-[11px] text-slate-400" aria-live="polite">Checking folder permission…</p>
+          <div id="v150DriveVideosList" class="max-h-64 overflow-y-auto space-y-2 pr-1"></div>
         </div>
 
         <div id="v150DownloadsList" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4"></div>
@@ -49757,9 +49760,13 @@ img, video { max-width: 100%; height: auto; }
          A. OFFLINE & FUTURE CLOUD DOWNLOADS MANAGER
          ===================================================================== */
       const DL_STORE_KEY = "bitanime_v150_downloads_v1";
-      const CLOUD_URL_KEY = "bitanime_v150_cloud_endpoint_v1";
+      const CLOUD_URL_KEY = "bitanime_v150_cloud_endpoint_v1"; // retained for legacy endpoint configurations
+      const DRIVE_TREE_STORE_KEY = "bitanime_v150_drive_tree_files_v1";
       let downloadsMap = {};
+      let driveTreeItems = [];
+      let driveTreeStatus = { connected: false, folderName: "" };
       try { downloadsMap = JSON.parse(localStorage.getItem(DL_STORE_KEY) || "{}") || {}; } catch (_) { downloadsMap = {}; }
+      try { driveTreeItems = JSON.parse(localStorage.getItem(DRIVE_TREE_STORE_KEY) || "[]") || []; } catch (_) { driveTreeItems = []; }
 
       const saveDownloadsMap = () => {
         try { localStorage.setItem(DL_STORE_KEY, JSON.stringify(downloadsMap)); } catch (_) {}
@@ -49767,6 +49774,85 @@ img, video { max-width: 100%; height: auto; }
       const getCloudEndpoint = () => {
         try { return String(localStorage.getItem(CLOUD_URL_KEY) || "").trim(); } catch (_) { return ""; }
       };
+
+      const driveSafeText = (value) => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[ch]);
+
+      function renderDriveTreeVideos() {
+        const list = document.getElementById("v150DriveVideosList");
+        if (!list) return;
+        const count = driveTreeItems.length;
+        if (!count) {
+          list.innerHTML = '<div class="rounded-xl bg-black/20 border border-white/8 px-3 py-3 text-[11px] text-slate-400">No cloud episodes synced yet. Connect your folder, then tap Sync Episodes.</div>';
+          return;
+        }
+        const shown = driveTreeItems.slice(0, 150);
+        list.innerHTML = shown.map((item, index) => {
+          const name = driveSafeText(item.name || "Video");
+          const folder = driveSafeText(item.relativePath || "");
+          const size = Number(item.size) > 0
+            ? (Number(item.size) >= 1073741824 ? (Number(item.size) / 1073741824).toFixed(1) + " GB" : Math.max(1, Math.round(Number(item.size) / 1048576)) + " MB")
+            : "Size unavailable";
+          return '<div class="flex items-center gap-2 rounded-xl bg-white/[0.035] border border-white/10 px-3 py-2.5">' +
+            '<div class="min-w-0 flex-1"><p class="truncate text-[11px] font-semibold text-slate-100">' + name + '</p>' +
+            '<p class="truncate text-[9.5px] text-slate-500">' + (folder || "BITANIME CLOUD") + ' · ' + size + '</p></div>' +
+            '<button type="button" data-drive-play-index="' + index + '" class="shrink-0 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-200">Play</button></div>';
+        }).join("") + (count > shown.length ? '<p class="px-1 text-[10px] text-slate-500">Showing first 150 of ' + count + ' videos.</p>' : "");
+      }
+
+      function updateDriveTreeStatus(status) {
+        driveTreeStatus = status && typeof status === "object" ? status : { connected: false };
+        const text = document.getElementById("v150DriveFolderStatusText");
+        const syncBtn = document.getElementById("v150SyncDriveFolderBtn");
+        const disconnectBtn = document.getElementById("v150DisconnectDriveFolderBtn");
+        const connected = Boolean(driveTreeStatus.connected);
+        if (text) {
+          text.textContent = connected
+            ? 'Connected: ' + (driveTreeStatus.folderName || 'Selected Google Drive folder') + ' · access is limited to this folder'
+            : (driveTreeStatus.error || 'No Drive folder connected. Choose BITANIME CLOUD to begin.');
+          text.className = connected ? 'text-[11px] text-emerald-300' : 'text-[11px] text-slate-400';
+        }
+        if (syncBtn) syncBtn.disabled = !connected;
+        if (disconnectBtn) disconnectBtn.classList.toggle("hidden", !connected);
+        const cloudLabel = document.getElementById("v150CloudBtnLbl");
+        if (cloudLabel) cloudLabel.textContent = connected ? 'Drive Connected ✓' : 'Connect Drive';
+        if (typeof renderDownloadsSection === "function") renderDownloadsSection();
+      }
+
+      window.__bitAnimeDriveFolderChanged = (raw) => {
+        try { updateDriveTreeStatus(typeof raw === "string" ? JSON.parse(raw) : raw); }
+        catch (_) { updateDriveTreeStatus({ connected: false }); }
+      };
+
+      window.__bitAnimeDriveTreeSyncComplete = (raw) => {
+        try {
+          const payload = typeof raw === "string" ? JSON.parse(raw) : raw;
+          if (!payload || !payload.ok) {
+            if (typeof showToast === "function") showToast(payload?.error || "Drive folder sync failed.");
+            return;
+          }
+          driveTreeItems = Array.isArray(payload.items) ? payload.items : [];
+          try { localStorage.setItem(DRIVE_TREE_STORE_KEY, JSON.stringify(driveTreeItems)); } catch (_) {}
+          renderDriveTreeVideos();
+          const statusText = document.getElementById("v150DriveFolderStatusText");
+          if (statusText) statusText.textContent = 'Synced ' + driveTreeItems.length + ' videos from ' + (payload.folder || 'BITANIME CLOUD') + (payload.truncated ? ' · list capped for safety' : '');
+          if (typeof showToast === "function") showToast('Drive sync complete · ' + driveTreeItems.length + ' videos found');
+          if (typeof renderDownloadsSection === "function") renderDownloadsSection();
+        } catch (_) {
+          if (typeof showToast === "function") showToast("Could not read the Drive sync result.");
+        }
+      };
+
+      function refreshDriveTreeStatus() {
+        try {
+          if (window.BitAnimeAndroid && typeof BitAnimeAndroid.getDriveFolderStatusJson === "function") {
+            updateDriveTreeStatus(JSON.parse(BitAnimeAndroid.getDriveFolderStatusJson()));
+          } else {
+            updateDriveTreeStatus({ connected: false, error: "Drive folder access is available in the Android app." });
+          }
+        } catch (_) { updateDriveTreeStatus({ connected: false }); }
+      }
 
       const syncDownloadsBadge = () => {
         const count = Object.keys(downloadsMap).length;
@@ -50073,7 +50159,7 @@ img, video { max-width: 100%; height: auto; }
         const { entries, grouped } = getGroupedDownloads();
         const totalBytes = entries.reduce((acc, x) => acc + (Number(x.size) || 0), 0);
         const sizeStr = typeof formatVaultSize === "function" ? formatVaultSize(totalBytes) : `${(totalBytes / (1024 * 1024)).toFixed(1)} MB`;
-        const cloudSet = Boolean(getCloudEndpoint());
+        const cloudSet = Boolean(driveTreeStatus.connected || getCloudEndpoint());
         if (cloudBtnLbl) cloudBtnLbl.textContent = cloudSet ? "Cloud Connected ✓" : "Cloud Sync";
         if (sumEl) {
           sumEl.textContent = `${grouped.size} anime · ${entries.length} episode${entries.length === 1 ? "" : "s"} · ${sizeStr}${cloudSet ? " · Cloud Linked" : " · Offline Ready"}`;
@@ -50139,6 +50225,8 @@ img, video { max-width: 100%; height: auto; }
       window.__v150RenderDownloadsSection = renderDownloadsSection;
 
       // Poster grid click: tap poster -> open downloaded episodes sheet; tap ✕ -> delete anime downloads
+      renderDriveTreeVideos();
+      refreshDriveTreeStatus();
       document.getElementById("v150DownloadsList")?.addEventListener("click", async (e) => {
         const delAnimeBtn = e.target.closest("[data-dl-anime-del]");
         if (delAnimeBtn) {
@@ -50189,22 +50277,46 @@ img, video { max-width: 100%; height: auto; }
 
       document.getElementById("v150CloudSetupBtn")?.addEventListener("click", () => {
         const box = document.getElementById("v150CloudConfigBox");
-        const inp = document.getElementById("v150CloudUrlInput");
         if (!box) return;
-        const willShow = box.classList.contains("hidden");
-        box.classList.toggle("hidden", !willShow);
-        if (willShow && inp) inp.value = getCloudEndpoint();
+        box.classList.toggle("hidden");
+        refreshDriveTreeStatus();
+        renderDriveTreeVideos();
       });
       document.getElementById("v150CloudCloseBtn")?.addEventListener("click", () => {
         document.getElementById("v150CloudConfigBox")?.classList.add("hidden");
       });
-      document.getElementById("v150SaveCloudUrlBtn")?.addEventListener("click", () => {
-        const inp = document.getElementById("v150CloudUrlInput");
-        const val = String(inp?.value || "").trim();
-        try { localStorage.setItem(CLOUD_URL_KEY, val); } catch (_) {}
-        document.getElementById("v150CloudConfigBox")?.classList.add("hidden");
-        renderDownloadsSection();
-        if (typeof showToast === "function") showToast(val ? "Cloud Drive Endpoint saved ✓" : "Cloud Drive Endpoint cleared");
+      document.getElementById("v150ConnectDriveFolderBtn")?.addEventListener("click", () => {
+        if (!window.BitAnimeAndroid || typeof BitAnimeAndroid.chooseDriveFolderNative !== "function") {
+          if (typeof showToast === "function") showToast("Connect a Drive folder from the installed Android app.");
+          return;
+        }
+        BitAnimeAndroid.chooseDriveFolderNative();
+      });
+      document.getElementById("v150SyncDriveFolderBtn")?.addEventListener("click", () => {
+        if (!window.BitAnimeAndroid || typeof BitAnimeAndroid.syncDriveVideosNative !== "function") return;
+        const btn = document.getElementById("v150SyncDriveFolderBtn");
+        if (btn) { btn.disabled = true; btn.textContent = "Syncing…"; }
+        BitAnimeAndroid.syncDriveVideosNative();
+      });
+      document.getElementById("v150DisconnectDriveFolderBtn")?.addEventListener("click", () => {
+        if (window.BitAnimeAndroid && typeof BitAnimeAndroid.disconnectDriveFolderNative === "function") {
+          BitAnimeAndroid.disconnectDriveFolderNative();
+          driveTreeItems = [];
+          try { localStorage.removeItem(DRIVE_TREE_STORE_KEY); } catch (_) {}
+          renderDriveTreeVideos();
+          if (typeof showToast === "function") showToast("Drive folder disconnected.");
+        }
+      });
+      document.getElementById("v150DriveVideosList")?.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-drive-play-index]");
+        if (!button) return;
+        const index = Number(button.getAttribute("data-drive-play-index"));
+        const item = driveTreeItems[index];
+        if (!item || !item.uri) return;
+        if (window.BitAnimeAndroid && typeof BitAnimeAndroid.playDriveDocumentNative === "function") {
+          const started = BitAnimeAndroid.playDriveDocumentNative(item.uri, item.name || "BitAnime episode");
+          if (!started && typeof showToast === "function") showToast("Could not open this Drive video.");
+        }
       });
       document.getElementById("v150ClearDownloadsBtn")?.addEventListener("click", async () => {
         const keys = Object.keys(downloadsMap);

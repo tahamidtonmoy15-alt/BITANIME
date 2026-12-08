@@ -1,3 +1,4 @@
+# Retry v150.7 release-signing verification after KEYSTORE_PASSWORD secret correction.
 # Safe release-signing diagnostics: values are checked without printing secrets.
 name: Build BitAnime Pro v150.7 APK + OTA
 

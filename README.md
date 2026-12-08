@@ -11,7 +11,7 @@
 The Android project is in `android/`. The WebView application assets are in `android/app/src/main/assets/public/`.
 
 ## GitHub Actions
-The repository includes two manually/automatically triggered workflows:
+The repository includes two workflows:
 
 - **Build BitAnime Android APK + OTA Release** (`.github/workflows/build-apk.yml`)
   - A push to `main` that changes `android/**` or this workflow starts a Debug APK CI build.
@@ -28,8 +28,9 @@ The Android source includes a native OTA updater that reads the latest manifest 
 For reliable in-place updates, every installed Release must keep the same application ID and release signing key, and each future build must use a higher `versionCode`. The first permanent install should be a signed Release build.
 
 ## Release signing security
-The release keystore is intentionally **not** stored in this public repository. Configure these GitHub Actions secrets only after creating and backing up your own release keystore securely:
+The release keystore is intentionally **not** stored in this public repository. For an app that has already been installed as a signed Release, use the **same original release keystore** that signed it—do not generate a replacement key. Keep a separate secure offline backup.
 
+Configure these GitHub Actions secrets only from your private local keystore backup:
 - `KEYSTORE_BASE64`
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
@@ -38,4 +39,4 @@ The release keystore is intentionally **not** stored in this public repository. 
 Never commit a keystore, Base64 keystore contents, passwords, OAuth client secrets, or other credentials. See [SECURITY_SIGNING.md](SECURITY_SIGNING.md).
 
 ## Current status
-The source tree and CI workflows are present. The first automated GitHub Actions build must complete successfully before an APK can be considered built or ready to install. Google Drive OAuth client setup is also pending the final Android signing fingerprint.
+The source tree and CI workflows are present. GitHub Actions has successfully built a Debug APK artifact. A signed Release build and in-app OTA publishing still require the original release keystore secrets. Google Drive OAuth setup is in progress; the final Android OAuth client must use the release certificate fingerprint.

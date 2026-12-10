@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v151.3 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v151.4 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
   push:
     branches: [ main, master ]
     paths:
-      - 'BitAnime_Pro_v151_3_GitHub_APK_Complete*.zip'
+      - 'BitAnime_Pro_v151_4_GitHub_APK_Complete*.zip'
       - 'android/**'
       - '.github/workflows/build-apk.yml'
     tags:
@@ -50,7 +50,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Verify single-source v151.3 tree & security guardrails
+      - name: Verify single-source v151.4 tree & security guardrails
         id: verify_src
         shell: bash
         run: |
@@ -58,11 +58,11 @@ jobs:
           # Fail explicitly if multiple BitAnime source ZIPs sit in repo root (zero ambiguity!)
           MATCHING_ZIPS="$(find . -maxdepth 1 -type f \( -name 'BitAnime_Pro_v*.zip' -o -name 'BITANIME_v*.zip' \) | sort)"
           ZIP_COUNT="$(printf '%s\n' "$MATCHING_ZIPS" | grep -c . || true)"
-          PINNED_ZIP="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v151_3_GitHub_APK_Complete*.zip' | sort | head -n1)"
+          PINNED_ZIP="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v151_4_GitHub_APK_Complete*.zip' | sort | head -n1)"
 
           if [ -n "$PINNED_ZIP" ] && [ -s "$PINNED_ZIP" ]; then
             if [ "$ZIP_COUNT" -gt 1 ]; then
-              echo "::error::Multiple source ZIPs found in repo root. Keep ONLY the single v151.3 ZIP:"
+              echo "::error::Multiple source ZIPs found in repo root. Keep ONLY the single v151.4 ZIP:"
               echo "$MATCHING_ZIPS"
               exit 1
             fi
@@ -125,11 +125,6 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          KEYSTORE_PASSWORD="$(printf '%s' "${KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
-          KEY_ALIAS="$(printf '%s' "${KEY_ALIAS:-}" | tr -d '\r\n')"
-          KEY_PASSWORD="$(printf '%s' "${KEY_PASSWORD:-}" | tr -d '\r\n')"
-          export KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
-          trap 'rm -f /tmp/keycheck.p12 /tmp/VerifyBitAnimeKey.java /tmp/VerifyBitAnimeKey.class' EXIT
           mkdir -p dist-apks dist-ota
           VERSION_NAME="${{ steps.verify_src.outputs.version_name }}"
           VERSION_CODE="${{ steps.verify_src.outputs.version_code }}"
@@ -152,124 +147,42 @@ jobs:
 
           HAS_RELEASE=false
           SIGNING_READY=false
-          # Require the three values that identify and open the original keystore.
+          KEYSTORE_PASSWORD="$(printf '%s' "${KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
+          KEY_ALIAS="$(printf '%s' "${KEY_ALIAS:-}" | tr -d '\r\n')"
+          KEY_PASSWORD="$(printf '%s' "${KEY_PASSWORD:-}" | tr -d '\r\n')"
+          export KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+
           if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ]; then
             mkdir -p signing
             if printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null \
               && test -s signing/bitanime-release.keystore \
               && keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
               chmod 600 signing/bitanime-release.keystore
-
-              # Verify decryption of the actual private key; listing the keystore alone is insufficient.
-              cat > /tmp/VerifyBitAnimeKey.java <<'JAVA'
-          import java.io.FileInputStream;
-          import java.security.Key;
-          import java.security.KeyStore;
-
-          public final class VerifyBitAnimeKey {
-              public static void main(String[] args) {
-                  String file = System.getenv("BITANIME_KEYSTORE_FILE");
-                  String storePassword = System.getenv("BITANIME_KEYSTORE_PASSWORD");
-                  String alias = System.getenv("BITANIME_KEY_ALIAS");
-                  String keyPassword = System.getenv("BITANIME_KEY_PASSWORD_CANDIDATE");
-                  for (String type : new String[] {"JKS", "PKCS12"}) {
-                      try {
-                          KeyStore store = KeyStore.getInstance(type);
-                          try (FileInputStream in = new FileInputStream(file)) {
-                              store.load(in, storePassword.toCharArray());
-                          }
-                          Key key = store.getKey(alias, keyPassword.toCharArray());
-                          if (key != null) {
-                              System.out.println("Private key decryption verified.");
-                              return;
-                          }
-                      } catch (Exception ignored) {
-                          // Do not expose credential details; try the supported keystore type.
-                      }
-                  }
-                  System.err.println("Candidate password did not decrypt the selected private key.");
-                  System.exit(1);
-              }
-          }
-          JAVA
-              javac -d /tmp /tmp/VerifyBitAnimeKey.java
-
-              verify_private_key_password() {
-                BITANIME_KEYSTORE_FILE="signing/bitanime-release.keystore" \
-                BITANIME_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" \
-                BITANIME_KEY_ALIAS="$KEY_ALIAS" \
-                BITANIME_KEY_PASSWORD_CANDIDATE="$1" \
-                  java -cp /tmp VerifyBitAnimeKey >/dev/null 2>&1
-              }
-
-              # First try KEY_PASSWORD only if it is printable ASCII and it unlocks the original alias.
-              if [ -n "${KEY_PASSWORD:-}" ] && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
-                rm -f /tmp/keycheck.p12
-                if keytool -importkeystore \
-                  -srckeystore signing/bitanime-release.keystore \
-                  -srcalias "$KEY_ALIAS" \
-                  -srcstorepass "$KEYSTORE_PASSWORD" \
-                  -srckeypass "$KEY_PASSWORD" \
-                  -destkeystore /tmp/keycheck.p12 \
-                  -deststoretype PKCS12 \
-                  -deststorepass "check123" \
-                  -destkeypass "check123" >/dev/null 2>&1 \
-                  && verify_private_key_password "$KEY_PASSWORD"; then
-                  SIGNING_READY=true
-                  echo "Verified selected BitAnime private key using KEY_PASSWORD."
-                fi
-                rm -f /tmp/keycheck.p12
-              fi
-
-              # If KEY_PASSWORD fails, test KEYSTORE_PASSWORD with the same ASCII/keytool/private-key checks.
-              if [ "$SIGNING_READY" != "true" ] && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
-                rm -f /tmp/keycheck.p12
-                if keytool -importkeystore \
-                  -srckeystore signing/bitanime-release.keystore \
-                  -srcalias "$KEY_ALIAS" \
-                  -srcstorepass "$KEYSTORE_PASSWORD" \
-                  -srckeypass "$KEYSTORE_PASSWORD" \
-                  -destkeystore /tmp/keycheck.p12 \
-                  -deststoretype PKCS12 \
-                  -deststorepass "check123" \
-                  -destkeypass "check123" >/dev/null 2>&1 \
-                  && verify_private_key_password "$KEYSTORE_PASSWORD"; then
-                  rm -f /tmp/keycheck.p12
-                  export KEY_PASSWORD="$KEYSTORE_PASSWORD"
-                  echo "Verified original BitAnime keystore using KEYSTORE_PASSWORD for release key signing."
-                  SIGNING_READY=true
-                fi
-                rm -f /tmp/keycheck.p12
-              fi
               rm -f /tmp/keycheck.p12
-
-              if [ "$SIGNING_READY" != "true" ]; then
-                echo "::warning::The original keystore opened, but neither candidate password decrypted the selected private key."
+              if [ -n "${KEY_PASSWORD:-}" ] \
+                && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ] \
+                && keytool -importkeystore -srckeystore signing/bitanime-release.keystore -srcalias "$KEY_ALIAS" -srcstorepass "$KEYSTORE_PASSWORD" -srckeypass "$KEY_PASSWORD" -destkeystore /tmp/keycheck.p12 -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" >/dev/null 2>&1; then
+                rm -f /tmp/keycheck.p12
+                echo "Verified original BitAnime keystore, store password and key alias. Secret values remain hidden."
+                SIGNING_READY=true
+              elif [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ] \
+                && keytool -importkeystore -srckeystore signing/bitanime-release.keystore -srcalias "$KEY_ALIAS" -srcstorepass "$KEYSTORE_PASSWORD" -srckeypass "$KEYSTORE_PASSWORD" -destkeystore /tmp/keycheck.p12 -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" >/dev/null 2>&1; then
+                rm -f /tmp/keycheck.p12
+                export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+                echo "Verified original BitAnime keystore using KEYSTORE_PASSWORD for release key signing."
+                SIGNING_READY=true
+              else
+                rm -f /tmp/keycheck.p12 signing/bitanime-release.keystore
+                echo "::error::Release key password failed ASCII / keytool verification."
               fi
             else
-              echo "::error::Release signing keystore could not be decoded or opened with KEYSTORE_PASSWORD."
-              rm -f signing/bitanime-release.keystore
+              echo "::error::Release signing secrets failed keystore verification."
+              rm -f /tmp/keycheck.p12 signing/bitanime-release.keystore
             fi
           fi
-          rm -f /tmp/keycheck.p12
 
           if [ "$SIGNING_READY" = "true" ]; then
-            # If Android's signer rejects the candidate key password, retry only the password check fallback.
-            if gradle -p android assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/bitanime-release-build.log; then
-              :
-            else
-              if grep -Eq 'Password is not ASCII|Given final block not properly padded|UnrecoverableKeyException|Get Key failed' /tmp/bitanime-release-build.log \
-                && [ "$KEY_PASSWORD" != "$KEYSTORE_PASSWORD" ] \
-                && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
-                echo "Android release signer rejected the first key password; retrying with the verified keystore password."
-                export KEY_PASSWORD="$KEYSTORE_PASSWORD"
-                rm -f android/app/build/outputs/apk/release/app-release.apk
-                gradle -p android assembleRelease --no-daemon --stacktrace
-              else
-                echo "::error::Release APK signing failed; no alternate key material was changed."
-                exit 1
-              fi
-            fi
+            gradle -p android assembleRelease --no-daemon --stacktrace
             RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
             test -s "$RELEASE_APK"
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RELEASE_APK"
@@ -294,10 +207,9 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v151.3 (Build 188): Home/Search Anime Detail episodes now match and play the same private Google Drive Cloud episode as the Cloud tab.",
+              "BitAnime Pro v151.4 (Build 189): Dedicated Cloud tab in 6-tab Liquid Glass bottom dock + clean Downloads tab",
               "Native Google Drive Cloud Manager (drive.file scope): bulk upload up to 100 videos in 8 MiB resumable chunks, auto Anime/Season/Episode parsing, duplicate detection & private Media3 OAuth streaming",
-              "Fixed Home/Search/Season episode mapping: Cloud records match by normalized anime title + season + episode and launch the existing OAuth Media3 player.",
-              "Cloud episode counts/Uploaded/No Video filters now reflect Drive episodes without moving, copying, deleting, or changing Cloud originals.",
+              "Fixed Cloud Episodes PLAY bug (launches native player directly instead of Anime Detail)",
               "Instagram-style launch splash, exact 16:9 zero-lag Random Hero (10->10 endless), zero-lag mobile GPU mode",
               "Search no longer marks anime as Watching; all poster cross buttons moved cleanly to top-right; expanded Hindi Dub & New Season auto-sync"
             ],
@@ -369,7 +281,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V151_3_CHANGELOG.md"
+          NOTES_FILE="docs/V151_4_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

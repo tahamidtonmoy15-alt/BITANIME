@@ -165,7 +165,7 @@ jobs:
               chmod 600 signing/bitanime-release.keystore
 
               # First try the dedicated key password, but only when it is printable ASCII.
-              if [ -n "${KEY_PASSWORD:-}" ] && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\\040-\\176' | wc -c)" -eq 0 ]; then
+              if [ -n "${KEY_PASSWORD:-}" ] && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
                 rm -f /tmp/keycheck.p12
                 if keytool -importkeystore \
                   -srckeystore signing/bitanime-release.keystore \
@@ -182,7 +182,7 @@ jobs:
               fi
 
               # If the dedicated key password fails, test the valid store password as key password.
-              if [ "$SIGNING_READY" != "true" ] && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\\040-\\176' | wc -c)" -eq 0 ]; then
+              if [ "$SIGNING_READY" != "true" ] && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
                 rm -f /tmp/keycheck.p12
                 if keytool -importkeystore \
                   -srckeystore signing/bitanime-release.keystore \

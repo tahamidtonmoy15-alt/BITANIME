@@ -1,50 +1,21 @@
-# BitAnime Pro v150.8 (Build 182)
+# BitAnime Pro v151.0 (Build 185) — Android Private Cloud Streaming & Offline Vault
 
-Private-first Android anime library with native video playback, an offline vault, the existing in-app OTA updater, and Google Drive Cloud Sync.
-
-## App metadata
+## Verified App Metadata
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `150.8`
-- **Version Code:** `182` (upgrade code for v150.7 / 181)
+- **Version Name:** `151.0`
+- **Version Code:** `185` (in-place upgrade safe over v150.6/180, v150.7/181, and v150.8/182)
 - **minSdk / compileSdk / targetSdk:** `23` / `35` / `35`
-- **Runtime:** Java 17, Gradle 8.11.1, LibVLC 3.6.0, Media3 ExoPlayer 1.4.1
+- **Stack:** Java 17, Gradle 8.11.1, AndroidX WebKit, LibVLC `3.6.0`, Media3 ExoPlayer `1.4.1`, Google Play Services Auth `21.6.0`
+- **Derived From:** Authoritative `BitAnime_Pro_v150_6_Source.zip` (97 files)
 
-## v150.8 Cloud additions
-- Google Drive authorization is requested only after the user taps a Cloud action.
-- Only the least-privilege `drive.file` OAuth scope is requested.
-- Up to 100 selected videos can be uploaded in one batch.
-- Filenames with `S01E01`, `Season 1 Episode 01`, or `EP 01` patterns are parsed into Anime / Season / Episode metadata.
-- Files are organized as `BitAnime Cloud / Anime Title / Season NN`.
-- The app checks its own Cloud Library for an existing episode key before uploading, then syncs the private library into Downloads.
-- Uploads use Google Drive resumable upload in 8 MiB chunks. The app reads the server's `Range` acknowledgement before continuing.
-- Cloud videos stream in the native Media3 player with an OAuth bearer token. They are not made public and are not copied to phone storage unless the user separately saves an offline copy.
-
-## Important Cloud limitations
-- `drive.file` lets the app manage files it creates (and files the user explicitly opens with the app); it does **not** give the app permission to scan every unrelated existing item in the user's Drive.
-- Duplicate detection is within the BitAnime-managed Cloud Library. A similarly named video elsewhere in Drive is not visible to this app until the user explicitly opens it with BitAnime.
-- Keep BitAnime open while a batch is uploading. The uploader can recover a network interruption while the current upload session remains active, but its session URI is not persisted across app process restarts.
-- Google access tokens are short-lived. BitAnime requests authorization again when the user starts another Cloud action.
-- Google Cloud OAuth configuration must be completed once for the exact Android package and signing-certificate SHA-1. See `docs/V150_7_PRIVATE_DRIVE_SETUP_BN.md`.
-
-## OTA and signing
-- The existing `BitAnimeOtaUpdater.java` flow is retained: fetch the release manifest, download with resume support, verify SHA-256 and signing identity, then hand off to Android's user-confirmed installer.
-- Package name is unchanged and version code is increased to 182 so Android can update an installed v150.7 / 181 build.
-- The release keystore is intentionally **not** included. For in-place OTA updates, configure the same release signing key already used by the installed app as protected GitHub Actions secrets. Do not generate a replacement key for an existing installation.
-- The workflow always builds a Debug APK for testing. It publishes a signed Release APK and `latest.json` only when the four release-signing secrets are valid and a release is explicitly requested.
-
-## Single-source GitHub build
-The workflow accepts exactly one source archive:
-
-`BitAnime_Pro_v150_8_GitHub_APK_Complete.zip`
-
-It fails when that exact ZIP is missing or invalid. It does not scan old ZIP names and does not fall back to Android source files already present in the repository. The archive supplied with this project is the only Android source for the build.
-
-See `GITHUB_APK_BUILD_GUIDE_BN.txt`, `BUILD_AND_INSTALL.md`, `docs/V150_7_PRIVATE_DRIVE_SETUP_BN.md`, and `docs/V150_8_CHANGELOG.md`.
-
-
-## v150.8 Cloud playback fix
-- Cloud Episodes `PLAY` passes the selected Drive file directly into playback and waits until the Anime detail sheet has opened.
-- Cloud playback errors are surfaced rather than silently opening only the Anime detail page.
-- Upload Videos button contrast and touch size are improved for narrow Android screens.
-
-Source ZIP: `BitAnime_Pro_v150_8_GitHub_APK_Complete.zip`.
+## What's New in v151.0
+- **Dedicated Cloud Tab (`Home | Weekly | Cloud | Downloads | My List | Search`):** All Google Drive cloud features live cleanly inside `Cloud`; `Downloads` is strictly offline storage.
+- **Native Private Google Drive Manager (`BitAnimeDriveManager.java`):**
+  - Restricted `drive.file` scope (private files only; never public).
+  - Bulk select up to 100 local videos; auto-parses `S01E01`, `Season 1 Episode 02`, `EP 03` into `BITANIME CLOUD / Anime Title / Season NN`.
+  - 8 MiB resumable chunked uploads preserving original bytes/quality, with duplicate detection & cancel support.
+  - Direct **PLAY** launches Media3 ExoPlayer with OAuth `Authorization: Bearer` header (fixed bug where PLAY opened Anime Detail).
+  - Separate optional offline copy download (deleting offline copy never touches Cloud original).
+- **Zero-Lag UI & Hero Overhaul:** Instagram-style launch animation, exact 16:9 zero-lag Random Hero (10→10 endless), disabled heavy background GPU loops/blurs on mobile.
+- **Library & UX Fixes:** Search never auto-adds to Watching, all poster `✕` buttons aligned top-right, expanded Hindi Dub list & automatic New Season attachment.
+- **Single-Source CI & OTA:** `.github/workflows/build-apk.yml` pins `BitAnime_Pro_v151_0_GitHub_APK_Complete.zip` and generates real signed `latest.json` + `SHA256SUMS.txt` on Release builds.

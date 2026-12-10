@@ -213,7 +213,24 @@ jobs:
           rm -f /tmp/keycheck.p12
 
           if [ "$SIGNING_READY" = "true" ]; then
-            gradle -p android assembleRelease --no-daemon --stacktrace
+            # Let the Android Gradle signer be the final authority on the key password.
+            # If the initial candidate is rejected as a password/decryption error, retry once
+            # with the already-verified ASCII keystore password; never modify the keystore.
+            if gradle -p android assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/bitanime-release-build.log; then
+              :
+            else
+              if grep -Eq 'Password is not ASCII|Given final block not properly padded|UnrecoverableKeyException|Get Key failed' /tmp/bitanime-release-build.log \
+                && [ "$KEY_PASSWORD" != "$KEYSTORE_PASSWORD" ] \
+                && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\\040-\\176' | wc -c)" -eq 0 ]; then
+                echo "Android release signer rejected the first key password; retrying with the verified keystore password."
+                export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+                rm -f android/app/build/outputs/apk/release/app-release.apk
+                gradle -p android assembleRelease --no-daemon --stacktrace
+              else
+                echo "::error::Release APK signing failed; no alternate key material was changed."
+                exit 1
+              fi
+            fi
             RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
             test -s "$RELEASE_APK"
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RELEASE_APK"

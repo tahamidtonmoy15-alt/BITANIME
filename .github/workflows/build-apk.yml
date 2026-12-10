@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      workflows: write
     outputs:
       has_release_apk: ${{ steps.build.outputs.has_release_apk }}
       version_name: ${{ steps.build.outputs.version_name }}

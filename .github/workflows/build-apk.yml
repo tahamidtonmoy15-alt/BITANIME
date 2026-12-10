@@ -27,7 +27,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      workflows: write
     outputs:
       has_release_apk: ${{ steps.build.outputs.has_release_apk }}
       version_name: ${{ steps.build.outputs.version_name }}
@@ -122,20 +121,18 @@ jobs:
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "Verified ONLY $ZIP_PATH: BitAnime Pro v${VERSION_NAME} (Build ${VERSION_CODE})."
 
-      - name: Commit v151.0 workflow, README and changelog from source ZIP
+      - name: Sync v151.0 README and changelog from source ZIP
         shell: bash
         run: |
           set -euo pipefail
           cp /tmp/bitanime-v1510-source/README.md README.md
-          cp /tmp/bitanime-v1510-source/.github/workflows/build-apk.yml .github/workflows/build-apk.yml
-          sed -i 's/BitAnime_Pro_v151_0_GitHub_APK_Complete\\.zip/BitAnime_Pro_v151_0_GitHub_APK_Complete (1).zip/g' .github/workflows/build-apk.yml
           mkdir -p docs
           cp /tmp/bitanime-v1510-source/docs/V151_0_CHANGELOG.md docs/V151_0_CHANGELOG.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/workflows/build-apk.yml README.md docs/V151_0_CHANGELOG.md
+          git add README.md docs/V151_0_CHANGELOG.md
           if ! git diff --cached --quiet; then
-            git commit -m "Sync BitAnime Pro v151.0 workflow and release docs [skip ci]"
+            git commit -m "Sync BitAnime Pro v151.0 README and changelog [skip ci]"
             git push origin HEAD:main
           fi
 

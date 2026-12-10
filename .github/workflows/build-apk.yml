@@ -1,6 +1,4 @@
-# Retry v150.8 release-signing verification after KEYSTORE_PASSWORD secret correction.
-# Safe release-signing diagnostics: values are checked without printing secrets.
-name: Build BitAnime Pro v150.8 APK + OTA
+name: Build & Publish BitAnime Pro v151.0 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -16,9 +14,10 @@ on:
   push:
     branches: [ main, master ]
     paths:
-      - 'BitAnime_Pro_v150_8_GitHub_APK_Complete.zip'
+      - 'BitAnime_Pro_v151_0_GitHub_APK_Complete (1).zip'
+      - '.github/workflows/build-apk.yml'
     tags:
-      - 'v150.8'
+      - 'v151.0'
 
 permissions:
   contents: read
@@ -26,6 +25,8 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       has_release_apk: ${{ steps.build.outputs.has_release_apk }}
       version_name: ${{ steps.build.outputs.version_name }}
@@ -50,12 +51,12 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract and verify the single allowed source ZIP
+      - name: Verify single-source v151.0 tree & security guardrails
         id: verify_src
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_PATH="BitAnime_Pro_v150_8_GitHub_APK_Complete.zip"
+          ZIP_PATH="BitAnime_Pro_v151_0_GitHub_APK_Complete (1).zip"
           if [ ! -s "$ZIP_PATH" ]; then
             echo "::error::Missing exact source archive: $ZIP_PATH. No other ZIP or repository Android folder is allowed as a fallback."
             exit 1
@@ -83,14 +84,14 @@ jobs:
               if any(pathlib.PurePosixPath(n).suffix.lower() in {".keystore", ".jks", ".p12"} for n in names):
                   raise SystemExit("Private signing material must not be inside the source archive.")
           PY
-          rm -rf /tmp/bitanime-v1508-source android docs signing
-          mkdir -p /tmp/bitanime-v1508-source
-          unzip -q "$ZIP_PATH" -d /tmp/bitanime-v1508-source
-          test -d /tmp/bitanime-v1508-source/android
-          cp -a /tmp/bitanime-v1508-source/android ./android
-          if [ -d /tmp/bitanime-v1508-source/docs ]; then
+          rm -rf /tmp/bitanime-v1510-source android docs signing
+          mkdir -p /tmp/bitanime-v1510-source
+          unzip -q "$ZIP_PATH" -d /tmp/bitanime-v1510-source
+          test -d /tmp/bitanime-v1510-source/android
+          cp -a /tmp/bitanime-v1510-source/android ./android
+          if [ -d /tmp/bitanime-v1510-source/docs ]; then
             mkdir -p ./docs
-            cp -a /tmp/bitanime-v1508-source/docs/. ./docs/
+            cp -a /tmp/bitanime-v1510-source/docs/. ./docs/
           fi
           # Do not allow any alternate Android source to survive this point.
           test -s android/app/build.gradle
@@ -102,16 +103,41 @@ jobs:
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          test "$VERSION_NAME" = "150.8"
-          test "$VERSION_CODE" = "182"
+          test "$VERSION_NAME" = "151.0"
+          test "$VERSION_CODE" = "185"
           grep -Fq 'REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml
           test -s android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           grep -Fq 'parseContentRange' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           test -s android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          test -s android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          grep -Fq 'BitAnimeDriveManager' android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          grep -Fq 'BitAnimeDrive' android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          test -s android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
+          grep -Fq 'playMediaWithHeaders' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
+          grep -Fq 'private final Runnable blackScreenWatchdog;' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
+          grep -Fq 'play-services-auth:21.6.0' android/app/build.gradle
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "Verified ONLY $ZIP_PATH: BitAnime Pro v${VERSION_NAME} (Build ${VERSION_CODE})."
+
+      - name: Commit v151.0 workflow, README and changelog from source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp /tmp/bitanime-v1510-source/README.md README.md
+          cp /tmp/bitanime-v1510-source/.github/workflows/build-apk.yml .github/workflows/build-apk.yml
+          sed -i 's/BitAnime_Pro_v151_0_GitHub_APK_Complete\\.zip/BitAnime_Pro_v151_0_GitHub_APK_Complete (1).zip/g' .github/workflows/build-apk.yml
+          mkdir -p docs
+          cp /tmp/bitanime-v1510-source/docs/V151_0_CHANGELOG.md docs/V151_0_CHANGELOG.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/workflows/build-apk.yml README.md docs/V151_0_CHANGELOG.md
+          if ! git diff --cached --quiet; then
+            git commit -m "Sync BitAnime Pro v151.0 workflow and release docs [skip ci]"
+            git push origin HEAD:main
+          fi
+
 
       - name: Build and verify Debug APK, optional Signed Release APK and OTA manifest
         id: build
@@ -138,7 +164,7 @@ jobs:
           cp "$DEBUG_APK" "dist-apks/BitAnime-Pro-v${VERSION_NAME}-Debug.apk"
 
           IS_RELEASE_REQUEST=false
-          if [[ "${GITHUB_REF:-}" == "refs/tags/v150.8" ]] || [[ "${{ github.event.inputs.publish_release }}" == "true" ]]; then
+          if [[ "${GITHUB_REF:-}" == "refs/tags/v151.0" ]] || [[ "${{ github.event.inputs.publish_release }}" == "true" ]]; then
             IS_RELEASE_REQUEST=true
           fi
 
@@ -199,10 +225,10 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v150.8: Private Google Drive authorization with drive.file scope.",
-              "Bulk upload up to 100 videos; detect anime, season and episode from filenames; skip duplicate episode records.",
-              "Private Drive folder organization, resumable chunk upload, Cloud Library sync and authenticated Media3 streaming.",
-              "Existing local library, player controls, offline vault and native OTA updater retained."
+              "BitAnime Pro v151.0 (Build 185): Dedicated Cloud tab and clean Downloads tab.",
+              "Native private Google Drive manager using drive.file OAuth, bulk upload and resumable chunks.",
+              "Private Media3 streaming with OAuth Bearer headers and direct Cloud episode playback.",
+              "Zero-lag 16:9 Random Hero, mobile performance improvements, and catalog UX fixes."
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -216,7 +242,7 @@ jobs:
           else
             echo "::warning::No verified release signing key is configured. Debug APK is available, but a signed OTA APK cannot be published."
             if [ "$IS_RELEASE_REQUEST" = "true" ]; then
-              echo "::error::A v150.8 OTA release requires the same verified release signing key as the installed app."
+              echo "::error::A v151.0 OTA release requires the same verified release signing key as the installed app."
               exit 1
             fi
           fi
@@ -272,7 +298,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V150_8_CHANGELOG.md"
+          NOTES_FILE="docs/V151_0_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

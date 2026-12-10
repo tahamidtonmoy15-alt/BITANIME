@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v151.0 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v151.1 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
   push:
     branches: [ main, master ]
     paths:
-      - 'BitAnime_Pro_v151_0_GitHub_APK_Complete (1).zip'
+      - 'BitAnime_Pro_v151_1_GitHub_APK_Complete*.zip'
       - 'android/**'
       - '.github/workflows/build-apk.yml'
     tags:
@@ -50,20 +50,19 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Verify single-source v151.0 tree & security guardrails
+      - name: Verify single-source v151.1 tree & security guardrails
         id: verify_src
         shell: bash
         run: |
           set -euo pipefail
-          PINNED_ZIP="BitAnime_Pro_v151_0_GitHub_APK_Complete (1).zip"
-
           # Fail explicitly if multiple BitAnime source ZIPs sit in repo root (zero ambiguity!)
           MATCHING_ZIPS="$(find . -maxdepth 1 -type f \( -name 'BitAnime_Pro_v*.zip' -o -name 'BITANIME_v*.zip' \) | sort)"
           ZIP_COUNT="$(printf '%s\n' "$MATCHING_ZIPS" | grep -c . || true)"
+          PINNED_ZIP="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v151_1_GitHub_APK_Complete*.zip' | sort | head -n1)"
 
-          if [ -s "$PINNED_ZIP" ]; then
+          if [ -n "$PINNED_ZIP" ] && [ -s "$PINNED_ZIP" ]; then
             if [ "$ZIP_COUNT" -gt 1 ]; then
-              echo "::error::Multiple source ZIPs found in repo root. Keep ONLY ${PINNED_ZIP} to guarantee single-source builds:"
+              echo "::error::Multiple source ZIPs found in repo root. Keep ONLY the single v151.1 ZIP:"
               echo "$MATCHING_ZIPS"
               exit 1
             fi
@@ -187,7 +186,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v151.0 (Build 185): Dedicated Cloud tab in 6-tab Liquid Glass bottom dock + clean Downloads tab",
+              "BitAnime Pro v151.1 (Build 186): Dedicated Cloud tab in 6-tab Liquid Glass bottom dock + clean Downloads tab",
               "Native Google Drive Cloud Manager (drive.file scope): bulk upload up to 100 videos in 8 MiB resumable chunks, auto Anime/Season/Episode parsing, duplicate detection & private Media3 OAuth streaming",
               "Fixed Cloud Episodes PLAY bug (launches native player directly instead of Anime Detail)",
               "Instagram-style launch splash, exact 16:9 zero-lag Random Hero (10->10 endless), zero-lag mobile GPU mode",
@@ -261,7 +260,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V151_0_CHANGELOG.md"
+          NOTES_FILE="docs/V151_1_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

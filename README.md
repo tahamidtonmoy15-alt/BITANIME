@@ -1,14 +1,14 @@
-# BitAnime Pro v151.0 (Build 185) — Android Private Cloud Streaming & Offline Vault
+# BitAnime Pro v151.1 (Build 186) — Android Private Cloud Streaming & Offline Vault
 
 ## Verified App Metadata
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `151.0`
-- **Version Code:** `185` (in-place upgrade safe over v150.6/180, v150.7/181, and v150.8/182)
+- **Version Name:** `151.1`
+- **Version Code:** `186` (in-place upgrade safe over v150.6/180, v150.7/181, and v150.8/182)
 - **minSdk / compileSdk / targetSdk:** `23` / `35` / `35`
 - **Stack:** Java 17, Gradle 8.11.1, AndroidX WebKit, LibVLC `3.6.0`, Media3 ExoPlayer `1.4.1`, Google Play Services Auth `21.6.0`
 - **Derived From:** Authoritative `BitAnime_Pro_v150_6_Source.zip` (97 files)
 
-## What's New in v151.0
+## What's New in v151.1
 - **Dedicated Cloud Tab (`Home | Weekly | Cloud | Downloads | My List | Search`):** All Google Drive cloud features live cleanly inside `Cloud`; `Downloads` is strictly offline storage.
 - **Native Private Google Drive Manager (`BitAnimeDriveManager.java`):**
   - Restricted `drive.file` scope (private files only; never public).

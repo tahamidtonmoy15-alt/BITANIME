@@ -164,8 +164,50 @@ jobs:
               && keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
               chmod 600 signing/bitanime-release.keystore
 
-              # First try the dedicated key password, but only when it is printable ASCII.
-              if [ -n "${KEY_PASSWORD:-}" ] && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
+              # Verify decryption of the actual private key, not only listing the keystore.
+              cat > /tmp/VerifyBitAnimeKey.java <<'JAVA'
+          import java.io.FileInputStream;
+          import java.security.Key;
+          import java.security.KeyStore;
+
+          public final class VerifyBitAnimeKey {
+              public static void main(String[] args) {
+                  String file = System.getenv("BITANIME_KEYSTORE_FILE");
+                  String storePassword = System.getenv("BITANIME_KEYSTORE_PASSWORD");
+                  String alias = System.getenv("BITANIME_KEY_ALIAS");
+                  String keyPassword = System.getenv("BITANIME_KEY_PASSWORD_CANDIDATE");
+                  for (String type : new String[] {"JKS", "PKCS12"}) {
+                      try {
+                          KeyStore store = KeyStore.getInstance(type);
+                          try (FileInputStream in = new FileInputStream(file)) {
+                              store.load(in, storePassword.toCharArray());
+                          }
+                          Key key = store.getKey(alias, keyPassword.toCharArray());
+                          if (key != null) {
+                              System.out.println("Private key decryption verified.");
+                              return;
+                          }
+                      } catch (Exception ignored) {
+                          // Try the next supported keystore type without exposing credential details.
+                      }
+                  }
+                  System.err.println("Candidate password did not decrypt the selected private key.");
+                  System.exit(1);
+              }
+          }
+          JAVA
+              javac -d /tmp /tmp/VerifyBitAnimeKey.java
+
+              verify_private_key_password() {
+                BITANIME_KEYSTORE_FILE="signing/bitanime-release.keystore" \
+                BITANIME_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" \
+                BITANIME_KEY_ALIAS="$KEY_ALIAS" \
+                BITANIME_KEY_PASSWORD_CANDIDATE="$1" \
+                  java -cp /tmp VerifyBitAnimeKey >/dev/null 2>&1
+              }
+
+              # First check KEY_PASSWORD: printable ASCII, keytool import, and direct private-key decryption.
+              if [ -n "${KEY_PASSWORD:-}" ] && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\\040-\\176' | wc -c)" -eq 0 ]; then
                 rm -f /tmp/keycheck.p12
                 if keytool -importkeystore \
                   -srckeystore signing/bitanime-release.keystore \
@@ -175,14 +217,16 @@ jobs:
                   -destkeystore /tmp/keycheck.p12 \
                   -deststoretype PKCS12 \
                   -deststorepass "check123" \
-                  -destkeypass "check123" >/dev/null 2>&1; then
+                  -destkeypass "check123" >/dev/null 2>&1 \
+                  && verify_private_key_password "$KEY_PASSWORD"; then
                   SIGNING_READY=true
+                  echo "Verified selected BitAnime private key using KEY_PASSWORD."
                 fi
                 rm -f /tmp/keycheck.p12
               fi
 
-              # If the dedicated key password fails, test the valid store password as key password.
-              if [ "$SIGNING_READY" != "true" ] && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
+              # If KEY_PASSWORD fails, test KEYSTORE_PASSWORD using the same keytool and ASCII checks.
+              if [ "$SIGNING_READY" != "true" ] && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\\040-\\176' | wc -c)" -eq 0 ]; then
                 rm -f /tmp/keycheck.p12
                 if keytool -importkeystore \
                   -srckeystore signing/bitanime-release.keystore \
@@ -192,7 +236,8 @@ jobs:
                   -destkeystore /tmp/keycheck.p12 \
                   -deststoretype PKCS12 \
                   -deststorepass "check123" \
-                  -destkeypass "check123" >/dev/null 2>&1; then
+                  -destkeypass "check123" >/dev/null 2>&1 \
+                  && verify_private_key_password "$KEYSTORE_PASSWORD"; then
                   rm -f /tmp/keycheck.p12
                   export KEY_PASSWORD="$KEYSTORE_PASSWORD"
                   echo "Verified original BitAnime keystore using KEYSTORE_PASSWORD for release key signing."
@@ -203,7 +248,7 @@ jobs:
               rm -f /tmp/keycheck.p12
 
               if [ "$SIGNING_READY" != "true" ]; then
-                echo "::warning::The original keystore opened, but neither candidate key password unlocked the selected alias."
+                echo "::warning::The original keystore opened, but neither candidate password decrypted the selected private key."
               fi
             else
               echo "::error::Release signing keystore could not be decoded or opened with KEYSTORE_PASSWORD."

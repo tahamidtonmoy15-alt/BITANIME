@@ -207,7 +207,7 @@ jobs:
               }
 
               # First check KEY_PASSWORD: printable ASCII, keytool import, and direct private-key decryption.
-              if [ -n "${KEY_PASSWORD:-}" ] && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\\040-\\176' | wc -c)" -eq 0 ]; then
+              if [ -n "${KEY_PASSWORD:-}" ] && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
                 rm -f /tmp/keycheck.p12
                 if keytool -importkeystore \
                   -srckeystore signing/bitanime-release.keystore \
@@ -226,7 +226,7 @@ jobs:
               fi
 
               # If KEY_PASSWORD fails, test KEYSTORE_PASSWORD using the same keytool and ASCII checks.
-              if [ "$SIGNING_READY" != "true" ] && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\\040-\\176' | wc -c)" -eq 0 ]; then
+              if [ "$SIGNING_READY" != "true" ] && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
                 rm -f /tmp/keycheck.p12
                 if keytool -importkeystore \
                   -srckeystore signing/bitanime-release.keystore \
@@ -266,7 +266,7 @@ jobs:
             else
               if grep -Eq 'Password is not ASCII|Given final block not properly padded|UnrecoverableKeyException|Get Key failed' /tmp/bitanime-release-build.log \
                 && [ "$KEY_PASSWORD" != "$KEYSTORE_PASSWORD" ] \
-                && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\\040-\\176' | wc -c)" -eq 0 ]; then
+                && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
                 echo "Android release signer rejected the first key password; retrying with the verified keystore password."
                 export KEY_PASSWORD="$KEYSTORE_PASSWORD"
                 rm -f android/app/build/outputs/apk/release/app-release.apk

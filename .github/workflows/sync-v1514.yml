@@ -66,11 +66,13 @@ jobs:
           find . -maxdepth 1 -type f \
             \( -name 'BitAnime_Pro_v*.zip' -o -name 'BITANIME_v*.zip' \) \
             ! -name "$ZIP" -delete
-          mapfile -t SOURCE_ZIPS < <(find . -maxdepth 1 -type f \
-            \( -name 'BitAnime_Pro_v*.zip' -o -name 'BITANIME_v*.zip' \) | sort)
-          if [ "\${#SOURCE_ZIPS[@]}" -ne 1 ] || [ "\${SOURCE_ZIPS[0]}" != "./$ZIP" ]; then
+          SOURCE_ZIP_COUNT="$(find . -maxdepth 1 -type f \
+            \( -name 'BitAnime_Pro_v*.zip' -o -name 'BITANIME_v*.zip' \) | wc -l | tr -d ' ')"
+          ONLY_SOURCE_ZIP="$(find . -maxdepth 1 -type f \
+            \( -name 'BitAnime_Pro_v*.zip' -o -name 'BITANIME_v*.zip' \) | sort)"
+          if [ "$SOURCE_ZIP_COUNT" -ne 1 ] || [ "$ONLY_SOURCE_ZIP" != "./$ZIP" ]; then
             echo "::error::Expected exactly one root source ZIP, the v151.4 archive."
-            printf '%s\n' "\${SOURCE_ZIPS[@]}"
+            printf '%s\n' "$ONLY_SOURCE_ZIP"
             exit 1
           fi
 

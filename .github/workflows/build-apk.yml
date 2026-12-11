@@ -76,82 +76,33 @@ jobs:
             unzip -q "$PINNED_ZIP" -d /tmp/bitanime-source
             cp -a /tmp/bitanime-source/android ./android
             sed -i 's/Math\.min(200, Math\.round(100 \* (1f + boostPercent \/ 100f)))/(100 + audioBoostLevel * 50)/g' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
-            # RESTORE_V1514_HERO_BANNER — restore only the previous hero resolver & fit rules.
             python3 - <<'PY'
             from pathlib import Path
+            import re
 
             page = Path("android/app/src/main/assets/public/index.html")
-            html = page.read_text(encoding="utf-8")
+            if not page.is_file():
+                raise SystemExit("Hero restore failed: expected index.html was not found.")
+            source = page.read_text(encoding="utf-8")
 
-            old_ratio = "measureOfficialWide(rawBanner, 720, 360, 1.48, 2.15, 3000)"
-            previous_ratio = "measureOfficialWide(rawBanner, 720, 320, 1.45, 2.35, 3000)"
-            if html.count(old_ratio) != 1:
-                raise SystemExit("Expected exactly one v151.5 hero banner ratio rule.")
-            html = html.replace(old_ratio, previous_ratio, 1)
+            old_call = "measureOfficialWide(rawBanner, 720, 360, 1.48, 2.15, 3000)"
+            restored_call = "measureOfficialWide(rawBanner, 720, 320, 1.45, 2.35, 3000)"
+            count = source.count(old_call)
+            if count != 1:
+                raise SystemExit(f"Hero restore failed: expected one old wide-banner measurement call, found {count}.")
+            source = source.replace(old_call, restored_call, 1)
 
-            strict_guard = "        // v151.5: STRICT 16:9 GUARD — Reject ultra-wide (>2.15) strips so hero NEVER zooms or crops characters!\n"
-            previous_fallback = """        // Tier 4: AniList Official \`bannerImage\` wider promotional key-visual (ratio 2.35..3.15 — still official exact anime!)
-                    """
-            previous_fallback = """        // Tier 4: AniList Official \`bannerImage\` wider promotional key-visual (ratio 2.35..3.15 — still official exact anime!)
-        if (rawBanner) {
-          const info = await measureOfficialWide(rawBanner, 720, 260, 2.35, 3.15, 2800);
-          if (info?.url) {
-            officialWideCache[k] = info.url;
-            saveOfficialWideCache();
-            return info.url;
-          }
-        }
-
-"""
-            if html.count(strict_guard) != 1:
-                raise SystemExit("Expected exactly one v151.5 strict hero guard marker.")
-            html = html.replace(strict_guard, previous_fallback, 1)
-
-            # Remove only the three v151.5 CSS overrides that changed hero art fitting.
-            hero_overrides = [
-                """    html.v99 #v99BgStage[data-art-fit="portrait-safe"] {
-                  background: radial-gradient(ellipse 92% 85% at 50% 42%, #192235 0%, #090C12 72%, #06080C 100%) !important;
-                }
-            """,
-                """    html.v99 #v99BgStage[data-art-fit="portrait-safe"] #v99HeroImg {
-                  object-fit: contain !important;
-                  object-position: center center !important;
-                  padding: 6px 0 !important;
-                  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.72)) !important;
-                }
-            """,
-                """    html.v99 #v99BgStage[data-art-fit="exact-169"] #v99HeroImg {
-                  object-fit: cover !important;
-                  object-position: center 20% !important;
-                  padding: 0 !important;
-                }
-            """
-            ]
-            for override in hero_overrides:
-                if html.count(override) != 1:
-                    raise SystemExit("Expected exactly one v151.5 hero CSS override to remove.")
-                html = html.replace(override, "", 1)
-
-            # Keep the same app version label, but increment buildCode for an in-place Android update.
-            version_labels = {
-                "BitAnime.pro v151.5 · Build 190": "BitAnime.pro v151.5 · Build 191",
-                "v151.5 (190)": "v151.5 (191)"
-            }
-            for old, new in version_labels.items():
-                if old not in html:
-                    raise SystemExit(f"Missing expected version label: {old}")
-                html = html.replace(old, new)
-
-            page.write_text(html, encoding="utf-8")
-
-            gradle = Path("android/app/build.gradle")
-            build = gradle.read_text(encoding="utf-8")
-            if build.count("versionCode 190") != 1:
-                raise SystemExit("Expected one versionCode 190 in app/build.gradle.")
-            gradle.write_text(build.replace("versionCode 190", "versionCode 191", 1), encoding="utf-8")
-
-            print("Restored v151.4 hero banner resolver/fit only; retained v151.5 features. Build 191.")
+            # Remove only the newer fit-specific CSS overrides; leave every other page/style intact.
+            fit_rule = re.compile(
+                r"(?s)(^|})(\s*[^{}]*#v99BgStage\[data-art-fit[^\]]*\][^{}]*\{[^{}]*\})"
+            )
+            source, removed = fit_rule.subn(lambda m: m.group(1), source)
+            if removed == 0:
+                raise SystemExit("Hero restore failed: no v151.5 fit-specific banner CSS overrides were found.")
+            page.write_text(source, encoding="utf-8")
+            print(f"Restored previous hero-banner sizing and removed {removed} fit-specific CSS override(s).")
             PY
+            sed -i -E 's/^([[:space:]]*versionCode[[:space:]]*)190([[:space:]]*)$/\191\2/' android/app/build.gradle
             if [ -d /tmp/bitanime-source/docs ]; then
               mkdir -p ./docs
               cp -a /tmp/bitanime-source/docs/. ./docs/
@@ -366,7 +317,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v151.5 (Build 191): Restored the previous v151.4 hero banner presentation; other v151.5 features retained.",
+              "BitAnime Pro v151.5 (Build 191): Dedicated Cloud tab in 6-tab Liquid Glass bottom dock + clean Downloads tab",
               "Native Google Drive Cloud Manager (drive.file scope): bulk upload up to 100 videos in 8 MiB resumable chunks, auto Anime/Season/Episode parsing, duplicate detection & private Media3 OAuth streaming",
               "Fixed Cloud Episodes PLAY bug (launches native player directly instead of Anime Detail)",
               "Instagram-style launch splash, exact 16:9 zero-lag Random Hero (10->10 endless), zero-lag mobile GPU mode",

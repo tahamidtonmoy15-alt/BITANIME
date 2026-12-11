@@ -101,7 +101,7 @@ jobs:
                 raise SystemExit("Hero restore failed: no v151.5 fit-specific banner CSS overrides were found.")
             page.write_text(source, encoding="utf-8")
             print(f"Restored previous hero-banner sizing and removed {removed} fit-specific CSS override(s).")
-            PY
+          PY
             sed -i 's/versionCode 190/versionCode 191/' android/app/build.gradle
             if [ -d /tmp/bitanime-source/docs ]; then
               mkdir -p ./docs

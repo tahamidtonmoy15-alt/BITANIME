@@ -1,21 +1,25 @@
-# BitAnime Pro v151.7 (Build 192) — Android Private Cloud Streaming & Offline Vault
+# BitAnime Pro v151.8 (Build 193) — Android Private Cloud Streaming & Offline Vault
 
 ## Verified App Metadata
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `151.7`
-- **Version Code:** `192` (in-place upgrade safe over v150.6/180, v150.7/181, and v150.8/182)
+- **Version Name:** `151.8`
+- **Version Code:** `193` (in-place upgrade from v151.7 / Build 192)
 - **minSdk / compileSdk / targetSdk:** `23` / `35` / `35`
 - **Stack:** Java 17, Gradle 8.11.1, AndroidX WebKit, LibVLC `3.6.0`, Media3 ExoPlayer `1.4.1`, Google Play Services Auth `21.6.0`
-- **Derived From:** Authoritative `BitAnime_Pro_v150_6_Source.zip` (97 files)
+- **Source:** The single pinned repository archive `BitAnime_Pro_v151_7_GitHub_APK_Complete.zip`, with the documented v151.8 build-time patch.
 
-## What's New in v151.7
-- **Dedicated Cloud Tab (`Home | Weekly | Cloud | Downloads | My List | Search`):** All Google Drive cloud features live cleanly inside `Cloud`; `Downloads` is strictly offline storage.
-- **Native Private Google Drive Manager (`BitAnimeDriveManager.java`):**
-  - Restricted `drive.file` scope (private files only; never public).
-  - Bulk select up to 100 local videos; auto-parses `S01E01`, `Season 1 Episode 02`, `EP 03` into `BITANIME CLOUD / Anime Title / Season NN`.
-  - 8 MiB resumable chunked uploads preserving original bytes/quality, with duplicate detection & cancel support.
-  - Direct **PLAY** launches Media3 ExoPlayer with OAuth `Authorization: Bearer` header (fixed bug where PLAY opened Anime Detail).
-  - Separate optional offline copy download (deleting offline copy never touches Cloud original).
-- **Zero-Lag UI & Hero Overhaul:** Instagram-style launch animation, exact 16:9 zero-lag Random Hero (10→10 endless), disabled heavy background GPU loops/blurs on mobile.
-- **Library & UX Fixes:** Search never auto-adds to Watching, all poster `✕` buttons aligned top-right, expanded Hindi Dub list & automatic New Season attachment.
-- **Single-Source CI & OTA:** `.github/workflows/build-apk.yml` pins `BitAnime_Pro_v151_0_GitHub_APK_Complete.zip` and generates real signed `latest.json` + `SHA256SUMS.txt` on Release builds.
+## What's New in v151.8
+- **Classic Hero Banner Restored:** Reverted the v151.7 fixed 576×400 Hero sizing and narrow-art filtering. The previous 16:9 stage and official wide promotional artwork selection are restored.
+- **Cloud Posters & Navigation Performance:**
+  - Cloud episodes are grouped and catalog-matched once, then cached until the episode list changes.
+  - Cloud poster cards render in small IntersectionObserver batches instead of inserting every anime poster at once.
+  - Search reuses precomputed group text; the filter dock stays compact while Cloud Search still finds every anime.
+  - Poster taps explicitly open the cached Anime Cloud Episodes sheet and are isolated from parent click handlers.
+- **Smoother Scrolling:** Removed the full-grid poster-healer scan from mobile scroll events. The grid sentinel uses scroll events only as a fallback on WebViews without IntersectionObserver.
+- **Smoother Cloud Upload Feedback:** Native 8 MiB resumable uploads remain unchanged; progress callbacks are coalesced to avoid flooding the WebView main thread.
+- **Preserved:** Google Drive private scope, stream/download behavior, original media bytes, hero content, Cloud data, and OTA identity.
+
+## Build & OTA
+- `applicationId` remains `com.bitanime.pro`.
+- Version code increments to `193` for in-place updates over Build 192.
+- Release signing continues to use the existing protected GitHub Actions secrets; no keystore is stored in source.

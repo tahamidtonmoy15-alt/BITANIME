@@ -2,6 +2,8 @@ package com.bitanime.pro;
 
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -102,6 +104,19 @@ public class MainActivity extends AppCompatActivity {
     private volatile String pendingDriveAction = "connect";
     private volatile boolean driveAuthorizationInProgress = false;
     private String pendingDriveFileId = "";
+    private String pendingDriveDeleteFileId = "";
+    private boolean cloudUploadReceiverRegistered = false;
+    private final BroadcastReceiver cloudUploadStateReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (intent == null) return;
+            String raw = intent.getStringExtra("event_json");
+            if (raw == null || raw.isEmpty()) return;
+            try {
+                JSONObject event = new JSONObject(raw);
+                runOnUiThread(() -> evalJs("if(window.__bitAnimeDriveEvent){window.__bitAnimeDriveEvent(" + event.toString() + ");}"));
+            } catch (Exception ignored) {}
+        }
+    };
     private String pendingDriveTitle = "BitAnime Episode";
     private long pendingDriveResumeMs = 0L;
     private boolean isImmersiveFs = false;
@@ -161,6 +176,9 @@ public class MainActivity extends AppCompatActivity {
 
         setupHybridPlayer();
         driveManager = new BitAnimeDriveManager(this);
+        String savedDriveToken = CloudUploadStateStore.readAccessToken(this);
+        if (!savedDriveToken.isEmpty()) driveManager.setAccessToken(savedDriveToken);
+        registerCloudUploadReceiver();
         setupWebView();
         registerRealtimeNetworkMonitor();
         cleanupStaleVaultTempFiles();
@@ -392,6 +410,12 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pushCloudUploadSnapshot();
             }
 
             @Override
@@ -659,6 +683,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (driveManager != null) driveManager.setAccessToken(token);
+        try { CloudUploadStateStore.saveAccessToken(this, token); } catch (Exception ignored) {}
         String action = pendingDriveAction == null ? "connect" : pendingDriveAction;
         if ("connect".equals(action)) {
             emitDriveEvent("connected", "Google Drive connected securely.", null);
@@ -668,6 +693,11 @@ public class MainActivity extends AppCompatActivity {
             syncDriveLibrary();
         } else if ("play".equals(action)) {
             playDriveFileNow();
+        } else if ("resume_upload".equals(action)) {
+            CloudUploadService.resumeUpload(this, token);
+            pushCloudUploadSnapshot();
+        } else if ("delete".equals(action)) {
+            deleteDriveFileNow();
         }
     }
 
@@ -688,21 +718,23 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void uploadDriveBatch(List<Uri> selected) {
-        emitDriveEvent("upload_started", "Preparing " + selected.size() + " videos for private Drive upload…", null);
-        driveExecutor.execute(() -> {
-            try {
-                JSONArray result = driveManager.uploadBatch(selected, event -> runOnUiThread(() -> evalJs(
-                        "if(window.__bitAnimeDriveEvent){window.__bitAnimeDriveEvent(" + event.toString() + ");}"
-                )));
-                JSONObject summary = new JSONObject();
-                summary.put("count", result.length());
-                summary.put("files", result);
-                emitDriveEvent("upload_complete", "Upload batch finished.", summary);
-                syncDriveLibrary();
-            } catch (Exception e) {
-                emitDriveEvent("error", "Drive upload stopped: " + safeDriveError(e), null);
-            }
-        });
+        if (selected == null || selected.isEmpty()) {
+            emitDriveEvent("error", "No videos were selected for upload.", null);
+            return;
+        }
+        String token = driveManager != null ? driveManager.getAccessToken() : "";
+        if (token == null || token.trim().isEmpty()) {
+            emitDriveEvent("error", "Connect Google Drive before uploading.", null);
+            return;
+        }
+        ArrayList<String> uriStrings = new ArrayList<>();
+        for (Uri uri : selected) if (uri != null) uriStrings.add(uri.toString());
+        try {
+            CloudUploadService.startUpload(this, uriStrings, token);
+            pushCloudUploadSnapshot();
+        } catch (Exception error) {
+            emitDriveEvent("error", "Could not start the background Cloud upload: " + safeDriveError(error), null);
+        }
     }
 
     private void syncDriveLibrary() {
@@ -716,6 +748,26 @@ public class MainActivity extends AppCompatActivity {
                 emitDriveEvent("library_sync_complete", "Cloud library synced.", data);
             } catch (Exception e) {
                 emitDriveEvent("error", "Could not sync Drive library: " + safeDriveError(e), null);
+            }
+        });
+    }
+
+    private void deleteDriveFileNow() {
+        final String fileId = pendingDriveDeleteFileId == null ? "" : pendingDriveDeleteFileId.trim();
+        if (fileId.isEmpty() || driveManager == null) {
+            emitDriveEvent("cloud_delete_error", "Missing Google Drive file ID or Drive connection.", null);
+            return;
+        }
+        driveExecutor.execute(() -> {
+            try {
+                driveManager.deleteFile(fileId);
+                JSONObject data = new JSONObject();
+                data.put("id", fileId);
+                emitDriveEvent("cloud_file_deleted", "Permanently deleted from Google Drive.", data);
+                pendingDriveDeleteFileId = "";
+                syncDriveLibrary();
+            } catch (Exception error) {
+                emitDriveEvent("cloud_delete_error", "Google Drive permanent delete failed: " + safeDriveError(error), null);
             }
         });
     }
@@ -829,6 +881,31 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception ignored) {}
     }
 
+    private void registerCloudUploadReceiver() {
+        try {
+            IntentFilter filter = new IntentFilter(CloudUploadService.ACTION_STATE_CHANGED);
+            if (Build.VERSION.SDK_INT >= 33) {
+                ContextCompat.registerReceiver(this, cloudUploadStateReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(cloudUploadStateReceiver, filter);
+            }
+            cloudUploadReceiverRegistered = true;
+        } catch (Exception ignored) {}
+    }
+
+    private void pushCloudUploadSnapshot() {
+        if (webView == null) return;
+        try {
+            JSONObject state = CloudUploadStateStore.readState(this);
+            if (!state.has("status")) return;
+            JSONObject event = new JSONObject();
+            event.put("type", "upload_state");
+            event.put("message", state.optString("message", ""));
+            event.put("data", state);
+            evalJs("if(window.__bitAnimeDriveEvent){window.__bitAnimeDriveEvent(" + event.toString() + ");}");
+        } catch (Exception ignored) {}
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -836,6 +913,7 @@ public class MainActivity extends AppCompatActivity {
         if (hybridPlayer != null) hybridPlayer.onActivityResume();
         if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);
         notifyWebNetworkState();
+        if (webView != null) webView.postDelayed(this::pushCloudUploadSnapshot, 600L);
     }
 
     @Override
@@ -847,6 +925,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (cloudUploadReceiverRegistered) {
+            try { unregisterReceiver(cloudUploadStateReceiver); } catch (Exception ignored) {}
+            cloudUploadReceiverRegistered = false;
+        }
         try { driveExecutor.shutdownNow(); } catch (Exception ignored) {}
         try {
             if (connectivityManager != null && networkCallback != null) {
@@ -1075,6 +1157,28 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void syncGoogleDriveLibrary() { requestGoogleDriveAccess("sync"); }
+
+        @JavascriptInterface
+        public String getCloudUploadState() {
+            try { return CloudUploadStateStore.readState(MainActivity.this).toString(); }
+            catch (Exception ignored) { return "{}"; }
+        }
+
+        @JavascriptInterface
+        public boolean resumeCloudUpload() {
+            pendingDriveAction = "resume_upload";
+            requestGoogleDriveAccess("resume_upload");
+            return true;
+        }
+
+        @JavascriptInterface
+        public void deleteGoogleDriveFile(String fileId) {
+            if (fileId == null || fileId.trim().isEmpty()) return;
+            pendingDriveDeleteFileId = fileId.trim();
+            String token = driveManager != null ? driveManager.getAccessToken() : "";
+            if (token == null || token.trim().isEmpty()) requestGoogleDriveAccess("delete");
+            else deleteDriveFileNow();
+        }
 
         @JavascriptInterface
         public boolean playGoogleDriveVideo(String fileId, String title, long resumeMs) {

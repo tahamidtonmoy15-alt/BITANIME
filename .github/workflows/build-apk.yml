@@ -75,6 +75,7 @@ jobs:
             mkdir -p /tmp/bitanime-source
             unzip -q "$PINNED_ZIP" -d /tmp/bitanime-source
             cp -a /tmp/bitanime-source/android ./android
+            sed -i 's/Math\.min(200, Math\.round(100 \* (1f + boostPercent \/ 100f)))/(100 + audioBoostLevel * 50)/g' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
             if [ -d /tmp/bitanime-source/docs ]; then
               mkdir -p ./docs
               cp -a /tmp/bitanime-source/docs/. ./docs/

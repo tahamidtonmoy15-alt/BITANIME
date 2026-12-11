@@ -198,6 +198,7 @@ public final class CloudUploadService extends Service {
                 long fileSent = data != null ? Math.max(0L, data.optLong("fileBytesSent", 0L)) : 0L;
                 if (idx >= 0 && "upload_progress".equals(type)) {
                     progressByFile[idx] = Math.min(fileSize, fileSent);
+                    uploadedByFile[idx] = Math.min(fileSize, fileSent);
                     networkSent[0] = 0L;
                     for (long value : uploadedByFile) networkSent[0] += value;
                 } else if (idx >= 0 && ("file_uploaded".equals(type) || "file_duplicate".equals(type) || "file_skipped".equals(type) || "file_error".equals(type))) {

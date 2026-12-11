@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v151.6 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v151.7 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -17,6 +17,7 @@ on:
       - 'BitAnime_Pro_v151_6_GitHub_APK_Complete*.zip'
       - 'android/**'
       - '.github/workflows/build-apk.yml'
+      - 'tools/apply-mobile-performance.mjs'
     tags:
       - 'v*'
 
@@ -78,6 +79,7 @@ jobs:
               mkdir -p ./docs
               cp -a /tmp/bitanime-source/docs/. ./docs/
             fi
+            node tools/apply-mobile-performance.mjs
           elif [ "$ZIP_COUNT" -gt 0 ]; then
             echo "::error::Unexpected source ZIP(s) found without pinned BitAnime_Pro_v151_6_GitHub_APK_Complete*.zip:"
             echo "$MATCHING_ZIPS"
@@ -354,7 +356,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V151_6_CHANGELOG.md"
+          NOTES_FILE="docs/V151_7_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

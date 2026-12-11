@@ -182,7 +182,7 @@ const progressPatch = [
 '          const rows = document.querySelectorAll("#v1517CloudSheetBody [data-cloud-row-id]");',
 '          for (const row of rows) {',
 '            if (row.getAttribute("data-cloud-row-id") !== fid) continue;',
-'            const statusEl = row.querySelector("[data-cloud-ep-status");',
+'            const statusEl = row.querySelector("[data-cloud-ep-status]");',
 '            const offBtn = row.querySelector("[data-cloud-offline-id]");',
 '            if (p.state === "downloading") {',
 '              const pct = Math.max(1, Math.min(100, Number(p.percent) || 1));',

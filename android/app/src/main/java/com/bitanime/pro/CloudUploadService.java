@@ -43,8 +43,6 @@ public final class CloudUploadService extends Service {
     private volatile boolean working = false;
     private volatile boolean stopping = false;
 
-    public static void start(ContextCompat unused) {}
-
     public static void startUpload(android.content.Context context, ArrayList<String> uriStrings, String accessToken) {
         Intent intent = new Intent(context, CloudUploadService.class);
         intent.setAction(ACTION_START);
@@ -77,6 +75,7 @@ public final class CloudUploadService extends Service {
     @Override
     public int onStartCommand(@Nullable Intent intent, int flags, int startId) {
         if (working) return START_STICKY;
+        startForegroundNow(buildNotification("Preparing Cloud upload…", 0, true));
 
         ArrayList<String> uris = null;
         String token = "";
@@ -183,7 +182,10 @@ public final class CloudUploadService extends Service {
         final long[] lastNetworkBytes = {0L};
         final double[] smoothedSpeed = {0.0d};
         final int[] processedFiles = {0};
-        final long[] processedBytes = {0L};
+        final long[] progressByFile = new long[uriStrings.size()];
+        final long[] uploadedByFile = new long[uriStrings.size()];
+        final boolean[] processedByFile = new boolean[uriStrings.size()];
+        final long[] networkSent = {0L};
 
         try {
             uploaded = manager.uploadBatch(uris, event -> {
@@ -193,21 +195,41 @@ public final class CloudUploadService extends Service {
                 int idx = Math.min(uriStrings.size() - 1, oneBased - 1);
                 long fileSize = idx >= 0 ? Math.max(0L, sizes[idx]) : 0L;
                 long fileSent = data != null ? Math.max(0L, data.optLong("fileBytesSent", 0L)) : 0L;
-                long bytesBefore = 0L;
-                for (int i = 0; i < idx; i++) {
-                    bytesBefore += Math.max(0L, sizes[i]);
+                if (idx >= 0 && "upload_progress".equals(type)) {
+                    progressByFile[idx] = Math.min(fileSize, fileSent);
+                    networkSent[0] = 0L;
+                    for (long value : progressByFile) networkSent[0] += value;
+                } else if (idx >= 0 && ("file_uploaded".equals(type) || "file_duplicate".equals(type) || "file_skipped".equals(type) || "file_error".equals(type))) {
+                    if (!processedByFile[idx]) {
+                        processedByFile[idx] = true;
+                        processedFiles[0]++;
+                    }
+                    progressByFile[idx] = fileSize;
+                    if ("file_uploaded".equals(type) && "true".equals(data != null ? data.optString("duplicate", "false") : "false")) {
+                        uploadedByFile[idx] = 0L;
+                    } else if ("file_uploaded".equals(type)) {
+                        uploadedByFile[idx] = fileSize;
+                    }
+                    networkSent[0] = 0L;
+                    for (long value : progressByFile) networkSent[0] += value;
                 }
-                long batchProcessed = Math.min(batchTotalBytes, bytesBefore + Math.min(fileSize, fileSent));
+                long processedBytes = 0L;
+                long uploadedBytes = 0L;
+                for (int i = 0; i < progressByFile.length; i++) {
+                    processedBytes += progressByFile[i];
+                    uploadedBytes += uploadedByFile[i];
+                }
+                if (idx >= 0 && "upload_progress".equals(type)) uploadedBytes = Math.min(processedBytes, uploadedBytes + fileSent);
                 long now = System.currentTimeMillis();
                 long speedNow = 0L;
                 if ("upload_progress".equals(type)) {
                     long elapsed = Math.max(1L, now - lastSample[0]);
-                    long delta = Math.max(0L, fileSent - lastNetworkBytes[0]);
+                    long delta = Math.max(0L, networkSent[0] - lastNetworkBytes[0]);
                     if (elapsed >= 350L && delta > 0L) {
                         double instant = delta * 1000.0d / elapsed;
                         smoothedSpeed[0] = smoothedSpeed[0] <= 0.0d ? instant : (smoothedSpeed[0] * 0.65d + instant * 0.35d);
                         lastSample[0] = now;
-                        lastNetworkBytes[0] = fileSent;
+                        lastNetworkBytes[0] = networkSent[0];
                     }
                     speedNow = Math.max(0L, Math.round(smoothedSpeed[0]));
                 }
@@ -221,14 +243,14 @@ public final class CloudUploadService extends Service {
                     state.put("currentFileName", data != null ? data.optString("name", names[idx]) : names[idx]);
                     state.put("fileBytesSent", fileSent);
                     state.put("fileBytesTotal", fileSize);
-                    state.put("processedBytes", batchProcessed);
-                    state.put("uploadedBytes", Math.min(batchProcessed, processedBytes[0] + fileSent));
+                    state.put("processedBytes", Math.min(batchTotalBytes, processedBytes));
+                    state.put("uploadedBytes", Math.min(batchTotalBytes, uploadedBytes));
                     state.put("totalBytes", batchTotalBytes);
                     state.put("processedFiles", processedFiles[0]);
-                    int pct = (int) Math.min(100L, Math.round(batchProcessed * 100.0d / batchTotalBytes));
+                    int pct = (int) Math.min(100L, Math.round(processedBytes * 100.0d / batchTotalBytes));
                     state.put("percent", pct);
                     state.put("speedBytesPerSecond", speedNow);
-                    long remaining = Math.max(0L, batchTotalBytes - batchProcessed);
+                    long remaining = Math.max(0L, batchTotalBytes - processedBytes);
                     long eta = speedNow > 0L ? remaining / speedNow : -1L;
                     state.put("etaSeconds", eta);
                     state.put("updatedAt", now);
@@ -236,7 +258,7 @@ public final class CloudUploadService extends Service {
                 } catch (Exception ignored) {}
                 CloudUploadStateStore.saveState(CloudUploadService.this, state);
                 broadcastState("upload_progress", state);
-                if (speedNow > 0L) updateNotification(notificationText(state), state.optInt("percent", 0), true);
+                updateNotification(notificationText(state), state.optInt("percent", 0), true);
             });
 
             JSONObject finalState = CloudUploadStateStore.readState(this);
@@ -304,8 +326,8 @@ public final class CloudUploadService extends Service {
         working = false;
         stopping = true;
         releaseWakeLock();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_DETACH);
-        else stopForeground(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE);
+        else stopForeground(true);
         stopSelf();
     }
 

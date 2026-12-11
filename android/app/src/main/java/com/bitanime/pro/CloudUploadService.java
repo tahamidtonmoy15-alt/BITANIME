@@ -86,7 +86,7 @@ public final class CloudUploadService extends Service {
             JSONObject saved = CloudUploadStateStore.readState(this);
             String status = saved.optString("status", "");
             if (!"uploading".equals(status) && !"queued".equals(status)) {
-                stopSelf(startId);
+                stopAfterWork();
                 return START_NOT_STICKY;
             }
             JSONArray queue = CloudUploadStateStore.readQueue(this);
@@ -99,13 +99,14 @@ public final class CloudUploadService extends Service {
         }
 
         if (uris == null || uris.isEmpty()) {
-            stopSelf(startId);
+            stopAfterWork();
             return START_NOT_STICKY;
         }
 
         if (token == null || token.trim().isEmpty()) {
             setState("needs_auth", "Reconnect Google Drive to continue the saved upload.", null);
-            stopSelf(startId);
+            updateNotification("Reconnect Google Drive to resume upload", 0, false);
+            stopAfterWork();
             return START_NOT_STICKY;
         }
 

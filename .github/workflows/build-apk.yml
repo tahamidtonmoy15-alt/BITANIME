@@ -102,7 +102,7 @@ jobs:
             page.write_text(source, encoding="utf-8")
             print(f"Restored previous hero-banner sizing and removed {removed} fit-specific CSS override(s).")
             PY
-            sed -i -E 's/^([[:space:]]*versionCode[[:space:]]*)190([[:space:]]*)$/\191\2/' android/app/build.gradle
+            sed -i 's/versionCode 190/versionCode 191/' android/app/build.gradle
             if [ -d /tmp/bitanime-source/docs ]; then
               mkdir -p ./docs
               cp -a /tmp/bitanime-source/docs/. ./docs/

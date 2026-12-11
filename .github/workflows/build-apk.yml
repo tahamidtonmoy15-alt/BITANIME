@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v151.10 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v151.11 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -20,6 +20,7 @@ on:
       - 'tools/apply-v1518-performance-fixes.mjs.gz.b64'
       - 'tools/apply-v1519-cloud-scroll-fix.mjs'
       - 'tools/apply-v15110-touch-scroll-fix.mjs'
+      - 'tools/apply-v15111-native-player-host-fix.mjs'
     tags:
       - 'v*'
 
@@ -53,7 +54,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Verify single-source v151.10 patched tree & security guardrails
+      - name: Verify single-source v151.11 patched tree & security guardrails
         id: verify_src
         shell: bash
         run: |
@@ -106,6 +107,12 @@ jobs:
           node tools/apply-v15110-touch-scroll-fix.mjs
           grep -Fq 'versionCode 195' android/app/build.gradle
           grep -Fq 'versionName "151.10"' android/app/build.gradle
+
+          # Fix the zero-height native player host so Cloud episodes render the native video surface.
+          node --check tools/apply-v15111-native-player-host-fix.mjs
+          node tools/apply-v15111-native-player-host-fix.mjs
+          grep -Fq 'versionCode 196' android/app/build.gradle
+          grep -Fq 'versionName "151.11"' android/app/build.gradle
 
           # Security: ensure NO signing/ folder or keystore files exist in source tree
           if [ -d "signing" ] || find android -type f \( -name '*.keystore' -o -name '*.jks' -o -name '*.p12' \) | grep -q .; then
@@ -235,11 +242,11 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v151.10 (Build 195): Cloud episode sheet now blocks background touch and hides the dock until it closes",
-              "Cloud episode list uses an independent touch-scroll viewport and page lock; Android Back closes the sheet before Home navigation",
-              "Search content scrolls inside its own resized viewport when the keyboard is open",
-              "Disabled full-page WebView offscreen pre-raster to reduce extra memory/raster pressure on Android phones",
-              "Build 195 is an in-place update over Build 194 with the same applicationId and existing release signing key"
+              "BitAnime Pro v151.11 (Build 196): Fixed the native player host staying at 0dp on first playback, which hid the video surface",
+              "Native player host now always receives the correct 16:9 portrait or fullscreen height and remains above the WebView",
+              "Cloud Play validates its Drive token and file ID and shows clearer startup errors when either is missing",
+              "Preserved Google Drive private streaming, bearer Authorization headers, upload data and existing player controls",
+              "Build 196 is an in-place update over Build 195 with the same applicationId and existing release signing key"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -309,7 +316,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V151_10_CHANGELOG.md"
+          NOTES_FILE="docs/V151_11_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

@@ -199,20 +199,16 @@ public final class CloudUploadService extends Service {
                 if (idx >= 0 && "upload_progress".equals(type)) {
                     progressByFile[idx] = Math.min(fileSize, fileSent);
                     networkSent[0] = 0L;
-                    for (long value : progressByFile) networkSent[0] += value;
+                    for (long value : uploadedByFile) networkSent[0] += value;
                 } else if (idx >= 0 && ("file_uploaded".equals(type) || "file_duplicate".equals(type) || "file_skipped".equals(type) || "file_error".equals(type))) {
                     if (!processedByFile[idx]) {
                         processedByFile[idx] = true;
                         processedFiles[0]++;
                     }
                     progressByFile[idx] = fileSize;
-                    if ("file_uploaded".equals(type) && "true".equals(data != null ? data.optString("duplicate", "false") : "false")) {
-                        uploadedByFile[idx] = 0L;
-                    } else if ("file_uploaded".equals(type)) {
-                        uploadedByFile[idx] = fileSize;
-                    }
+                    if ("file_uploaded".equals(type)) uploadedByFile[idx] = fileSize;
                     networkSent[0] = 0L;
-                    for (long value : progressByFile) networkSent[0] += value;
+                    for (long value : uploadedByFile) networkSent[0] += value;
                 }
                 long processedBytes = 0L;
                 long uploadedBytes = 0L;
@@ -220,7 +216,6 @@ public final class CloudUploadService extends Service {
                     processedBytes += progressByFile[i];
                     uploadedBytes += uploadedByFile[i];
                 }
-                if (idx >= 0 && "upload_progress".equals(type)) uploadedBytes = Math.min(processedBytes, uploadedBytes + fileSent);
                 long now = System.currentTimeMillis();
                 long speedNow = 0L;
                 if ("upload_progress".equals(type)) {

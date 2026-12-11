@@ -163,6 +163,12 @@ public final class BitAnimeDriveManager {
         return "https://www.googleapis.com/drive/v3/files/" + fileId + "?alt=media";
     }
 
+    /** Permanently deletes an app-created private Cloud video from the user's Drive. */
+    public void deleteFile(String fileId) throws Exception {
+        if (fileId == null || fileId.trim().isEmpty()) throw new IOException("Missing Google Drive file ID.");
+        requestJson("DELETE", API + "/files/" + encPath(fileId.trim()), null, null);
+    }
+
     private JSONObject resumableUpload(JSONObject metadata, Uri sourceUri, long totalBytes,
                                        String mime, int fileIndex, int fileCount, String name,
                                        Listener listener) throws Exception {
@@ -250,8 +256,10 @@ public final class BitAnimeDriveManager {
                     if (status.completed != null) {
                         completed = status.completed;
                         offset = totalBytes;
-                    } else if (status.nextByte >= 0 && retryCount < 3) {
+                    } else if (status.nextByte >= 0 && retryCount < 6) {
                         retryCount++;
+                        try { Thread.sleep(Math.min(8000L, 750L << Math.min(retryCount, 3))); }
+                        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IOException("Upload interrupted.", interrupted); }
                         if (status.nextByte != offset + got) {
                             try { input.close(); } catch (Exception ignored) {}
                             input = resolver.openInputStream(sourceUri);
@@ -259,6 +267,15 @@ public final class BitAnimeDriveManager {
                             skipFully(input, status.nextByte);
                         }
                         offset = status.nextByte;
+                    } else if (isRetryableUploadError(transferError) && retryCount < 6) {
+                        retryCount++;
+                        try { Thread.sleep(Math.min(8000L, 750L << Math.min(retryCount, 3))); }
+                        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IOException("Upload interrupted.", interrupted); }
+                        try { input.close(); } catch (Exception ignored) {}
+                        input = resolver.openInputStream(sourceUri);
+                        if (input == null) throw new IOException("Cannot resume reading: " + name);
+                        skipFully(input, offset);
+                        continue;
                     } else {
                         throw transferError;
                     }
@@ -277,6 +294,13 @@ public final class BitAnimeDriveManager {
         }
         if (completed == null) throw new IOException("Drive did not confirm completion for " + name);
         return completed;
+    }
+
+    private static boolean isRetryableUploadError(Exception error) {
+        String message = error == null ? "" : String.valueOf(error.getMessage()).toLowerCase(Locale.ROOT);
+        return !(message.contains("http 400") || message.contains("http 401") || message.contains("http 403")
+                || message.contains("http 404") || message.contains("invalid upload offset")
+                || message.contains("selected file ended unexpectedly") || message.contains("missing google drive"));
     }
 
     private static final class UploadStatus {

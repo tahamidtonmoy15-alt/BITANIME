@@ -127,6 +127,11 @@ manager = replaceOnce(manager,
   '        InputStream input = resolver.openInputStream(sourceUri);\n        if (input == null) throw new IOException("Cannot open selected file: " + name);\n        if (offset > 0L) skipFully(input, offset);',
   "seek source file to server-acknowledged offset");
 manager = replaceOnce(manager,
+  '                detail.put("fileBytesTotal", totalBytes);',
+  '                detail.put("fileBytesTotal", totalBytes);\n                detail.put("episodeKey", episodeKey);\n                detail.put("sourceUri", sourceUri.toString());',
+  "include upload session identity in progress event");
+
+manager = replaceOnce(manager,
   '        if (completed == null) throw new IOException("Drive did not confirm completion for " + name);\n        return completed;',
   '        if (completed == null) throw new IOException("Drive did not confirm completion for " + name);\n        if (uploadSessionPersistence != null) uploadSessionPersistence.clear(episodeKey);\n        return completed;',
   "clear upload session after server confirmation");
@@ -151,8 +156,6 @@ const callbackStart = '        final long batchTotalBytes = totalBytes;';
 const callbackEnd = '            });\n\n            JSONObject finalState = CloudUploadStateStore.readState(this);';
 const callback = [
 '        final long batchTotalBytes = totalBytes;',
-'        BitAnimeDriveManager manager = new BitAnimeDriveManager(this);',
-'        manager.setAccessToken(token);',
 '        manager.setUploadSessionPersistence(new BitAnimeDriveManager.UploadSessionPersistence() {',
 '            @Override public String load(String episodeKey) { return CloudUploadStateStore.loadUploadSession(CloudUploadService.this, episodeKey); }',
 '            @Override public void save(String episodeKey, String sessionUrl) throws Exception { CloudUploadStateStore.saveUploadSession(CloudUploadService.this, episodeKey, sessionUrl); }',

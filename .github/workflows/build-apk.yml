@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v151.5 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v151.6 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
   push:
     branches: [ main, master ]
     paths:
-      - 'BitAnime_Pro_v151_5_GitHub_APK_Complete*.zip'
+      - 'BitAnime_Pro_v151_6_GitHub_APK_Complete*.zip'
       - 'android/**'
       - '.github/workflows/build-apk.yml'
     tags:
@@ -50,19 +50,18 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Verify single-source v151.5 tree & security guardrails
+      - name: Verify single-source v151.6 tree & security guardrails
         id: verify_src
         shell: bash
         run: |
           set -euo pipefail
-          # Fail explicitly if multiple BitAnime source ZIPs sit in repo root (zero ambiguity!)
           MATCHING_ZIPS="$(find . -maxdepth 1 -type f \( -name 'BitAnime_Pro_v*.zip' -o -name 'BITANIME_v*.zip' \) | sort)"
           ZIP_COUNT="$(printf '%s\n' "$MATCHING_ZIPS" | grep -c . || true)"
-          PINNED_ZIP="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v151_5_GitHub_APK_Complete*.zip' | sort | head -n1)"
+          PINNED_ZIP="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v151_6_GitHub_APK_Complete*.zip' | sort | head -n1)"
 
           if [ -n "$PINNED_ZIP" ] && [ -s "$PINNED_ZIP" ]; then
             if [ "$ZIP_COUNT" -gt 1 ]; then
-              echo "::error::Multiple source ZIPs found in repo root. Keep ONLY the single v151.5 ZIP:"
+              echo "::error::Multiple source ZIPs found in repo root. Keep ONLY the single v151.6 ZIP:"
               echo "$MATCHING_ZIPS"
               exit 1
             fi
@@ -75,53 +74,23 @@ jobs:
             mkdir -p /tmp/bitanime-source
             unzip -q "$PINNED_ZIP" -d /tmp/bitanime-source
             cp -a /tmp/bitanime-source/android ./android
-            sed -i 's/Math\.min(200, Math\.round(100 \* (1f + boostPercent \/ 100f)))/(100 + audioBoostLevel * 50)/g' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
-            python3 - <<'PY'
-            from pathlib import Path
-            import re
-
-            page = Path("android/app/src/main/assets/public/index.html")
-            if not page.is_file():
-                raise SystemExit("Hero restore failed: expected index.html was not found.")
-            source = page.read_text(encoding="utf-8")
-
-            old_call = "measureOfficialWide(rawBanner, 720, 360, 1.48, 2.15, 3000)"
-            restored_call = "measureOfficialWide(rawBanner, 720, 320, 1.45, 2.35, 3000)"
-            count = source.count(old_call)
-            if count != 1:
-                raise SystemExit(f"Hero restore failed: expected one old wide-banner measurement call, found {count}.")
-            source = source.replace(old_call, restored_call, 1)
-
-            # Remove only the newer fit-specific CSS overrides; leave every other page/style intact.
-            fit_rule = re.compile(
-                r"(?s)(^|})(\s*[^{}]*#v99BgStage\[data-art-fit[^\]]*\][^{}]*\{[^{}]*\})"
-            )
-            source, removed = fit_rule.subn(lambda m: m.group(1), source)
-            if removed == 0:
-                raise SystemExit("Hero restore failed: no v151.5 fit-specific banner CSS overrides were found.")
-            page.write_text(source, encoding="utf-8")
-            print(f"Restored previous hero-banner sizing and removed {removed} fit-specific CSS override(s).")
-          PY
-            sed -i 's/versionCode 190/versionCode 191/' android/app/build.gradle
             if [ -d /tmp/bitanime-source/docs ]; then
               mkdir -p ./docs
               cp -a /tmp/bitanime-source/docs/. ./docs/
             fi
           elif [ "$ZIP_COUNT" -gt 0 ]; then
-            echo "::error::Unexpected source ZIP(s) found without pinned ${PINNED_ZIP}:"
+            echo "::error::Unexpected source ZIP(s) found without pinned BitAnime_Pro_v151_6_GitHub_APK_Complete*.zip:"
             echo "$MATCHING_ZIPS"
             exit 1
           else
             echo "Using extracted android/ directory directly from repository."
           fi
 
-          # Security: ensure NO signing/ folder or keystore files exist in source tree
           if [ -d "signing" ] || find android -type f \( -name '*.keystore' -o -name '*.jks' -o -name '*.p12' \) | grep -q .; then
             echo "::error::Private keystore material found in repository source tree!"
             exit 1
           fi
 
-          # Read single-source-of-truth version metadata directly from Gradle
           test -s android/app/build.gradle
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
           grep -Fq 'play-services-auth:21.6.0' android/app/build.gradle
@@ -132,7 +101,6 @@ jobs:
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
 
-          # Verify required native Drive, OTA & hybrid player classes
           grep -Fq 'REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml
           test -s android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           test -s android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
@@ -159,7 +127,7 @@ jobs:
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
-          # 1. Always build & verify Debug APK (Test build only — NEVER published as OTA!)
+          # 1. Build & verify Debug APK
           gradle -p android assembleDebug --no-daemon --stacktrace
           DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$DEBUG_APK"
@@ -167,7 +135,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -F "package: name='com.bitanime.pro' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'"
           cp "$DEBUG_APK" "dist-apks/BitAnime-Pro-v${VERSION_NAME}-Debug.apk"
 
-          # 2. Build & verify Signed Release APK when all 4 protected secrets are valid
+          # 2. Build & verify Signed Release APK with verified private key check & fallback
           IS_TAG_RELEASE=false
           if [[ "${GITHUB_REF:-}" == refs/tags/v* ]] || [[ "${{ github.event.inputs.publish_release }}" == "true" ]]; then
             IS_TAG_RELEASE=true
@@ -175,7 +143,11 @@ jobs:
 
           HAS_RELEASE=false
           SIGNING_READY=false
-          # Require the three values that identify and open the original keystore.
+          KEYSTORE_PASSWORD="$(printf '%s' "${KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
+          KEY_ALIAS="$(printf '%s' "${KEY_ALIAS:-}" | tr -d '\r\n')"
+          KEY_PASSWORD="$(printf '%s' "${KEY_PASSWORD:-}" | tr -d '\r\n')"
+          export KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+
           if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ]; then
             mkdir -p signing
             if printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null \
@@ -183,7 +155,6 @@ jobs:
               && keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
               chmod 600 signing/bitanime-release.keystore
 
-              # Verify decryption of the actual private key; listing the keystore alone is insufficient.
               cat > /tmp/VerifyBitAnimeKey.java <<'JAVA'
           import java.io.FileInputStream;
           import java.security.Key;
@@ -206,11 +177,8 @@ jobs:
                               System.out.println("Private key decryption verified.");
                               return;
                           }
-                      } catch (Exception ignored) {
-                          // Do not expose credential details; try the supported keystore type.
-                      }
+                      } catch (Exception ignored) {}
                   }
-                  System.err.println("Candidate password did not decrypt the selected private key.");
                   System.exit(1);
               }
           }
@@ -225,7 +193,6 @@ jobs:
                   java -cp /tmp VerifyBitAnimeKey >/dev/null 2>&1
               }
 
-              # First try KEY_PASSWORD only if it is printable ASCII and it unlocks the original alias.
               if [ -n "${KEY_PASSWORD:-}" ] && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
                 rm -f /tmp/keycheck.p12
                 if keytool -importkeystore \
@@ -244,7 +211,6 @@ jobs:
                 rm -f /tmp/keycheck.p12
               fi
 
-              # If KEY_PASSWORD fails, test KEYSTORE_PASSWORD with the same ASCII/keytool/private-key checks.
               if [ "$SIGNING_READY" != "true" ] && [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ]; then
                 rm -f /tmp/keycheck.p12
                 if keytool -importkeystore \
@@ -277,7 +243,6 @@ jobs:
           rm -f /tmp/keycheck.p12
 
           if [ "$SIGNING_READY" = "true" ]; then
-            # If Android's signer rejects the candidate key password, retry only the password check fallback.
             if gradle -p android assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/bitanime-release-build.log; then
               :
             else
@@ -317,11 +282,9 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v151.5 (Build 191): Dedicated Cloud tab in 6-tab Liquid Glass bottom dock + clean Downloads tab",
-              "Native Google Drive Cloud Manager (drive.file scope): bulk upload up to 100 videos in 8 MiB resumable chunks, auto Anime/Season/Episode parsing, duplicate detection & private Media3 OAuth streaming",
-              "Fixed Cloud Episodes PLAY bug (launches native player directly instead of Anime Detail)",
-              "Instagram-style launch splash, exact 16:9 zero-lag Random Hero (10->10 endless), zero-lag mobile GPU mode",
-              "Search no longer marks anime as Watching; all poster cross buttons moved cleanly to top-right; expanded Hindi Dub & New Season auto-sync"
+              "BitAnime Pro v151.6 (Build 191): Restored classic official Hero Banner + all v151.5 upgrades",
+              "Exact Season/Part/Movie poster below video player + Mini-Player black screen fix across Home/Weekly/Downloads",
+              "Zero-storage Auto-Catalog persistence + 2-second Episode Long-Press & Cloud Tab permanent Google Drive deletion"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -344,7 +307,7 @@ jobs:
           sha256sum dist-apks/*.apk > dist-apks/SHA256SUMS.txt
           cat dist-apks/SHA256SUMS.txt
 
-      - name: Upload CI Build Artifacts (Debug + Optional Signed Release)
+      - name: Upload CI Build Artifacts (Debug + Signed Release)
         uses: actions/upload-artifact@v4
         with:
           name: BitAnime-Pro-v${{ steps.build.outputs.version_name }}-APKs
@@ -391,7 +354,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V151_5_CHANGELOG.md"
+          NOTES_FILE="docs/V151_6_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

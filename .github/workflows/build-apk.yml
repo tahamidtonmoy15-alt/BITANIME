@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v151.7 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v151.8 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -17,6 +17,7 @@ on:
       - 'BitAnime_Pro_v151_7_GitHub_APK_Complete*.zip'
       - 'android/**'
       - '.github/workflows/build-apk.yml'
+      - 'tools/apply-v1518-performance-fixes.mjs.gz.b64'
     tags:
       - 'v*'
 
@@ -50,7 +51,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Verify single-source v151.7 tree & security guardrails
+      - name: Verify single-source v151.8 patched tree & security guardrails
         id: verify_src
         shell: bash
         run: |
@@ -62,7 +63,7 @@ jobs:
 
           if [ -n "$PINNED_ZIP" ] && [ -s "$PINNED_ZIP" ]; then
             if [ "$ZIP_COUNT" -gt 1 ]; then
-              echo "::error::Multiple source ZIPs found in repo root. Keep ONLY the single v151.7 ZIP:"
+              echo "::error::Multiple source ZIPs found in repo root. Keep ONLY the single v151.7 base ZIP:"
               echo "$MATCHING_ZIPS"
               exit 1
             fi
@@ -86,6 +87,11 @@ jobs:
           else
             echo "Using extracted android/ directory directly from repository."
           fi
+
+          # Apply the tested v151.8 Hero, Cloud, mobile-scroll and upload-progress fixes
+          # on top of the one pinned v151.7 base archive. No signing files or Secrets are touched.
+          base64 --decode tools/apply-v1518-performance-fixes.mjs.gz.b64 | gzip -dc > /tmp/apply-v1518-performance-fixes.mjs
+          node /tmp/apply-v1518-performance-fixes.mjs
 
           # Security: ensure NO signing/ folder or keystore files exist in source tree
           if [ -d "signing" ] || find android -type f \( -name '*.keystore' -o -name '*.jks' -o -name '*.p12' \) | grep -q .; then
@@ -215,11 +221,11 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v151.7 (Build 192): Dedicated Cloud tab in 6-tab Liquid Glass bottom dock + clean Downloads tab",
-              "Native Google Drive Cloud Manager (drive.file scope): bulk upload up to 100 videos in 8 MiB resumable chunks, auto Anime/Season/Episode parsing, duplicate detection & private Media3 OAuth streaming",
-              "Fixed Cloud Episodes PLAY bug (launches native player directly instead of Anime Detail)",
-              "Instagram-style launch splash, exact 16:9 zero-lag Random Hero (10->10 endless), zero-lag mobile GPU mode",
-              "Search no longer marks anime as Watching; all poster cross buttons moved cleanly to top-right; expanded Hindi Dub & New Season auto-sync"
+              "BitAnime Pro v151.8 (Build 193): Restored classic 16:9 official wide Hero banner and removed the fixed 576x400 override",
+              "Cloud poster groups are cached and rendered 24 at a time; poster taps open the cached episode sheet and Cloud search reuses precomputed text",
+              "Mobile full-grid poster scans and duplicate scroll listeners removed; native upload progress callbacks coalesced to keep WebView responsive",
+              "Preserved private Drive OAuth streaming, 8 MiB resumable uploads, original video bytes and existing OTA identity",
+              "Build 193 is an in-place update over Build 192 with the same applicationId and existing release signing key"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -289,7 +295,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V151_7_CHANGELOG.md"
+          NOTES_FILE="docs/V151_8_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v151.8 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v151.9 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -18,6 +18,7 @@ on:
       - 'android/**'
       - '.github/workflows/build-apk.yml'
       - 'tools/apply-v1518-performance-fixes.mjs.gz.b64'
+      - 'tools/apply-v1519-cloud-scroll-fix.mjs'
     tags:
       - 'v*'
 
@@ -51,7 +52,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Verify single-source v151.8 patched tree & security guardrails
+      - name: Verify single-source v151.9 patched tree & security guardrails
         id: verify_src
         shell: bash
         run: |
@@ -92,6 +93,12 @@ jobs:
           # on top of the one pinned v151.7 base archive. No signing files or Secrets are touched.
           base64 --decode tools/apply-v1518-performance-fixes.mjs.gz.b64 | gzip -dc > /tmp/apply-v1518-performance-fixes.mjs
           node /tmp/apply-v1518-performance-fixes.mjs
+
+          # Fix Cloud sheet scrolling, close/back actions, episode batching and WebView progress redraws.
+          node --check tools/apply-v1519-cloud-scroll-fix.mjs
+          node tools/apply-v1519-cloud-scroll-fix.mjs
+          grep -Fq 'versionCode 194' android/app/build.gradle
+          grep -Fq 'versionName "151.9"' android/app/build.gradle
 
           # Security: ensure NO signing/ folder or keystore files exist in source tree
           if [ -d "signing" ] || find android -type f \( -name '*.keystore' -o -name '*.jks' -o -name '*.p12' \) | grep -q .; then
@@ -221,11 +228,11 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v151.8 (Build 193): Restored classic 16:9 official wide Hero banner and removed the fixed 576x400 override",
-              "Cloud poster groups are cached and rendered 24 at a time; poster taps open the cached episode sheet and Cloud search reuses precomputed text",
-              "Mobile full-grid poster scans and duplicate scroll listeners removed; native upload progress callbacks coalesced to keep WebView responsive",
-              "Preserved private Drive OAuth streaming, 8 MiB resumable uploads, original video bytes and existing OTA identity",
-              "Build 193 is an in-place update over Build 192 with the same applicationId and existing release signing key"
+              "BitAnime Pro v151.9 (Build 194): Cloud episode sheet now scrolls inside a bounded viewport above the bottom dock",
+              "Fixed the Cloud sheet close button and Android Back handling; the Cloud dock selection stays synchronized while the sheet is open",
+              "Cloud episodes render 24 rows at a time, and download progress updates only the matching episode row instead of rebuilding the full poster grid",
+              "Reduced expensive live blur on selected Android mobile surfaces while preserving gradients, Drive data, resumable upload transport and original video bytes",
+              "Build 194 is an in-place update over Build 193 with the same applicationId and existing release signing key"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -295,7 +302,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V151_8_CHANGELOG.md"
+          NOTES_FILE="docs/V151_9_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v151.11 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v151.12 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -21,6 +21,10 @@ on:
       - 'tools/apply-v1519-cloud-scroll-fix.mjs'
       - 'tools/apply-v15110-touch-scroll-fix.mjs'
       - 'tools/apply-v15111-native-player-host-fix.mjs'
+      - 'tools/apply-v15112-native-cloud-operations.mjs'
+      - 'tools/apply-v15112-cloud-transfer-core.mjs'
+      - 'tools/apply-v15112-cloud-operations-web.mjs'
+      - 'tools/v15112-source/**'
     tags:
       - 'v*'
 
@@ -113,6 +117,17 @@ jobs:
           node tools/apply-v15111-native-player-host-fix.mjs
           grep -Fq 'versionCode 196' android/app/build.gradle
           grep -Fq 'versionName "151.11"' android/app/build.gradle
+
+          # Apply v151.12 Cloud transfer, persistence, deletion and premium download UI fixes.
+          # Native integration first; transfer core performs the single version bump; web UI last.
+          node --check tools/apply-v15112-native-cloud-operations.mjs
+          node tools/apply-v15112-native-cloud-operations.mjs
+          node --check tools/apply-v15112-cloud-transfer-core.mjs
+          node tools/apply-v15112-cloud-transfer-core.mjs
+          node --check tools/apply-v15112-cloud-operations-web.mjs
+          node tools/apply-v15112-cloud-operations-web.mjs
+          grep -Fq 'versionCode 197' android/app/build.gradle
+          grep -Fq 'versionName "151.12"' android/app/build.gradle
 
           # Security: ensure NO signing/ folder or keystore files exist in source tree
           if [ -d "signing" ] || find android -type f \( -name '*.keystore' -o -name '*.jks' -o -name '*.p12' \) | grep -q .; then
@@ -242,11 +257,15 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v151.11 (Build 196): Fixed the native player host staying at 0dp on first playback, which hid the video surface",
-              "Native player host now always receives the correct 16:9 portrait or fullscreen height and remains above the WebView",
+              "BitAnime Pro v151.12 (Build 197): Added persistent foreground Cloud uploads with resumable Drive sessions and truthful server-acknowledged progress",
+              "Cloud uploads continue in an Android foreground service after the app screen closes, and saved transfer state is restored when BitAnime reopens",
+              "Cloud upload progress reports Drive-confirmed uploaded bytes, total size, speed and ETA; interrupted uploads can retry or resume",
+              "Permanent Cloud deletion removes the Drive object and updates the library only after Google Drive confirms success",
+              "Downloads show poster, per-episode state, downloaded/remaining counts, live bytes, speed and ETA; local deletion removes the saved file",
+              "Lazy poster and episode rendering limits scroll-time work and avoids rebuilding the entire library on each progress event",
               "Cloud Play validates its Drive token and file ID and shows clearer startup errors when either is missing",
               "Preserved Google Drive private streaming, bearer Authorization headers, upload data and existing player controls",
-              "Build 196 is an in-place update over Build 195 with the same applicationId and existing release signing key"
+              "Build 197 is an in-place update over Build 196 with the same applicationId and existing release signing key"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,

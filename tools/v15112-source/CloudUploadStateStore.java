@@ -24,6 +24,7 @@ public final class CloudUploadStateStore {
     private static final String PREFS = "bitanime_cloud_upload_v1";
     private static final String STATE_KEY = "state_json";
     private static final String TOKEN_KEY = "encrypted_access_token";
+    private static final String SESSION_PREFIX = "encrypted_upload_session_";
     private static final String KEY_ALIAS = "BitAnimeCloudUploadToken_v1";
     private static final int GCM_TAG_BITS = 128;
 
@@ -52,25 +53,20 @@ public final class CloudUploadStateStore {
         return generator.generateKey();
     }
 
-    public static void saveAccessToken(Context context, String token) throws Exception {
-        if (token == null || token.trim().isEmpty()) {
-            prefs(context).edit().remove(TOKEN_KEY).apply();
-            return;
-        }
+    private static String encryptValue(String value) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
-        byte[] encrypted = cipher.doFinal(token.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] encrypted = cipher.doFinal(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         byte[] iv = cipher.getIV();
         ByteBuffer buffer = ByteBuffer.allocate(4 + iv.length + encrypted.length);
         buffer.putInt(iv.length);
         buffer.put(iv);
         buffer.put(encrypted);
-        prefs(context).edit().putString(TOKEN_KEY, Base64.encodeToString(buffer.array(), Base64.NO_WRAP)).apply();
+        return Base64.encodeToString(buffer.array(), Base64.NO_WRAP);
     }
 
-    public static String readAccessToken(Context context) {
+    private static String decryptValue(String encoded) {
         try {
-            String encoded = prefs(context).getString(TOKEN_KEY, "");
             if (encoded == null || encoded.isEmpty()) return "";
             byte[] data = Base64.decode(encoded, Base64.NO_WRAP);
             ByteBuffer buffer = ByteBuffer.wrap(data);
@@ -89,9 +85,37 @@ public final class CloudUploadStateStore {
         }
     }
 
+    public static void saveAccessToken(Context context, String token) throws Exception {
+        if (token == null || token.trim().isEmpty()) {
+            prefs(context).edit().remove(TOKEN_KEY).commit();
+            return;
+        }
+        prefs(context).edit().putString(TOKEN_KEY, encryptValue(token.trim())).commit();
+    }
+
+    public static String readAccessToken(Context context) {
+        return decryptValue(prefs(context).getString(TOKEN_KEY, ""));
+    }
+
+    /** Persist a Google resumable upload session as an encrypted, per-episode capability URL. */
+    public static void saveUploadSession(Context context, String episodeKey, String sessionUrl) throws Exception {
+        if (episodeKey == null || episodeKey.trim().isEmpty() || sessionUrl == null || sessionUrl.trim().isEmpty()) return;
+        prefs(context).edit().putString(SESSION_PREFIX + episodeKey.trim(), encryptValue(sessionUrl.trim())).commit();
+    }
+
+    public static String readUploadSession(Context context, String episodeKey) {
+        if (episodeKey == null || episodeKey.trim().isEmpty()) return "";
+        return decryptValue(prefs(context).getString(SESSION_PREFIX + episodeKey.trim(), ""));
+    }
+
+    public static void clearUploadSession(Context context, String episodeKey) {
+        if (episodeKey == null || episodeKey.trim().isEmpty()) return;
+        prefs(context).edit().remove(SESSION_PREFIX + episodeKey.trim()).commit();
+    }
+
     public static void saveState(Context context, JSONObject state) {
         if (state == null) return;
-        prefs(context).edit().putString(STATE_KEY, state.toString()).apply();
+        prefs(context).edit().putString(STATE_KEY, state.toString()).commit();
     }
 
     public static JSONObject readState(Context context) {

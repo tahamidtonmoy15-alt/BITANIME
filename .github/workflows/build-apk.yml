@@ -867,7 +867,7 @@ jobs:
       - name: Download verified OTA bundle
         uses: actions/download-artifact@v4
         with:
-          name: BitAnime-Pro-v152.0-Build194-OTA
+          name: BitAnime-Pro-v152.1-Build195-OTA
           path: dist-ota
       - name: Verify SHA-256 before publishing
         shell: bash

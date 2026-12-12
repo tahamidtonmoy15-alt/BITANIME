@@ -23514,9 +23514,26 @@ img, video { max-width: 100%; height: auto; }
       const extMatch = fileName.match(/\.([a-z0-9]{2,5})$/i);
       const ext = extMatch ? extMatch[1].toLowerCase() : "mp4";
       const guessedMime = file.type || (ext === "mkv" ? "video/x-matroska" : ext === "webm" ? "video/webm" : ext === "mov" ? "video/quicktime" : "video/mp4");
+      let reportSampleTs = Date.now();
+      let reportSampleBytes = 0;
+      let smoothedCopySpeed = 0;
       const report = (written) => {
+        const now = Date.now();
         const pct = Math.min(100, Math.round((written / totalSize) * 100));
+        const elapsed = Math.max(1, now - reportSampleTs);
+        const delta = Math.max(0, written - reportSampleBytes);
+        if (elapsed >= 350 && delta > 0) {
+          const instant = delta * 1000 / elapsed;
+          smoothedCopySpeed = smoothedCopySpeed <= 0 ? instant : (smoothedCopySpeed * .65 + instant * .35);
+          reportSampleTs = now;
+          reportSampleBytes = written;
+        }
+        const speed = Math.max(0, Math.round(smoothedCopySpeed));
+        const eta = speed > 0 && totalSize > written ? Math.ceil((totalSize - written) / speed) : -1;
         showVaultUploadProgress(`Saving ${formatVaultSize(written)} / ${formatVaultSize(totalSize)}`, pct, true);
+        if (typeof window.__bitAnimeVaultCopyProgress === "function") {
+          window.__bitAnimeVaultCopyProgress(key, pct, fileName, written, totalSize, speed, eta);
+        }
         if (typeof onProgress === "function") onProgress(pct, written, totalSize);
       };
 
@@ -23704,10 +23721,9 @@ img, video { max-width: 100%; height: auto; }
 
       if (rec?.storageMode === "opfs" && rec.opfsName) {
         const dir = await getOpfsVaultDir();
-        if (dir) {
-          try { await dir.removeEntry(rec.opfsName); }
-          catch (error) { if (error?.name !== "NotFoundError") throw new Error("Could not remove the downloaded file from device storage."); }
-        }
+        if (!dir) throw new Error("Private storage is unavailable; the downloaded file was not deleted.");
+        try { await dir.removeEntry(rec.opfsName); }
+        catch (error) { if (error?.name !== "NotFoundError") throw new Error("Could not remove the downloaded file from device storage."); }
       }
 
       if (rec?.chunkCount || rec?.storageMode === "idb-chunks") {

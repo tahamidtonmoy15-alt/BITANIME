@@ -87,10 +87,10 @@ public final class CloudUploadStateStore {
 
     public static void saveAccessToken(Context context, String token) throws Exception {
         if (token == null || token.trim().isEmpty()) {
-            prefs(context).edit().remove(TOKEN_KEY).apply();
+            prefs(context).edit().remove(TOKEN_KEY).commit();
             return;
         }
-        prefs(context).edit().putString(TOKEN_KEY, encryptValue(token.trim())).apply();
+        prefs(context).edit().putString(TOKEN_KEY, encryptValue(token.trim())).commit();
     }
 
     public static String readAccessToken(Context context) {
@@ -100,7 +100,7 @@ public final class CloudUploadStateStore {
     /** Persist a Google resumable upload session as an encrypted, per-episode capability URL. */
     public static void saveUploadSession(Context context, String episodeKey, String sessionUrl) throws Exception {
         if (episodeKey == null || episodeKey.trim().isEmpty() || sessionUrl == null || sessionUrl.trim().isEmpty()) return;
-        prefs(context).edit().putString(SESSION_PREFIX + episodeKey.trim(), encryptValue(sessionUrl.trim())).apply();
+        prefs(context).edit().putString(SESSION_PREFIX + episodeKey.trim(), encryptValue(sessionUrl.trim())).commit();
     }
 
     public static String readUploadSession(Context context, String episodeKey) {
@@ -110,12 +110,12 @@ public final class CloudUploadStateStore {
 
     public static void clearUploadSession(Context context, String episodeKey) {
         if (episodeKey == null || episodeKey.trim().isEmpty()) return;
-        prefs(context).edit().remove(SESSION_PREFIX + episodeKey.trim()).apply();
+        prefs(context).edit().remove(SESSION_PREFIX + episodeKey.trim()).commit();
     }
 
     public static void saveState(Context context, JSONObject state) {
         if (state == null) return;
-        prefs(context).edit().putString(STATE_KEY, state.toString()).apply();
+        prefs(context).edit().putString(STATE_KEY, state.toString()).commit();
     }
 
     public static JSONObject readState(Context context) {

@@ -703,12 +703,17 @@ jobs:
           import re
           p = Path("android/app/build.gradle")
           text = p.read_text(encoding="utf-8")
-          old_code = re.search(r'(?m)^\\s*versionCode\\s+(\\d+)', text)
-          old_name = re.search(r'(?m)^\\s*versionName\\s+"([^"]+)"', text)
+          old_code = re.search(r'(?m)^[ \t]*versionCode[ \t]+(\d+)', text)
+          old_name = re.search(r'(?m)^[ \t]*versionName[ \t]+"([^"]+)"', text)
+          print("Found source metadata:", old_name.group(1) if old_name else "<missing>", old_code.group(1) if old_code else "<missing>")
           if not old_code or not old_name or old_code.group(1) != "194" or old_name.group(1) != "152.0":
+              print("--- build.gradle version lines ---")
+              for line in text.splitlines():
+                  if "versionCode" in line or "versionName" in line:
+                      print(line)
               raise SystemExit("The ZIP app version was not the expected v152.0 / Build 194; refusing an unsafe version bump.")
-          text = re.sub(r'(?m)^(\\s*versionCode\\s+)\\d+', r'\\g<1>195', text, count=1)
-          text = re.sub(r'(?m)^(\\s*versionName\\s+")[^"]+(")', r'\\g<1>152.1\\g<2>', text, count=1)
+          text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>195', text, count=1)
+          text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.1\g<2>', text, count=1)
           p.write_text(text, encoding="utf-8")
           print("Updated extracted ZIP source to versionName 152.1 / versionCode 195.")
           PY

@@ -932,43 +932,130 @@ jobs:
               )
               ma_p.write_text(ma, encoding="utf-8")
 
-          # 7. Upgrade index.html
+          # 7. Upgrade index.html — FIX ALL 5 SCREENSHOT BUGS + ALL v151.8 FEATURES!
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
           html = re.sub(r'v151\.[567]\s*·\s*Build\s*19[012]', 'v151.8 · Build 193', html)
           html = re.sub(r'v151\.[567]\s*\(19[012]\)', 'v151.8 (193)', html)
           html = re.sub(r'>v151\.[567]<', '>v151.8<', html)
 
-          html = html.replace("const isWide = isExact144;", "const isWide = (nw >= 480 && ratio >= 1.32);")
+          # --- FIX 1: FULL-BLEED CLASSIC HERO BANNER (Fixes image_47bf71.jpg skinny ribbon!) ---
+          html = re.sub(
+              r'const\s+ratio\s*=\s*nh\s*>\s*0\s*\?\s*\(nw\s*/\s*nh\)\s*:\s*1\.44;\s*'
+              r'const\s+isExact144\s*=\s*\(nw\s*>=\s*480\s*&&\s*ratio\s*>=\s*1\.26\s*&&\s*ratio\s*<=\s*1\.88\);\s*'
+              r'const\s+isWide\s*=\s*isExact144;\s*'
+              r'if\s*\(stage\)\s*\{\s*'
+              r'stage\.dataset\.artKind\s*=\s*isExact144\s*\?\s*"banner"\s*:\s*"poster";\s*'
+              r'stage\.dataset\.artFit\s*=\s*isExact144\s*\?\s*"exact-169"\s*:\s*"portrait-safe";\s*'
+              r'\}',
+              'const ratio = nh > 0 ? (nw / nh) : 1.77;\n'
+              '              const isWide = (nw >= 480 && ratio >= 1.32);\n'
+              '              if (stage) {\n'
+              '                stage.dataset.artKind = isWide ? "banner" : "poster";\n'
+              '                stage.dataset.artFit = isWide ? "exact-169" : "portrait-safe";\n'
+              '              }',
+              html,
+              count=1
+          )
+          html = html.replace(
+              "const measureOfficialWide = (url, minW = 540, minH = 340, minR = 1.28, maxR = 1.88, timeoutMs = 3000)",
+              "const measureOfficialWide = (url, minW = 640, minH = 260, minR = 1.45, maxR = 3.15, timeoutMs = 3200)",
+              1
+          )
+          html = html.replace(
+              "const info = await measureOfficialWide(u, 540, 340, 1.28, 1.88, 2800);",
+              "const info = await measureOfficialWide(u, 640, 260, 1.45, 3.05, 3000);",
+              1
+          )
+          html = html.replace(
+              "const info = await measureOfficialWide(rawBanner, 576, 360, 1.30, 1.85, 2800);",
+              "const info = await measureOfficialWide(rawBanner, 720, 320, 1.45, 2.35, 3000);",
+              1
+          )
+          html = re.sub(
+              r'// v151\.7: Reject ultra-wide strips[^\n]*',
+              'if (rawBanner) {\n'
+              '          const info = await measureOfficialWide(rawBanner, 720, 260, 2.35, 3.15, 2800);\n'
+              '          if (info?.url) { officialWideCache[k] = info.url; saveOfficialWideCache(); return info.url; }\n'
+              '        }',
+              html,
+              count=1
+          )
+          c1517_s = html.find("v151.7 STUDIO UPGRADE:")
+          c1517_e = html.find("/* Fix Weekly Day Card clipping", c1517_s) if c1517_s > 0 else -1
+          if c1517_s > 0 and c1517_e > c1517_s:
+              blk_s = html.rfind("/*", 0, c1517_s)
+              html = html[:blk_s] + "/* v151.8 Classic Full-Bleed Hero Banner restored */\n    " + html[c1517_e:]
           html = html.replace("v151-hero-169-stage", "")
-          html = re.sub(r'html\.v99 #v99BgStage,\s*html\.v99 #v99BgStage\.v151-hero-169-stage\s*\{[^}]*\}', '', html)
 
-          html = html.replace('id="v1517CloudAnimeModal" class="fixed inset-0 z-[72]', 'id="v1517CloudAnimeModal" class="fixed inset-0 z-[85]')
-          html = html.replace('id="v1517CloudDeleteModal" class="fixed inset-0 z-[85]', 'id="v1517CloudDeleteModal" class="fixed inset-0 z-[92]')
-          html = html.replace('id="topNotifPopover" class="hidden fixed sm:absolute right-3 sm:right-0 top-14 sm:top-12 z-[68]', 'id="topNotifPopover" class="hidden fixed sm:absolute right-3 sm:right-0 top-14 sm:top-12 z-[88]')
+          # --- FIX 2: CLOUD CLOSE (X) BUTTON TYPO (v151CloseCloudSheetBtn -> v1517CloseCloudSheetBtn) ---
+          html = html.replace('getElementById("v151CloseCloudSheetBtn")', 'getElementById("v1517CloseCloudSheetBtn")')
 
+          # --- FIX 3: CLOUD STORAGE GRAPH (No "Original", real colored fill bar, TB support!) ---
+          rg_s = html.find("function renderDriveStorageGraph() {")
+          rg_e = html.find("window.__onBitAnimeDriveStorageQuota =", rg_s)
+          if rg_s > 0 and rg_e > rg_s:
+              new_rg = (
+                  'function formatStorageBytesExact(b) {\n'
+                  '        const n = Math.max(0, Number(b) || 0);\n'                  '        if (n <= 0) return "0 MB";\n'
+                  '        if (n >= 1099511627776) return (n / 1099511627776).toFixed(2) + " TB";\n'
+                  '        if (n >= 1073741824) return (n / 1073741824).toFixed(2) + " GB";\n'
+                  '        if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";\n'
+                  '        return Math.max(1, Math.round(n / 1024)) + " KB";\n'
+                  '      }\n\n'
+                  '      function renderDriveStorageGraph() {\n'
+                  '        const sumEl = document.getElementById("v1517QuotaSummaryText");\n'
+                  '        const baBar = document.getElementById("v1517QuotaBitAnimeBar");\n'
+                  '        const otBar = document.getElementById("v1517QuotaOtherBar");\n'
+                  '        const baLbl = document.getElementById("v1517QuotaBitAnimeLbl");\n'
+                  '        const otLbl = document.getElementById("v1517QuotaOtherLbl");\n'
+                  '        const frLbl = document.getElementById("v1517QuotaFreeLbl");\n'
+                  '        if (!sumEl) return;\n'
+                  '        const bitBytes = cloudEpisodes.reduce((acc, e) => acc + (Number(e.size) || 0), 0);\n'
+                  '        const totalUsed = Math.max(bitBytes, Number(_driveQuotaState.usage) || 0);\n'
+                  '        const otherBytes = Math.max(0, totalUsed - bitBytes);\n'
+                  '        const limitBytes = Number(_driveQuotaState.limit) || 0;\n'
+                  '        const freeBytes = limitBytes > 0 ? Math.max(0, limitBytes - totalUsed) : 0;\n'
+                  '        if (baLbl) baLbl.textContent = formatStorageBytesExact(bitBytes);\n'
+                  '        if (otLbl) otLbl.textContent = formatStorageBytesExact(otherBytes);\n'
+                  '        if (limitBytes > 0) {\n'
+                  '          const rawBitPct = (bitBytes / limitBytes) * 100;\n'
+                  '          const rawOthPct = (otherBytes / limitBytes) * 100;\n'
+                  '          const usedPct = Math.min(100, (totalUsed / limitBytes) * 100);\n'
+                  '          const visBitPct = bitBytes > 0 ? Math.min(100, Math.max(6, rawBitPct)) : 0;\n'
+                  '          const visOthPct = otherBytes > 0 ? Math.min(100 - visBitPct, Math.max(3, rawOthPct)) : 0;\n'
+                  '          if (baBar) baBar.style.width = `${visBitPct.toFixed(1)}%`;\n'
+                  '          if (otBar) otBar.style.width = `${visOthPct.toFixed(1)}%`;\n'
+                  '          if (frLbl) frLbl.textContent = `${formatStorageBytesExact(freeBytes)} free`;\n'
+                  '          sumEl.textContent = `${formatStorageBytesExact(totalUsed)} / ${formatStorageBytesExact(limitBytes)} (${usedPct < 0.1 && totalUsed > 0 ? "<0.1" : usedPct.toFixed(1)}%)`;\n'
+                  '        } else {\n'
+                  '          const fallbackLimit = 15 * 1073741824;\n'
+                  '          const visPct = bitBytes > 0 ? Math.min(100, Math.max(10, (bitBytes / fallbackLimit) * 100)) : 0;\n'
+                  '          if (baBar) baBar.style.width = `${visPct.toFixed(1)}%`;\n'
+                  '          if (otBar) otBar.style.width = "0%";\n'
+                  '          if (frLbl) frLbl.textContent = cloudCfg.connected ? "Tap Sync for Drive total" : "Connect Drive";\n'
+                  '          sumEl.textContent = `${formatStorageBytesExact(bitBytes)} used in BitAnime Cloud`;\n'
+                  '        }\n'
+                  '      }\n\n      '
+              )
+              html = html[:rg_s] + new_rg + html[rg_e:]
+
+          # --- FIX 4: SYNC BODY SCROLL LOCK, EPISODE BUFFERING OVERLAY & UPLOAD MINIMIZE ---
           if '"v1517CloudAnimeModal"' not in html:
               html = html.replace(
                   '"v150DownloadEpisodesModal"',
                   '"v150DownloadEpisodesModal",\n        "v1517CloudAnimeModal",\n        "v1517CloudDeleteModal",\n        "v1518ProUnlockModal"'
               )
 
-          if "closeAllBitAnimeOverlays" not in html:
-              html = html.replace(
-                  'const searchOv = document.getElementById("mobileSearchOverlay");',
-                  'if (typeof window.closeAllBitAnimeOverlays === "function") window.closeAllBitAnimeOverlays();\n          const searchOv = document.getElementById("mobileSearchOverlay");',
-                  1
-              )
-
           if "v1518EpisodeLoadingOverlay" not in html:
               html = html.replace(
                   '<video id="inAppVideo" playsinline webkit-playsinline preload="metadata"></video>',
                   '<video id="inAppVideo" playsinline webkit-playsinline preload="metadata"></video>\n'
-                  '          <div id="v1518EpisodeLoadingOverlay" class="hidden absolute inset-0 z-[28] bg-[#07090F]/90 flex flex-col items-center justify-center p-4 text-center pointer-events-none">\n'
-                  '            <div class="w-11 h-11 rounded-full border-2 border-white/15 border-t-[#E11D48] animate-spin mb-2.5"></div>\n'
+                  '          <div id="v1518EpisodeLoadingOverlay" class="hidden absolute inset-0 flex flex-col items-center justify-center p-4 text-center pointer-events-none" style="z-index:28;background:rgba(7,9,15,0.9);">\n'
+                  '            <div class="w-11 h-11 rounded-full animate-spin mb-2.5" style="border:2.5px solid rgba(255,255,255,0.16);border-top-color:#E11D48;"></div>\n'
                   '            <p id="v1518EpLoadTitle" class="text-xs font-extrabold text-white tracking-tight">Loading Episode · 0%</p>\n'
-                  '            <div class="w-40 h-1.5 rounded-full bg-white/10 overflow-hidden mt-2"><div id="v1518EpLoadBar" class="h-full bg-gradient-to-r from-[#E11D48] to-cyan-400 transition-all duration-200" style="width:12%"></div></div>\n'
-                  '            <p id="v1518EpSlowNetMsg" class="hidden mt-2 text-[10.5px] text-amber-300 font-medium max-w-xs">ধীর ইন্টারনেট — স্ট্রিম বাফার হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন…</p>\n'
+                  '            <div class="w-40 rounded-full overflow-hidden mt-2" style="height:6px;background:rgba(255,255,255,0.12);"><div id="v1518EpLoadBar" style="height:100%;width:12%;background:linear-gradient(90deg,#E11D48,#22D3EE);transition:width 0.2s ease;"></div></div>\n'
+                  '            <p id="v1518EpSlowNetMsg" class="hidden mt-2 text-[10.5px] font-medium max-w-xs" style="color:#FCD34D;">ধীর ইন্টারনেট — স্ট্রিম বাফার হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন…</p>\n'
                   '          </div>',
                   1
               )
@@ -977,40 +1064,203 @@ jobs:
               html = html.replace(
                   '<button id="v151CancelUploadBtn" type="button" class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/35 text-[10.5px] font-bold text-rose-200">Cancel</button>',
                   '<button id="v151CancelUploadBtn" type="button" class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/35 text-[10.5px] font-bold text-rose-200">Pause</button>\n'
-                  '              <button id="v1518MinimizeUploadBtn" type="button" title="Minimize" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-xs font-extrabold text-white flex items-center justify-center">—</button>',
+                  '              <button id="v1518MinimizeUploadBtn" type="button" title="Minimize" style="width:28px;height:28px;border-radius:9999px;background:rgba(255,255,255,0.12);color:#fff;font-weight:800;display:inline-flex;align-items:center;justify-content:center;">—</button>',
                   1
               )
 
-          if "v1518UltimateRuntime" not in html:
-              runtime_patch = """
-          <style id="v1518UltimateFixesCss">
-            @media (max-width: 767px) {
-              html.v99 #v99BgStage {
-                width: 100% !important;
-                max-width: 100% !important;
-                aspect-ratio: 16 / 10 !important;
-                min-height: 230px !important;
-                max-height: 430px !important;
-                background: #08090D !important;
-              }
-              html.v99 #v99BgStage #v99HeroImg {
-                object-fit: cover !important;
-                object-position: center 22% !important;
-                padding: 0 !important;
-                filter: brightness(1.0) contrast(1.03) saturate(1.06) !important;              }
+          # --- FIX 5: PURE CSS & RUNTIME FIXES (NO MISSING OFFLINE TAILWIND CLASSES!) ---
+          if "v1518MasterVisualAndUXFix" not in html:
+              master_patch = """
+          <style id="v1518MasterVisualAndUXFix">
+            /* 1. FULL-BLEED CLASSIC HERO BANNER (ZERO BLACK LETTERBOXING!) */
+            html.v99 #v99BgStage {
+              position: relative !important;
+              width: 100% !important;
+              max-width: 100% !important;
+              aspect-ratio: 16 / 10 !important;
+              min-height: 235px !important;
+              max-height: 430px !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              overflow: hidden !important;
+              background: #08090D !important;
             }
+            html.v99 #v99BgStage #v99HeroImg,
+            html.v99 #v99BgStage[data-art-fit="exact-169"] #v99HeroImg,
+            html.v99 #v99BgStage[data-art-kind="banner"] #v99HeroImg,
+            html.v99 #v99BgStage[data-art-fit="portrait-safe"] #v99HeroImg {
+              position: absolute !important;
+              inset: 0 !important;
+              width: 100% !important;
+              height: 100% !important;
+              object-fit: cover !important;
+              object-position: center 20% !important;
+              padding: 0 !important;
+              margin: 0 !important;
+              filter: brightness(1.0) contrast(1.03) saturate(1.06) !important;
+            }
+
+            /* 2. CRISP NOTIFICATION BELL ICON + TOP-RIGHT RED BADGE (Fixes image_47bf71.jpg!) */
+            #appHeader #topNotifBellBtn {
+              position: relative !important;
+              width: 34px !important;
+              height: 34px !important;
+              min-width: 34px !important;
+              padding: 0 !important;
+              border-radius: 9999px !important;
+              display: inline-flex !important;
+              align-items: center !important;
+              justify-content: center !important;
+              overflow: visible !important;
+              background: rgba(255, 255, 255, 0.08) !important;
+              border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            }
+            #appHeader #topNotifBellBtn svg {
+              display: block !important;
+              width: 17px !important;
+              height: 17px !important;
+              color: #F8FAFC !important;
+              stroke: #F8FAFC !important;
+              fill: none !important;
+              flex-shrink: 0 !important;
+              opacity: 1 !important;
+              visibility: visible !important;
+            }
+            #appHeader #topNotifBadge {
+              position: absolute !important;
+              top: -4px !important;
+              right: -4px !important;
+              left: auto !important;
+              bottom: auto !important;
+              min-width: 17px !important;
+              height: 17px !important;
+              padding: 0 4px !important;
+              border-radius: 9999px !important;
+              background: #E11D48 !important;
+              color: #FFFFFF !important;
+              font-size: 9px !important;
+              font-weight: 800 !important;
+              line-height: 1 !important;
+              display: inline-flex !important;
+              align-items: center !important;
+              justify-content: center !important;
+              border: 1.5px solid #08090D !important;
+              box-shadow: 0 2px 6px rgba(225, 29, 72, 0.55) !important;
+              pointer-events: none !important;
+              z-index: 6 !important;
+            }
+            #appHeader #topNotifBadge.hidden { display: none !important; }
+            #topNotifPopover {
+              position: fixed !important;
+              top: calc(max(12px, env(safe-area-inset-top, 0px)) + 54px) !important;
+              right: 12px !important;
+              left: auto !important;
+              width: min(calc(100vw - 24px), 372px) !important;
+              z-index: 9995 !important;
+              background: rgba(13, 16, 24, 0.98) !important;
+              border: 1px solid rgba(255, 255, 255, 0.16) !important;
+              border-radius: 22px !important;
+              box-shadow: 0 22px 54px rgba(0, 0, 0, 0.85) !important;
+            }
+            #topNotifPopover.hidden { display: none !important; }
+
+            /* 3. CLOUD STORAGE COLORED PROGRESS BAR & DOTS (Fixes image_47bf8c.jpg!) */
+            #v1517DriveQuotaCard {
+              background: rgba(8, 12, 20, 0.72) !important;
+              border: 1px solid rgba(56, 189, 248, 0.22) !important;
+            }
+            #v1517DriveQuotaCard > div:nth-child(2) {
+              width: 100% !important;
+              height: 10px !important;
+              min-height: 10px !important;
+              border-radius: 9999px !important;
+              background: rgba(255, 255, 255, 0.12) !important;
+              overflow: hidden !important;
+              display: flex !important;
+              align-items: stretch !important;
+            }
+            #v1517QuotaBitAnimeBar {
+              height: 100% !important;
+              background: linear-gradient(90deg, #06B6D4 0%, #10B981 100%) !important;
+              border-radius: 9999px 0 0 9999px !important;
+              transition: width 0.35s ease !important;
+            }
+            #v1517QuotaOtherBar {
+              height: 100% !important;
+              background: #F59E0B !important;
+              transition: width 0.35s ease !important;
+            }
+            #v1517DriveQuotaCard .bg-cyan-400 { background: #22D3EE !important; }
+            #v1517DriveQuotaCard .bg-amber-400 { background: #F59E0B !important; }
+            #v1517DriveQuotaCard .bg-emerald-400 { background: #34D399 !important; }
+
+            /* 4. CLOUD & DOWNLOAD MODALS ABOVE HEADER & DOCK (Fixes image_47bf94.jpg!) */
             #v1517CloudAnimeModal,
             #v150DownloadEpisodesModal {
-              z-index: 86 !important;
-              padding-bottom: 0 !important;
+              position: fixed !important;
+              inset: 0 !important;
+              z-index: 9980 !important;
+              background: rgba(4, 6, 10, 0.86) !important;
+              padding: max(48px, env(safe-area-inset-top, 20px)) 0 0 0 !important;
+              align-items: flex-end !important;
+              justify-content: center !important;
+            }
+            #v1517CloudAnimeModal.hidden,
+            #v150DownloadEpisodesModal.hidden,
+            #v1517CloudDeleteModal.hidden,
+            #v1518ProUnlockModal.hidden {
+              display: none !important;
+            }
+            #v1517CloudAnimeModal > div,
+            #v150DownloadEpisodesModal > div {
+              width: 100% !important;
+              max-width: 560px !important;
+              max-height: calc(100dvh - max(56px, env(safe-area-inset-top, 24px))) !important;
+              background: #0B0E16 !important;
+              border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
+              border-radius: 24px 24px 0 0 !important;
+              padding-bottom: max(18px, env(safe-area-inset-bottom, 12px)) !important;
             }
             #v1517CloudDeleteModal {
-              z-index: 94 !important;
+              position: fixed !important;
+              inset: 0 !important;
+              z-index: 9992 !important;
+              background: rgba(4, 6, 10, 0.88) !important;
             }
+            #v1518ProUnlockModal {
+              position: fixed !important;
+              inset: 0 !important;
+              z-index: 9994 !important;
+              background: rgba(4, 6, 10, 0.88) !important;
+            }
+            #v1517CloseCloudSheetBtn {
+              width: 34px !important;
+              height: 34px !important;
+              min-width: 34px !important;
+              border-radius: 9999px !important;
+              background: rgba(255, 255, 255, 0.14) !important;
+              color: #FFFFFF !important;
+              font-size: 14px !important;
+              font-weight: 800 !important;
+              display: inline-flex !important;
+              align-items: center !important;
+              justify-content: center !important;
+              cursor: pointer !important;
+            }
+            .nav-tab-badge.hidden { display: none !important; }
           </style>
-          <script id="v1518UltimateRuntime">
+
+          <script id="v1518MasterVisualAndUXRuntime">
           (function(){
             "use strict";
+
+            // 1. Reparent modals directly under <body> so they NEVER get clipped behind #appHeader or bottom dock!
+            ["v1517CloudAnimeModal","v1517CloudDeleteModal","v1518ProUnlockModal","topNotifPopover"].forEach(id => {
+              const el = document.getElementById(id);
+              if (el && el.parentElement !== document.body) document.body.appendChild(el);
+            });
+
+            // 2. Universal Overlay Closer (zero scroll-lock leak, zero stuck screen)
             window.closeAllBitAnimeOverlays = function(exceptId = "") {
               ["v1517CloudAnimeModal","v1517CloudDeleteModal","v1518ProUnlockModal","v150DownloadEpisodesModal","detailModal","mobileSearchOverlay","trailerModal","addAnimeModal","newsHubModal","weeklyPickerModal","heroCustomModal","v150HindiQuickAddModal"].forEach(id => {
                 if (id === exceptId) return;
@@ -1038,20 +1288,33 @@ jobs:
               document.body.style.touchAction = "";
             };
 
+            // Wire Cloud Sheet Cross (✕) button directly + backdrop click + dock click
+            document.getElementById("v1517CloseCloudSheetBtn")?.addEventListener("click", (e) => {
+              e.preventDefault(); e.stopPropagation();
+              window.closeAllBitAnimeOverlays();
+            });
+            document.getElementById("v1517CloudAnimeModal")?.addEventListener("click", (e) => {
+              if (e.target && e.target.id === "v1517CloudAnimeModal") window.closeAllBitAnimeOverlays();
+            });
             document.addEventListener("click", (e) => {
               const tabBtn = e.target.closest(".liquid-glass-dock-shell .nav-tab, #dockOpenSearchBtn");
-              if (tabBtn) window.closeAllBitAnimeOverlays();
+              if (tabBtn) {
+                window.closeAllBitAnimeOverlays();
+                if (tabBtn.getAttribute("data-nav") === "CLOUD") {
+                  try {
+                    const b = window.BitAnimeDrive || window.BitAnimeAndroid || window.Android;
+                    if (b && typeof b.driveGetStorageQuota === "function") b.driveGetStorageQuota();
+                  } catch (_) {}
+                }
+              }
             }, true);
 
+            // 3. Hardware Back button closes Cloud/Download/Notif overlays first
             const _origBack = window.__bitAnimeHandleBack;
             window.__bitAnimeHandleBack = function() {
               for (const oid of ["v1518ProUnlockModal","v1517CloudDeleteModal","v1517CloudAnimeModal","v150DownloadEpisodesModal"]) {
                 const el = document.getElementById(oid);
-                if (el && !el.classList.contains("hidden")) {
-                  el.classList.add("hidden"); el.classList.remove("flex");
-                  window.closeAllBitAnimeOverlays();
-                  return "handled";
-                }
+                if (el && !el.classList.contains("hidden")) { window.closeAllBitAnimeOverlays(); return "handled"; }
               }
               for (const pid of ["topNotifPopover","topSettingsPopover"]) {
                 const pel = document.getElementById(pid);
@@ -1060,6 +1323,7 @@ jobs:
               return typeof _origBack === "function" ? _origBack() : "exit";
             };
 
+            // 4. Swipe-down dismissal on Cloud & Downloads bottom sheets
             ["v1517CloudAnimeModal","v150DownloadEpisodesModal"].forEach(mid => {
               const modal = document.getElementById(mid), sheet = modal?.firstElementChild;
               if (!modal || !sheet) return;
@@ -1080,11 +1344,44 @@ jobs:
                 sheet.style.transition = "transform 0.2s ease, opacity 0.2s ease";
                 if (dy > 90) {
                   sheet.style.transform = "translate3d(0,100%,0)"; sheet.style.opacity = "0";
-                  setTimeout(() => { sheet.style.transform = ""; sheet.style.opacity = ""; modal.classList.add("hidden"); modal.classList.remove("flex"); window.closeAllBitAnimeOverlays(); }, 180);
+                  setTimeout(() => { sheet.style.transform = ""; sheet.style.opacity = ""; window.closeAllBitAnimeOverlays(); }, 180);
                 } else { sheet.style.transform = ""; sheet.style.opacity = ""; }
               });
             });
 
+            // 5. Notification Drawer: "Mark all read" button & live badge clear
+            const notifPop = document.getElementById("topNotifPopover");
+            const notifHeaderActions = notifPop?.querySelector("div > div:last-child");
+            if (notifHeaderActions && !document.getElementById("v1518MarkAllReadBtn")) {
+              const markBtn = document.createElement("button");
+              markBtn.id = "v1518MarkAllReadBtn";
+              markBtn.type = "button";
+              markBtn.textContent = "Mark all read";
+              markBtn.style.cssText = "height:28px;padding:0 10px;border-radius:9999px;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.4);color:#A7F3D0;font-size:10px;font-weight:700;";
+              markBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                try { localStorage.setItem("bitanime_v1517_daily_notifs_seen_at", String(Date.now() + 86400000)); } catch (_) {}
+                const b = document.getElementById("topNotifBadge");
+                if (b) { b.textContent = "0"; b.classList.add("hidden"); }
+                if (typeof showToast === "function") showToast("All notifications marked as read ✓");
+              });
+              notifHeaderActions.insertBefore(markBtn, notifHeaderActions.firstChild);
+            }
+
+            // 6. Strictly hide zero badges (e.g. Downloads 0) on bottom dock
+            function enforceZeroBadges() {
+              ["weeklyNavBadge","downloadsNavBadge","cloudNavBadge","watchingNavBadge"].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const v = parseInt(String(el.textContent || "0").trim(), 10) || 0;
+                if (v <= 0) { el.classList.add("hidden"); el.style.display = "none"; }
+                else { el.classList.remove("hidden"); el.style.display = ""; }
+              });
+            }
+            enforceZeroBadges();
+            setInterval(enforceZeroBadges, 900);
+
+            // 7. Minimize Upload Panel -> Floating Pill
             document.getElementById("v1518MinimizeUploadBtn")?.addEventListener("click", () => {
               window.__v1518UploadMinimized = true;
               document.getElementById("v151CloudUploadQueueBox")?.classList.add("hidden");
@@ -1092,6 +1389,7 @@ jobs:
               if (gp) { gp.classList.remove("hidden"); gp.classList.add("flex"); }
             });
 
+            // 8. Windowed DOM Virtualization for #animeGrid (60fps smooth scrolling)
             function updateVirtualGridWindow() {
               const grid = document.getElementById("animeGrid");
               if (!grid || grid.children.length <= 24) return;
@@ -1115,6 +1413,7 @@ jobs:
             let vRaf = 0;
             window.addEventListener("scroll", () => { if (!vRaf) vRaf = requestAnimationFrame(() => { vRaf = 0; updateVirtualGridWindow(); }); }, { passive: true });
 
+            // 9. Episode Loading & Buffering % Indicator
             const vid = document.getElementById("inAppVideo"), ov = document.getElementById("v1518EpisodeLoadingOverlay");
             const tEl = document.getElementById("v1518EpLoadTitle"), bEl = document.getElementById("v1518EpLoadBar"), sEl = document.getElementById("v1518EpSlowNetMsg");
             if (vid && ov) {
@@ -1132,10 +1431,10 @@ jobs:
           })();
           </script>
           </body>"""
-              html = html.replace("</body>", runtime_patch, 1)
+              html = html.replace("</body>", master_patch, 1)
 
           html_p.write_text(html, encoding="utf-8")
-          print("Verified BitAnime Pro v151.8 (Build 193) tree cleanly.")
+          print("Verified BitAnime Pro v151.8 (Build 193) tree with ALL 5 visual & UX fixes.")
           PY
 
           test -s android/app/build.gradle

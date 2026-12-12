@@ -63,8 +63,8 @@ activity = replaceOnce(activity,
   "Cloud service broadcast receiver fields");
 
 activity = replaceOnce(activity,
-  '        setupHybridPlayer();\\n        setupWebView();',
-  '        setupHybridPlayer();\\n        driveManager = new BitAnimeDriveManager(this);\\n        String savedDriveToken = CloudUploadStateStore.readAccessToken(this);\\n        if (!savedDriveToken.isEmpty()) driveManager.setAccessToken(savedDriveToken);\\n        registerCloudUploadReceiver();\\n        CloudUploadService.resumeIfPending(this);\\n        setupWebView();',
+  '        setupHybridPlayer();\n        setupWebView();',
+  '        setupHybridPlayer();\n        driveManager = new BitAnimeDriveManager(this);\n        String savedDriveToken = CloudUploadStateStore.readAccessToken(this);\n        if (!savedDriveToken.isEmpty()) driveManager.setAccessToken(savedDriveToken);\n        registerCloudUploadReceiver();\n        CloudUploadService.resumeIfPending(this);\n        setupWebView();',
   "initialize Drive and restore background uploads");
 
 activity = replaceOnce(activity,

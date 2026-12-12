@@ -108,10 +108,12 @@ fs.writeFileSync(statePath, state, "utf8");
 
 // DriveManager: resume from the Google server's accepted offset.
 let manager = fs.readFileSync(managerPath, "utf8");
-manager = replaceOnce(manager,
-  '    public interface Listener {\n        void onEvent(JSONObject event);\n    }',
-  '    public interface Listener {\n        void onEvent(JSONObject event);\n    }\n\n    public interface UploadSessionPersistence {\n        String load(String episodeKey);\n        void save(String episodeKey, String sessionUrl) throws Exception;\n        void clear(String episodeKey);\n    }',
-  "DriveManager upload-session interface");
+if (!manager.includes("interface UploadSessionPersistence")) {
+  manager = replaceOnce(manager,
+    "public final class BitAnimeDriveManager {",
+    "public final class BitAnimeDriveManager {\n    public interface UploadSessionPersistence {\n        String load(String episodeKey);\n        void save(String episodeKey, String sessionUrl) throws Exception;\n        void clear(String episodeKey);\n    }\n",
+    "DriveManager upload-session interface");
+}
 manager = replaceOnce(manager,
   '    private volatile String accessToken = "";',
   '    private volatile String accessToken = "";\n    private volatile UploadSessionPersistence uploadSessionPersistence = null;',

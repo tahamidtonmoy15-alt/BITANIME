@@ -113,6 +113,8 @@ public class MainActivity extends AppCompatActivity {
             if (raw == null || raw.isEmpty()) return;
             try {
                 JSONObject event = new JSONObject(raw);
+                JSONObject data = event.optJSONObject("data");
+                if (data != null) data.remove("sourceUris");
                 runOnUiThread(() -> evalJs("if(window.__bitAnimeDriveEvent){window.__bitAnimeDriveEvent(" + event.toString() + ");}"));
             } catch (Exception ignored) {}
         }
@@ -899,6 +901,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             JSONObject state = CloudUploadStateStore.readState(this);
             if (!state.has("status")) return;
+            state.remove("sourceUris");
             JSONObject event = new JSONObject();
             event.put("type", "upload_state");
             event.put("message", state.optString("message", ""));
@@ -1181,8 +1184,11 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String getCloudUploadState() {
-            try { return CloudUploadStateStore.readState(MainActivity.this).toString(); }
-            catch (Exception ignored) { return "{}"; }
+            try {
+                JSONObject state = CloudUploadStateStore.readState(MainActivity.this);
+                state.remove("sourceUris");
+                return state.toString();
+            } catch (Exception ignored) { return "{}"; }
         }
 
         @JavascriptInterface

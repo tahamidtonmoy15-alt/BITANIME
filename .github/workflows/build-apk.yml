@@ -730,75 +730,88 @@ jobs:
               raise SystemExit("Authoritative ZIP HTML is missing.")
           html = path.read_text(encoding="utf-8")
 
-          def replace_once(old, new, label):
-              global html
-              count = html.count(old)
-              if count != 1:
-                  raise SystemExit(label + ": expected one matching source anchor, found " + str(count))
-              html = html.replace(old, new, 1)
-              print("Applied: " + label)
-
-          # Keep the global Hero index in sync with the active controller index.
+          # Expose and synchronize the real Hero controller index.
           slide_anchor = "const slide = HERO_SLIDES[currentHeroIdx];"
           if slide_anchor not in html:
               raise SystemExit("Hero syncSlide() source anchor was not found.")
           if "window.__v1522GetHeroIndex" not in html:
-              html = html.replace(
-                  slide_anchor,
-                  slide_anchor + "\n        window.currentHeroIdx = currentHeroIdx;\n        window.__v1522GetHeroIndex = function() { return currentHeroIdx; };",
-                  1
-              )
+              html = html.replace(slide_anchor,slide_anchor + "\n        window.currentHeroIdx = currentHeroIdx;\n        window.__v1522GetHeroIndex = function() { return currentHeroIdx; };",1)
           render_anchor = "function renderHeroSpotlight() {"
           if render_anchor not in html:
               raise SystemExit("renderHeroSpotlight() source anchor was not found.")
-          if "window.__v1522GetHeroIndex" not in html[html.find(render_anchor):html.find(render_anchor)+350]:
-              html = html.replace(
-                  render_anchor,
-                  render_anchor + "\n      window.currentHeroIdx = currentHeroIdx;\n      window.__v1522GetHeroIndex = function() { return currentHeroIdx; };",
-                  1
-              )
+          render_pos = html.find(render_anchor)
+          if "window.__v1522GetHeroIndex" not in html[render_pos:render_pos+350]:
+              html = html.replace(render_anchor,render_anchor + "\n      window.currentHeroIdx = currentHeroIdx;\n      window.__v1522GetHeroIndex = function() { return currentHeroIdx; };",1)
 
-          # A download row must remain open when the first episode is still downloading.
-          replace_once(
-              '        if (!eps.length) { closeDownloadEpisodesSheet(); return; }',
-              '        const activeOnlyEntries = Object.entries(window.__v15112ActiveVaultDownloads || {}).filter(([key, value]) => String(key).startsWith(String(animeId) + "_s") && Number(value && value.pct) < 100);\n        if (!eps.length && !activeOnlyEntries.length) { closeDownloadEpisodesSheet(); return; }',
-              "active-only Downloads sheet guard"
-          )
-          replace_once(
-              '        const title = anime?.title || eps[0].animeTitle;',
-              '        const title = (anime && anime.title) || (eps[0] && eps[0].animeTitle) || (activeOnlyEntries[0] && activeOnlyEntries[0][1] && activeOnlyEntries[0][1].fileName) || "Download in progress";',
-              "active-only Downloads sheet title"
-          )
-          replace_once(
-              '              rows.push(saved ? {kind:"saved",item:saved} : (active ? {kind:"active",epNum,progress:active} : {kind:"missing",epNum}));',
-              '              rows.push(saved ? {kind:"saved",item:saved} : (active ? {kind:"active",epNum,seasonIdx:sIdx,key,progress:active} : {kind:"missing",epNum}));',
-              "active Downloads episode identity"
-          )
-          replace_once(
-              '          for (const [key,seasonEps] of grouped) {\n            rows.push({kind:"header",label:key.split("::")[1],saved:seasonEps.length,total:seasonEps.length});\n            seasonEps.forEach(ep => rows.push({kind:"saved",item:ep}));\n          }\n        }',
-              '          for (const [key,seasonEps] of grouped) {\n            rows.push({kind:"header",label:key.split("::")[1],saved:seasonEps.length,total:seasonEps.length});\n            seasonEps.forEach(ep => rows.push({kind:"saved",item:ep}));\n          }\n          activeOnlyEntries.forEach(([activeKey, progress]) => {\n            const match = String(activeKey).match(/_s(\\d+)_ep(\\d+)$/);\n            if (match) rows.push({kind:"active",epNum:Number(match[2]) || 1,seasonIdx:Number(match[1]) || 0,key:activeKey,progress});\n          });\n        }',
-              "active-only episode rows without catalog metadata"
-          )
-          replace_once(
-              '        if (metaEl) metaEl.textContent = knownTotal\n          ? (eps.length + "/" + totalEpisodes + " downloaded · " + remaining + " not downloaded · " + totalSizeTxt)\n          : (eps.length + " downloaded · episode total unavailable · " + totalSizeTxt);',
-              '        const activeCount = activeOnlyEntries.length;\n        const activeLabel = activeCount ? (" · " + activeCount + " downloading") : "";\n        if (metaEl) metaEl.textContent = knownTotal\n          ? (eps.length + "/" + totalEpisodes + " downloaded" + activeLabel + " · " + remaining + " not downloaded · " + totalSizeTxt)\n          : (eps.length + " downloaded" + activeLabel + " · episode total unavailable · " + totalSizeTxt);',
-              "active download count in episode sheet"
-          )
+          # Work inside the exact Download Episodes Sheet function, allowing source whitespace differences.
+          sheet_start = html.find("function renderDownloadEpisodesSheet(")
+          sheet_end = html.find("function openDownloadEpisodesSheet(",sheet_start)
+          if sheet_start < 0 or sheet_end < 0:
+              raise SystemExit("Could not locate the Download Episodes Sheet function boundaries.")
+          sheet = html[sheet_start:sheet_end]
 
-          # Export the existing sheet opener to the poster-progress control.
-          replace_once(
-              '      async function deleteAllDownloadsForAnime(animeId) {',
-              '      window.__v1522OpenDownloadEpisodesSheet = openDownloadEpisodesSheet;\n\n      async function deleteAllDownloadsForAnime(animeId) {',
-              "Downloads episode sheet public opener"
-          )
+          guard_re = re.compile(r'(?m)^([ \t]*)if\s*\(\s*!\s*eps\.length\s*\)\s*\{\s*closeDownloadEpisodesSheet\(\);\s*return;\s*\}')
+          guard_matches = list(guard_re.finditer(sheet))
+          if len(guard_matches) != 1:
+              candidates = [line for line in sheet.splitlines() if "eps.length" in line or "closeDownloadEpisodesSheet" in line]
+              print("Download sheet guard candidates:")
+              print("\n".join(candidates[:20]))
+              raise SystemExit("Expected one active-only download guard inside renderDownloadEpisodesSheet; found " + str(len(guard_matches)))
+          guard = guard_matches[0]
+          indent = guard.group(1)
+          guard_replacement = indent + 'const activeOnlyEntries = Object.entries(window.__v15112ActiveVaultDownloads || {}).filter(([key, value]) => String(key).startsWith(String(animeId) + "_s") && Number(value && value.pct) < 100);\n' + indent + 'if (!eps.length && !activeOnlyEntries.length) { closeDownloadEpisodesSheet(); return; }'
+          sheet = sheet[:guard.start()] + guard_replacement + sheet[guard.end():]
 
-          # Progress updates refresh the single poster/episode card in Downloads.
-          progress_marker = '        else if (key && p >= 100) delete window.__v15112ActiveVaultDownloads[key];'
-          replace_once(
-              progress_marker,
-              progress_marker + '\n        if (typeof window.__v1522RefreshActiveDownloads === "function") window.__v1522RefreshActiveDownloads();',
-              "live progress card refresh hook"
-          )
+          title_re = re.compile(r'(?m)^([ \t]*)const title = anime\?\.title \|\| eps\[0\]\.animeTitle;\s*$')
+          title_matches = list(title_re.finditer(sheet))
+          if len(title_matches) != 1:
+              raise SystemExit("Could not uniquely locate the Download Episodes Sheet title fallback.")
+          mt = title_matches[0]
+          title_line = mt.group(1) + 'const title = (anime && anime.title) || (eps[0] && eps[0].animeTitle) || (activeOnlyEntries[0] && activeOnlyEntries[0][1] && activeOnlyEntries[0][1].fileName) || "Download in progress";'
+          sheet = sheet[:mt.start()] + title_line + sheet[mt.end():]
+
+          row_re = re.compile(r'(?m)^([ \t]*)rows\.push\(saved \? \{kind:"saved",item:saved\} : \(active \? \{kind:"active",epNum,progress:active\} : \{kind:"missing",epNum\}\)\);$')
+          row_matches = list(row_re.finditer(sheet))
+          if len(row_matches) != 1:
+              raise SystemExit("Could not uniquely locate active episode row construction in the season list.")
+          mr = row_matches[0]
+          row_line = mr.group(1) + 'rows.push(saved ? {kind:"saved",item:saved} : (active ? {kind:"active",epNum,seasonIdx:sIdx,key,progress:active} : {kind:"missing",epNum}));'
+          sheet = sheet[:mr.start()] + row_line + sheet[mr.end():]
+
+          total_re = re.compile(r'(?m)^([ \t]*)const totalEpisodes = knownTotal \|\| eps\.length;')
+          total_matches = list(total_re.finditer(sheet))
+          if len(total_matches) != 1:
+              raise SystemExit("Could not locate the total episode calculation inside the sheet.")
+          mt = total_matches[0]
+          fallback_rows = mt.group(1) + 'if (!anime || !Array.isArray(anime.seasons) || !anime.seasons.length) {\n' + mt.group(1) + '  activeOnlyEntries.forEach(([activeKey, progress]) => {\n' + mt.group(1) + '    const match = String(activeKey).match(/_s(\\d+)_ep(\\d+)$/);\n' + mt.group(1) + '    if (match) rows.push({kind:"active",epNum:Number(match[2]) || 1,seasonIdx:Number(match[1]) || 0,key:activeKey,progress});\n' + mt.group(1) + '  });\n' + mt.group(1) + '}\n'
+          sheet = sheet[:mt.start()] + fallback_rows + sheet[mt.start():]
+
+          meta_re = re.compile(r'(?s)([ \t]*)if \(metaEl\) metaEl\.textContent = knownTotal\s*\?\s*\(eps\.length \+ "/" \+ totalEpisodes \+ " downloaded · " \+ remaining \+ " not downloaded · " \+ totalSizeTxt\)\s*:\s*\(eps\.length \+ " downloaded · episode total unavailable · " \+ totalSizeTxt\);')
+          meta_matches = list(meta_re.finditer(sheet))
+          if len(meta_matches) != 1:
+              raise SystemExit("Could not locate the Download Episodes Sheet summary text.")
+          mm = meta_matches[0]
+          mi = mm.group(1)
+          meta_new = mi + 'const activeCount = activeOnlyEntries.length;\n' + mi + 'const activeLabel = activeCount ? (" · " + activeCount + " downloading") : "";\n' + mi + 'if (metaEl) metaEl.textContent = knownTotal\n' + mi + '  ? (eps.length + "/" + totalEpisodes + " downloaded" + activeLabel + " · " + remaining + " not downloaded · " + totalSizeTxt)\n' + mi + '  : (eps.length + " downloaded" + activeLabel + " · episode total unavailable · " + totalSizeTxt);'
+          sheet = sheet[:mm.start()] + meta_new + sheet[mm.end():]
+
+          html = html[:sheet_start] + sheet + html[sheet_end:]
+
+          # Export the existing sheet opener, so the progress poster can open the exact anime episode list.
+          open_export_anchor = "      async function deleteAllDownloadsForAnime(animeId) {"
+          if html.count(open_export_anchor) != 1:
+              raise SystemExit("Could not locate the Downloads sheet opener export location.")
+          html = html.replace(open_export_anchor,"      window.__v1522OpenDownloadEpisodesSheet = openDownloadEpisodesSheet;\n\n" + open_export_anchor,1)
+
+          # Live progress must refresh the active poster card at every native callback.
+          copy_start = html.find("window.__bitAnimeVaultCopyProgress = function")
+          if copy_start < 0:
+              raise SystemExit("Native vault progress callback not found.")
+          copy_end = html.find("el.style.display = \"flex\";",copy_start)
+          if copy_end < 0:
+              raise SystemExit("Vault progress display update anchor not found.")
+          if "__v1522RefreshActiveDownloads" not in html[copy_start:copy_end]:
+              html = html[:copy_end] + 'if (typeof window.__v1522RefreshActiveDownloads === "function") window.__v1522RefreshActiveDownloads();\n        ' + html[copy_end:]
 
           active_ui = r"""
           <script id="v1522ActiveDownloadCards">
@@ -806,15 +819,14 @@ jobs:
             "use strict";
             if (window.__v1522ActiveCardsInstalled) return;
             window.__v1522ActiveCardsInstalled = true;
-
             function esc(value) {
               if (typeof _hxEscape === "function") return _hxEscape(String(value == null ? "" : value));
-              return String(value == null ? "" : value).replace(/[&<>"']/g, function(ch) {
+              return String(value == null ? "" : value).replace(/[&<>"']/g,function(ch) {
                 return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
               });
             }
             function bytes(value) {
-              var n = Math.max(0, Number(value) || 0);
+              var n = Math.max(0,Number(value)||0);
               if (typeof formatVaultSize === "function") return formatVaultSize(n);
               if (n >= 1073741824) return (n/1073741824).toFixed(2) + " GB";
               if (n >= 1048576) return (n/1048576).toFixed(1) + " MB";
@@ -827,8 +839,8 @@ jobs:
                 var match = String(key).match(/^(.*)_s(\d+)_ep(\d+)$/);
                 if (!match || Number(state.pct) >= 100) return null;
                 var animeId = match[1];
-                var season = (Number(match[2]) || 0) + 1;
-                var episode = Number(match[3]) || 1;
+                var season = (Number(match[2])||0) + 1;
+                var episode = Number(match[3])||1;
                 var anime = null;
                 try {
                   if (typeof animeList !== "undefined" && Array.isArray(animeList)) {
@@ -836,15 +848,12 @@ jobs:
                   }
                 } catch (_) {}
                 var poster = "";
-                try {
-                  if (anime && typeof getPosterUrl === "function") poster = getPosterUrl(anime) || "";
-                } catch (_) {}
+                try { if (anime && typeof getPosterUrl === "function") poster = getPosterUrl(anime) || ""; } catch (_) {}
                 var title = anime && anime.title ? anime.title : String(state.fileName || "Video").replace(/\s*-\s*S\d+E\d+.*$/i,"");
-                var speed = Number(state.speedBytesPerSecond) || 0;
+                var speed = Number(state.speedBytesPerSecond)||0;
                 var eta = Number(state.etaSeconds);
                 return {
-                  key:key, animeId:animeId, season:season, episode:episode,
-                  title:title, poster:poster,
+                  animeId:animeId,season:season,episode:episode,title:title,poster:poster,
                   percent:Math.max(0,Math.min(99,Number(state.pct)||0)),
                   amount:bytes(state.copiedBytes) + " / " + bytes(state.totalBytes),
                   speed:speed > 0 ? bytes(speed) + "/s" : "—",
@@ -853,23 +862,19 @@ jobs:
                 };
               }).filter(Boolean).sort(function(a,b) { return b.time-a.time; });
             }
-
             function refresh() {
               var list = document.getElementById("v150DownloadsList");
               if (!list || !list.parentNode) return;
               var items = collect();
               var panel = document.getElementById("v1522ActiveDownloadPanel");
-              if (!items.length) {
-                if (panel) panel.remove();
-                return;
-              }
+              if (!items.length) { if (panel) panel.remove(); return; }
               if (!panel) {
                 panel = document.createElement("section");
                 panel.id = "v1522ActiveDownloadPanel";
                 panel.setAttribute("aria-label","Downloading now");
                 list.parentNode.insertBefore(panel,list);
               }
-              panel.innerHTML = '<div class="flex items-center justify-between gap-2 mb-2"><p class="text-[10px] font-extrabold tracking-[.16em] text-rose-300">DOWNLOADING NOW (' + items.length + ')</p><span class="text-[9px] text-slate-500">Tap the poster to open episode</span></div>';
+              panel.innerHTML = '<div class="flex items-center justify-between gap-2 mb-2"><p class="text-[10px] font-extrabold tracking-[.16em] text-rose-300">DOWNLOADING NOW (' + items.length + ')</p><span class="text-[9px] text-slate-500">Tap poster for episode</span></div>';
               items.forEach(function(item) {
                 var card = document.createElement("button");
                 card.type = "button";
@@ -879,157 +884,91 @@ jobs:
                   ? '<img src="' + esc(item.poster) + '" alt="" loading="lazy" decoding="async" class="w-14 h-[76px] rounded-xl object-cover shrink-0 border border-white/10">'
                   : '<span class="w-14 h-[76px] rounded-xl bg-white/10 shrink-0 flex items-center justify-center text-emerald-300">↓</span>';
                 card.innerHTML = poster +
-                  '<span class="min-w-0 flex-1">' +
-                  '<span class="block truncate text-[12px] font-bold text-white">' + esc(item.title) + '</span>' +
+                  '<span class="min-w-0 flex-1"><span class="block truncate text-[12px] font-bold text-white">' + esc(item.title) + '</span>' +
                   '<span class="block mt-1 text-[10px] font-mono text-slate-300">Season ' + item.season + ' · EP ' + String(item.episode).padStart(2,"0") + ' · ' + item.percent + '%</span>' +
                   '<span class="block mt-1 h-1.5 rounded-full overflow-hidden bg-white/10"><span class="block h-full rounded-full bg-emerald-400" style="width:' + item.percent + '%"></span></span>' +
-                  '<span class="block mt-1 text-[9px] font-mono text-slate-500 truncate">' + esc(item.amount) + ' · ' + esc(item.speed) + ' · ' + esc(item.eta) + '</span>' +
-                  '</span><span class="text-[10px] font-semibold text-emerald-300 shrink-0">Open ›</span>';
+                  '<span class="block mt-1 text-[9px] font-mono text-slate-500 truncate">' + esc(item.amount) + ' · ' + esc(item.speed) + ' · ' + esc(item.eta) + '</span></span>' +
+                  '<span class="text-[10px] font-semibold text-emerald-300 shrink-0">Open ›</span>';
                 panel.appendChild(card);
               });
-              if (list.querySelector(".col-span-full") && list.children.length === 1) {
-                list.querySelector(".col-span-full").remove();
-              }
+              if (list.querySelector(".col-span-full") && list.children.length === 1) list.querySelector(".col-span-full").remove();
             }
-
             window.__v1522RefreshActiveDownloads = refresh;
             refresh();
             document.addEventListener("click",function(event) {
               var card = event.target && event.target.closest ? event.target.closest("[data-v1522-open-progress]") : null;
               if (!card) return;
               var animeId = card.getAttribute("data-v1522-open-progress");
-              var downloadsTab = document.querySelector('[data-nav="DOWNLOADS"]');
-              if (downloadsTab) downloadsTab.click();
+              var tab = document.querySelector('[data-nav="DOWNLOADS"]');
+              if (tab) tab.click();
               window.setTimeout(function() {
-                if (typeof window.__v1522OpenDownloadEpisodesSheet === "function") {
-                  window.__v1522OpenDownloadEpisodesSheet(animeId);
-                }
+                if (typeof window.__v1522OpenDownloadEpisodesSheet === "function") window.__v1522OpenDownloadEpisodesSheet(animeId);
               },120);
             });
           })();
           </script>
           """
           if 'id="v1522ActiveDownloadCards"' not in html:
-              html = re.sub(r"</body\s*>", lambda m: active_ui + "\n" + m.group(0), html, count=1, flags=re.I)
-              if 'id="v1522ActiveDownloadCards"' not in html:
-                  raise SystemExit("Could not insert active-download poster cards script.")
+              html = re.sub(r"</body\s*>",lambda m:active_ui + "\n" + m.group(0),html,count=1,flags=re.I)
 
-          # Player transition overlay: retain the selected anime key visual until video data is ready.
-          player_anchor = "      async function playEpisode(anime, seasonIdx, epNum, directFile = null) {\n        if (!anime) return;\n        const keepMiniMode = isMiniPlayerMode;"
-          player_replacement = """      async function playEpisode(anime, seasonIdx, epNum, directFile = null) {
-                if (!anime) return;
-                if (typeof window.__v1522BeginPlayerTransition === "function") {
-                  var transitionPoster = "";
-                  try { transitionPoster = typeof getPosterUrl === "function" ? getPosterUrl(anime) : (anime.poster || anime.posterUrl || ""); } catch (_) {}
-                  window.__v1522BeginPlayerTransition(anime, seasonIdx, epNum, transitionPoster);
-                }
-                const keepMiniMode = isMiniPlayerMode;"""
-          replace_once(player_anchor, player_replacement, "episode player transition hook")
+          # Install player source-change warmup before stopping the old playback.
+          play_start = html.find("async function playEpisode(")
+          if play_start < 0:
+              raise SystemExit("playEpisode() source entry not found.")
+          play_end = html.find("const keepMiniMode = isMiniPlayerMode;",play_start)
+          if play_end < 0:
+              raise SystemExit("playEpisode() transition insertion point not found.")
+          segment = html[play_start:play_end]
+          if "__v1522BeginPlayerTransition" not in segment:
+              if "if (!anime) return;" not in segment:
+                  raise SystemExit("playEpisode() null-anime guard not found.")
+              segment = segment.replace(
+                "if (!anime) return;",
+                'if (!anime) return;\n      if (typeof window.__v1522BeginPlayerTransition === "function") {\n        var transitionPoster = "";\n        try { transitionPoster = typeof getPosterUrl === "function" ? getPosterUrl(anime) : (anime.poster || anime.posterUrl || ""); } catch (_) {}\n        window.__v1522BeginPlayerTransition(anime, seasonIdx, epNum, transitionPoster);\n      }',
+                1
+              )
+              html = html[:play_start] + segment + html[play_end:]
 
           hero_css = r"""
           <style id="v1522FullBleedHeroAndInteractionFixes">
           #heroSpotlight { width:100vw !important; max-width:100vw !important; margin-left:calc(50% - 50vw) !important; margin-right:calc(50% - 50vw) !important; }
-          #heroSpotlight .hx-hero {
-            position:relative !important; width:100% !important;
-            min-height:78svh !important; min-height:78dvh !important;
-            height:auto !important; overflow:hidden !important; isolation:isolate !important;
-          }
+          #heroSpotlight .hx-hero { position:relative !important; width:100% !important; min-height:78svh !important; min-height:78dvh !important; height:auto !important; overflow:hidden !important; isolation:isolate !important; }
           #heroSpotlight .hx-backdrop-stage { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; }
-          #heroSpotlight .hx-backdrop-layer {
-            position:absolute !important; inset:0 !important; width:100% !important; height:100% !important;
-            background-size:cover !important; background-repeat:no-repeat !important;
-            background-position:center 24% !important;
-            filter:brightness(.78) contrast(1.05) saturate(1.08) !important;
-            transform:none !important; animation:none !important;
-          }
+          #heroSpotlight .hx-backdrop-layer { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; background-size:cover !important; background-repeat:no-repeat !important; background-position:center 24% !important; filter:brightness(.78) contrast(1.05) saturate(1.08) !important; transform:none !important; animation:none !important; }
           #heroSpotlight .hx-backdrop-layer.is-cover-fallback { filter:brightness(.74) contrast(1.04) saturate(1.08) !important; }
-          #heroSpotlight .v49-mobile-poster-card,
-          #heroSpotlight .v49-desktop-poster-card,
-          #heroSpotlight .v90-hero-desktop-poster { display:none !important; }
-          #heroSpotlight .hx-inner {
-            width:100% !important; max-width:1280px !important;
-            padding-left:18px !important; padding-right:18px !important;
-            padding-top:clamp(300px,46svh,520px) !important;
-            padding-bottom:24px !important; margin:0 auto !important;
-          }
-          #heroSpotlight .v49-hero-stage,
-          #heroSpotlight .v49-hero-main-col,
-          #heroSpotlight .hx-content { width:100% !important; max-width:100% !important; }
+          #heroSpotlight .v49-mobile-poster-card, #heroSpotlight .v49-desktop-poster-card, #heroSpotlight .v90-hero-desktop-poster { display:none !important; }
+          #heroSpotlight .hx-inner { width:100% !important; max-width:1280px !important; padding-left:18px !important; padding-right:18px !important; padding-top:clamp(300px,46svh,520px) !important; padding-bottom:24px !important; margin:0 auto !important; }
+          #heroSpotlight .v49-hero-stage, #heroSpotlight .v49-hero-main-col, #heroSpotlight .hx-content { width:100% !important; max-width:100% !important; }
           #heroSpotlight .hx-scrim-left { background:linear-gradient(90deg,rgba(4,5,8,.70),rgba(4,5,8,.18) 62%,rgba(4,5,8,.25)) !important; }
           #heroSpotlight .hx-scrim-bottom { background:linear-gradient(180deg,rgba(4,5,8,.02) 0%,rgba(4,5,8,.10) 42%,rgba(4,5,8,.78) 74%,#06090f 100%) !important; }
-          @media (min-width:768px) {
-            #heroSpotlight .hx-hero { min-height:clamp(560px,78dvh,820px) !important; }
-            #heroSpotlight .hx-inner { padding-top:clamp(320px,48dvh,540px) !important; }
-          }
+          @media (min-width:768px) { #heroSpotlight .hx-hero { min-height:clamp(560px,78dvh,820px) !important; } #heroSpotlight .hx-inner { padding-top:clamp(320px,48dvh,540px) !important; } }
 
           #v1478FloatUploadPill, #v73VaultCopyBanner { display:none !important; }
           #v1522ActiveDownloadPanel { display:block !important; margin:0 0 14px !important; }
           #v1522ActiveDownloadPanel [data-v1522-open-progress] { min-height:88px !important; }
           #v1522ActiveDownloadPanel img { width:56px !important; height:76px !important; object-fit:cover !important; }
 
-          #v99ConfirmSheet.v99-confirm-backdrop {
-            position:fixed !important; inset:0 !important; z-index:2147483000 !important;
-            align-items:flex-end !important; justify-content:center !important;
-            padding:12px 12px max(16px,env(safe-area-inset-bottom)) !important;
-            pointer-events:none !important; background:rgba(0,0,0,.78) !important;
-          }
+          #v99ConfirmSheet.v99-confirm-backdrop { position:fixed !important; inset:0 !important; z-index:2147483000 !important; align-items:flex-end !important; justify-content:center !important; padding:12px 12px max(16px,env(safe-area-inset-bottom)) !important; pointer-events:none !important; background:rgba(0,0,0,.78) !important; }
           #v99ConfirmSheet.v99-confirm-backdrop.is-open { pointer-events:auto !important; }
-          #v99ConfirmSheet .v99-confirm-panel {
-            width:min(100%,440px) !important; max-width:440px !important;
-            max-height:calc(100dvh - 32px) !important; overflow-y:auto !important;
-            border-radius:22px !important; padding:18px !important;
-          }
-          #v99ConfirmSheet .v99-confirm-panel [data-v99-no],
-          #v99ConfirmSheet .v99-confirm-panel [data-v99-yes] {
-            display:inline-flex !important; align-items:center !important; justify-content:center !important;
-            width:100% !important; min-width:0 !important; min-height:46px !important;
-            padding:9px 10px !important; border-radius:999px !important;
-            white-space:normal !important; line-height:1.2 !important; font-size:12px !important;
-          }
+          #v99ConfirmSheet .v99-confirm-panel { width:min(100%,440px) !important; max-width:440px !important; max-height:calc(100dvh - 32px) !important; overflow-y:auto !important; border-radius:22px !important; padding:18px !important; }
+          #v99ConfirmSheet .v99-confirm-panel [data-v99-no], #v99ConfirmSheet .v99-confirm-panel [data-v99-yes] { display:inline-flex !important; align-items:center !important; justify-content:center !important; width:100% !important; min-width:0 !important; min-height:46px !important; padding:9px 10px !important; border-radius:999px !important; white-space:normal !important; line-height:1.2 !important; font-size:12px !important; }
 
-          body.v1522-keyboard-open .liquid-glass-dock-shell,
-          body.v1522-keyboard-open #ytMiniPlayerBar { display:none !important; }
+          body.v1522-keyboard-open .liquid-glass-dock-shell, body.v1522-keyboard-open #ytMiniPlayerBar { display:none !important; }
           #liquidGlassDock { grid-template-columns:repeat(5,minmax(0,1fr)) !important; }
-          #liquidGlassDock #liquidActivePill {
-            width:calc((100% - 10px)/5) !important; top:5px !important; bottom:5px !important;
-            border-radius:14px !important;
-            transform:translate3d(var(--pill-px,0px),0,0) scale(var(--pill-sx,1),var(--pill-sy,1)) !important;
-          }
-          #liquidGlassDock .nav-tab {
-            width:100% !important; min-width:0 !important; min-height:46px !important; height:46px !important;
-            border-radius:14px !important; transform:none !important; padding-left:2px !important; padding-right:2px !important;
-          }
-          #liquidGlassDock .nav-tab.is-active-tab { min-height:46px !important; height:46px !important; transform:none !important; }
-          #newsHubModal > div, #weeklyPickerModal > div {
-            max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px) !important;
-            overflow-y:auto !important; overscroll-behavior:contain !important;
-          }
+          #liquidGlassDock #liquidActivePill { width:calc((100% - 10px)/5) !important; top:5px !important; bottom:5px !important; border-radius:14px !important; transform:translate3d(var(--pill-px,0px),0,0) scale(var(--pill-sx,1),var(--pill-sy,1)) !important; }
+          #liquidGlassDock .nav-tab, #liquidGlassDock .nav-tab.is-active-tab { width:100% !important; min-width:0 !important; min-height:46px !important; height:46px !important; border-radius:14px !important; transform:none !important; padding-left:2px !important; padding-right:2px !important; }
+          #newsHubModal > div, #weeklyPickerModal > div { max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px) !important; overflow-y:auto !important; overscroll-behavior:contain !important; }
 
           #ytVideoStage { position:relative !important; background:#000 !important; overflow:hidden !important; }
-          #v1522PlayerWarmup {
-            position:absolute !important; inset:0 !important; z-index:80 !important; display:none;
-            align-items:center !important; justify-content:center !important; flex-direction:column !important;
-            gap:12px !important; background:#05070b !important; pointer-events:none !important;
-          }
+          #v1522PlayerWarmup { position:absolute !important; inset:0 !important; z-index:80 !important; display:none; align-items:center !important; justify-content:center !important; flex-direction:column !important; gap:12px !important; background:#05070b !important; pointer-events:none !important; }
           #ytVideoStage.v1522-warming #v1522PlayerWarmup { display:flex !important; }
-          #v1522PlayerWarmup img {
-            position:absolute !important; inset:0 !important; width:100% !important; height:100% !important;
-            object-fit:contain !important; background:#05070b !important; opacity:.92 !important;
-          }
-          #v1522PlayerWarmup .v1522-warmup-shade {
-            position:absolute !important; inset:0 !important;
-            background:linear-gradient(180deg,rgba(0,0,0,.12),rgba(0,0,0,.58)) !important;
-          }
-          #v1522PlayerWarmup .v1522-warmup-label {
-            position:relative !important; z-index:2 !important; padding:9px 16px !important;
-            border-radius:999px !important; border:1px solid rgba(255,255,255,.18) !important;
-            background:rgba(7,10,16,.82) !important; color:#fff !important;
-            font-size:12px !important; font-weight:700 !important;
-          }
+          #v1522PlayerWarmup img { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; object-fit:contain !important; background:#05070b !important; opacity:.92 !important; }
+          #v1522PlayerWarmup .v1522-warmup-shade { position:absolute !important; inset:0 !important; background:linear-gradient(180deg,rgba(0,0,0,.12),rgba(0,0,0,.58)) !important; }
+          #v1522PlayerWarmup .v1522-warmup-label { position:relative !important; z-index:2 !important; padding:9px 16px !important; border-radius:999px !important; border:1px solid rgba(255,255,255,.18) !important; background:rgba(7,10,16,.82) !important; color:#fff !important; font-size:12px !important; font-weight:700 !important; }
           </style>
           """
           if 'id="v1522FullBleedHeroAndInteractionFixes"' not in html:
-              html = re.sub(r"</head\s*>", lambda m: hero_css + "\n" + m.group(0), html, count=1, flags=re.I)
+              html = re.sub(r"</head\s*>",lambda m:hero_css + "\n" + m.group(0),html,count=1,flags=re.I)
 
           runtime_js = r"""
           <script id="v1522KeyboardAndPlayerRuntime">
@@ -1037,14 +976,12 @@ jobs:
             "use strict";
             if (window.__v1522RuntimeInstalled) return;
             window.__v1522RuntimeInstalled = true;
-
-            var baselineHeight = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
+            var baselineHeight = Math.max(window.innerHeight || 0,document.documentElement.clientHeight || 0);
             function syncKeyboard() {
               var viewport = window.visualViewport;
               var currentHeight = viewport ? viewport.height : (window.innerHeight || 0);
-              baselineHeight = Math.max(baselineHeight, document.documentElement.clientHeight || 0, window.innerHeight || 0);
-              var keyboardOpen = (window.innerWidth || 0) <= 900 && (baselineHeight - currentHeight) > 125;
-              document.body.classList.toggle("v1522-keyboard-open",keyboardOpen);
+              baselineHeight = Math.max(baselineHeight,document.documentElement.clientHeight || 0,window.innerHeight || 0);
+              document.body.classList.toggle("v1522-keyboard-open",(window.innerWidth||0) <= 900 && (baselineHeight-currentHeight) > 125);
             }
             if (window.visualViewport) {
               window.visualViewport.addEventListener("resize",syncKeyboard,{passive:true});
@@ -1074,21 +1011,15 @@ jobs:
               var stage = document.getElementById("ytVideoStage");
               if (stage) stage.classList.remove("v1522-warming");
             }
-            window.__v1522BeginPlayerTransition = function(anime, seasonIdx, epNum, posterUrl) {
+            window.__v1522BeginPlayerTransition = function(anime,seasonIdx,epNum,posterUrl) {
               var stage = document.getElementById("ytVideoStage");
               var layer = makeWarmup();
               if (!stage || !layer) return;
               var img = layer.querySelector("img");
               var poster = String(posterUrl || (anime && (anime.poster || anime.posterUrl || anime.cover)) || "");
-              if (img) {
-                if (poster) img.src = poster;
-                else img.removeAttribute("src");
-              }
+              if (img) { if (poster) img.src = poster; else img.removeAttribute("src"); }
               var label = layer.querySelector(".v1522-warmup-label");
-              if (label) {
-                var title = anime && anime.title ? anime.title + " · " : "";
-                label.textContent = title + "Season " + (Number(seasonIdx || 0) + 1) + " · EP " + String(epNum || 1).padStart(2,"0");
-              }
+              if (label) label.textContent = (anime && anime.title ? anime.title + " · " : "") + "Season " + (Number(seasonIdx||0)+1) + " · EP " + String(epNum||1).padStart(2,"0");
               stage.classList.add("v1522-warming");
               window.clearTimeout(window.__v1522WarmupFailsafe);
               window.__v1522WarmupFailsafe = window.setTimeout(hideWarmup,25000);
@@ -1114,11 +1045,9 @@ jobs:
           </script>
           """
           if 'id="v1522KeyboardAndPlayerRuntime"' not in html:
-              html = re.sub(r"</body\s*>", lambda m: runtime_js + "\n" + m.group(0), html, count=1, flags=re.I)
+              html = re.sub(r"</body\s*>",lambda m:runtime_js + "\n" + m.group(0),html,count=1,flags=re.I)
 
           path.write_text(html,encoding="utf-8")
-
-          # Validate every inline JavaScript block after all v152.2 patches.
           script_re = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>",re.I|re.S)
           checked = 0
           for index,match in enumerate(script_re.finditer(html),start=1):

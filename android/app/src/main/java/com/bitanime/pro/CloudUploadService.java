@@ -341,15 +341,17 @@ public final class CloudUploadService extends Service {
                     : (skippedFiles[0] > 0
                         ? ("Upload finished. " + skippedFiles[0] + " file(s) were skipped because their names or metadata need attention.")
                         : "All selected videos have been processed."));
-            complete.put("percent", 100);
+            complete.put("percent", hasFailures ? complete.optInt("percent", 0) : 100);
             complete.put("skippedFiles", skippedFiles[0]);
             complete.put("failedFiles", failedFiles[0]);
             complete.put("duplicateFiles", duplicateFiles[0]);
-            complete.put("processedFiles", uriStrings.size());
-            complete.put("processedBytes", batchTotalBytes);
+            complete.put("processedFiles", processedFiles[0]);
+            complete.put("sentBytes", complete.optLong("sentBytes", 0L));
+            complete.put("processedBytes", complete.optLong("processedBytes", 0L));
+            complete.put("uploadedBytes", complete.optLong("uploadedBytes", 0L));
             complete.put("totalBytes", batchTotalBytes);
             complete.put("speedBytesPerSecond", 0L);
-            complete.put("etaSeconds", 0L);
+            complete.put("etaSeconds", hasFailures ? -1L : 0L);
             complete.put("completedAt", System.currentTimeMillis());
             complete.put("updatedAt", System.currentTimeMillis());
             CloudUploadStateStore.saveState(this, complete);

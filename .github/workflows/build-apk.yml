@@ -1,4 +1,4 @@
-name: Build BitAnime Pro v152.1 (Build 195)
+name: Build BitAnime Pro v152.2 (Build 196)
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bitanime-v152-1-build-${{ github.ref }}
+  group: bitanime-v152-2-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -53,7 +53,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract v152.0 ZIP (patched during CI to v152.1), repair bugs and prepare v152.1
+      - name: Extract v152.0 ZIP (patched during CI to v152.2), repair bugs and prepare v152.2
         id: verify_src
         shell: bash
         run: |
@@ -712,10 +712,435 @@ jobs:
                   if "versionCode" in line or "versionName" in line:
                       print(line)
               raise SystemExit("The ZIP app version was not the expected v152.0 / Build 194; refusing an unsafe version bump.")
-          text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>195', text, count=1)
-          text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.1\g<2>', text, count=1)
+          text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>196', text, count=1)
+          text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.2\g<2>', text, count=1)
           p.write_text(text, encoding="utf-8")
-          print("Updated extracted ZIP source to versionName 152.1 / versionCode 195.")
+          print("Updated extracted ZIP source to versionName 152.2 / versionCode 196.")
+          PY
+
+          # Apply v152.2 UX and download/player fixes to the extracted ZIP source only.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+
+          path = Path("android/app/src/main/assets/public/index.html")
+          if not path.is_file():
+              raise SystemExit("Authoritative ZIP HTML is missing.")
+          html = path.read_text(encoding="utf-8")
+
+          def replace_once(old, new, label):
+              global html
+              count = html.count(old)
+              if count != 1:
+                  raise SystemExit(label + ": expected one matching source anchor, found " + str(count))
+              html = html.replace(old, new, 1)
+              print("Applied: " + label)
+
+          # Keep the global Hero index in sync with the active controller index.
+          slide_anchor = "const slide = HERO_SLIDES[currentHeroIdx];"
+          if slide_anchor not in html:
+              raise SystemExit("Hero syncSlide() source anchor was not found.")
+          if "window.__v1522GetHeroIndex" not in html:
+              html = html.replace(
+                  slide_anchor,
+                  slide_anchor + "\n        window.currentHeroIdx = currentHeroIdx;\n        window.__v1522GetHeroIndex = function() { return currentHeroIdx; };",
+                  1
+              )
+          render_anchor = "function renderHeroSpotlight() {"
+          if render_anchor not in html:
+              raise SystemExit("renderHeroSpotlight() source anchor was not found.")
+          if "window.__v1522GetHeroIndex" not in html[html.find(render_anchor):html.find(render_anchor)+350]:
+              html = html.replace(
+                  render_anchor,
+                  render_anchor + "\n      window.currentHeroIdx = currentHeroIdx;\n      window.__v1522GetHeroIndex = function() { return currentHeroIdx; };",
+                  1
+              )
+
+          # A download row must remain open when the first episode is still downloading.
+          replace_once(
+              '        if (!eps.length) { closeDownloadEpisodesSheet(); return; }',
+              '        const activeOnlyEntries = Object.entries(window.__v15112ActiveVaultDownloads || {}).filter(([key, value]) => String(key).startsWith(String(animeId) + "_s") && Number(value && value.pct) < 100);\n        if (!eps.length && !activeOnlyEntries.length) { closeDownloadEpisodesSheet(); return; }',
+              "active-only Downloads sheet guard"
+          )
+          replace_once(
+              '        const title = anime?.title || eps[0].animeTitle;',
+              '        const title = (anime && anime.title) || (eps[0] && eps[0].animeTitle) || (activeOnlyEntries[0] && activeOnlyEntries[0][1] && activeOnlyEntries[0][1].fileName) || "Download in progress";',
+              "active-only Downloads sheet title"
+          )
+          replace_once(
+              '              rows.push(saved ? {kind:"saved",item:saved} : (active ? {kind:"active",epNum,progress:active} : {kind:"missing",epNum}));',
+              '              rows.push(saved ? {kind:"saved",item:saved} : (active ? {kind:"active",epNum,seasonIdx:sIdx,key,progress:active} : {kind:"missing",epNum}));',
+              "active Downloads episode identity"
+          )
+          replace_once(
+              '          for (const [key,seasonEps] of grouped) {\n            rows.push({kind:"header",label:key.split("::")[1],saved:seasonEps.length,total:seasonEps.length});\n            seasonEps.forEach(ep => rows.push({kind:"saved",item:ep}));\n          }\n        }',
+              '          for (const [key,seasonEps] of grouped) {\n            rows.push({kind:"header",label:key.split("::")[1],saved:seasonEps.length,total:seasonEps.length});\n            seasonEps.forEach(ep => rows.push({kind:"saved",item:ep}));\n          }\n          activeOnlyEntries.forEach(([activeKey, progress]) => {\n            const match = String(activeKey).match(/_s(\\d+)_ep(\\d+)$/);\n            if (match) rows.push({kind:"active",epNum:Number(match[2]) || 1,seasonIdx:Number(match[1]) || 0,key:activeKey,progress});\n          });\n        }',
+              "active-only episode rows without catalog metadata"
+          )
+          replace_once(
+              '        if (metaEl) metaEl.textContent = knownTotal\n          ? (eps.length + "/" + totalEpisodes + " downloaded · " + remaining + " not downloaded · " + totalSizeTxt)\n          : (eps.length + " downloaded · episode total unavailable · " + totalSizeTxt);',
+              '        const activeCount = activeOnlyEntries.length;\n        const activeLabel = activeCount ? (" · " + activeCount + " downloading") : "";\n        if (metaEl) metaEl.textContent = knownTotal\n          ? (eps.length + "/" + totalEpisodes + " downloaded" + activeLabel + " · " + remaining + " not downloaded · " + totalSizeTxt)\n          : (eps.length + " downloaded" + activeLabel + " · episode total unavailable · " + totalSizeTxt);',
+              "active download count in episode sheet"
+          )
+
+          # Export the existing sheet opener to the poster-progress control.
+          replace_once(
+              '      async function deleteAllDownloadsForAnime(animeId) {',
+              '      window.__v1522OpenDownloadEpisodesSheet = openDownloadEpisodesSheet;\n\n      async function deleteAllDownloadsForAnime(animeId) {',
+              "Downloads episode sheet public opener"
+          )
+
+          # Progress updates refresh the single poster/episode card in Downloads.
+          progress_marker = '        else if (key && p >= 100) delete window.__v15112ActiveVaultDownloads[key];'
+          replace_once(
+              progress_marker,
+              progress_marker + '\n        if (typeof window.__v1522RefreshActiveDownloads === "function") window.__v1522RefreshActiveDownloads();',
+              "live progress card refresh hook"
+          )
+
+          active_ui = r"""
+          <script id="v1522ActiveDownloadCards">
+          (function() {
+            "use strict";
+            if (window.__v1522ActiveCardsInstalled) return;
+            window.__v1522ActiveCardsInstalled = true;
+
+            function esc(value) {
+              if (typeof _hxEscape === "function") return _hxEscape(String(value == null ? "" : value));
+              return String(value == null ? "" : value).replace(/[&<>"']/g, function(ch) {
+                return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+              });
+            }
+            function bytes(value) {
+              var n = Math.max(0, Number(value) || 0);
+              if (typeof formatVaultSize === "function") return formatVaultSize(n);
+              if (n >= 1073741824) return (n/1073741824).toFixed(2) + " GB";
+              if (n >= 1048576) return (n/1048576).toFixed(1) + " MB";
+              return (n/1024).toFixed(1) + " KB";
+            }
+            function collect() {
+              var map = window.__v15112ActiveVaultDownloads || {};
+              return Object.keys(map).map(function(key) {
+                var state = map[key] || {};
+                var match = String(key).match(/^(.*)_s(\d+)_ep(\d+)$/);
+                if (!match || Number(state.pct) >= 100) return null;
+                var animeId = match[1];
+                var season = (Number(match[2]) || 0) + 1;
+                var episode = Number(match[3]) || 1;
+                var anime = null;
+                try {
+                  if (typeof animeList !== "undefined" && Array.isArray(animeList)) {
+                    anime = animeList.find(function(item) { return String(item.id) === animeId; }) || null;
+                  }
+                } catch (_) {}
+                var poster = "";
+                try {
+                  if (anime && typeof getPosterUrl === "function") poster = getPosterUrl(anime) || "";
+                } catch (_) {}
+                var title = anime && anime.title ? anime.title : String(state.fileName || "Video").replace(/\s*-\s*S\d+E\d+.*$/i,"");
+                var speed = Number(state.speedBytesPerSecond) || 0;
+                var eta = Number(state.etaSeconds);
+                return {
+                  key:key, animeId:animeId, season:season, episode:episode,
+                  title:title, poster:poster,
+                  percent:Math.max(0,Math.min(99,Number(state.pct)||0)),
+                  amount:bytes(state.copiedBytes) + " / " + bytes(state.totalBytes),
+                  speed:speed > 0 ? bytes(speed) + "/s" : "—",
+                  eta:eta >= 0 ? (Math.floor(eta/60) + "m " + (eta%60) + "s left") : "Calculating…",
+                  time:Number(state.updatedAt)||0
+                };
+              }).filter(Boolean).sort(function(a,b) { return b.time-a.time; });
+            }
+
+            function refresh() {
+              var list = document.getElementById("v150DownloadsList");
+              if (!list || !list.parentNode) return;
+              var items = collect();
+              var panel = document.getElementById("v1522ActiveDownloadPanel");
+              if (!items.length) {
+                if (panel) panel.remove();
+                return;
+              }
+              if (!panel) {
+                panel = document.createElement("section");
+                panel.id = "v1522ActiveDownloadPanel";
+                panel.setAttribute("aria-label","Downloading now");
+                list.parentNode.insertBefore(panel,list);
+              }
+              panel.innerHTML = '<div class="flex items-center justify-between gap-2 mb-2"><p class="text-[10px] font-extrabold tracking-[.16em] text-rose-300">DOWNLOADING NOW (' + items.length + ')</p><span class="text-[9px] text-slate-500">Tap the poster to open episode</span></div>';
+              items.forEach(function(item) {
+                var card = document.createElement("button");
+                card.type = "button";
+                card.className = "w-full flex items-center gap-3 rounded-2xl border border-emerald-400/25 bg-white/[.035] p-2.5 mb-2 text-left active:scale-[.99] transition";
+                card.setAttribute("data-v1522-open-progress",item.animeId);
+                var poster = item.poster
+                  ? '<img src="' + esc(item.poster) + '" alt="" loading="lazy" decoding="async" class="w-14 h-[76px] rounded-xl object-cover shrink-0 border border-white/10">'
+                  : '<span class="w-14 h-[76px] rounded-xl bg-white/10 shrink-0 flex items-center justify-center text-emerald-300">↓</span>';
+                card.innerHTML = poster +
+                  '<span class="min-w-0 flex-1">' +
+                  '<span class="block truncate text-[12px] font-bold text-white">' + esc(item.title) + '</span>' +
+                  '<span class="block mt-1 text-[10px] font-mono text-slate-300">Season ' + item.season + ' · EP ' + String(item.episode).padStart(2,"0") + ' · ' + item.percent + '%</span>' +
+                  '<span class="block mt-1 h-1.5 rounded-full overflow-hidden bg-white/10"><span class="block h-full rounded-full bg-emerald-400" style="width:' + item.percent + '%"></span></span>' +
+                  '<span class="block mt-1 text-[9px] font-mono text-slate-500 truncate">' + esc(item.amount) + ' · ' + esc(item.speed) + ' · ' + esc(item.eta) + '</span>' +
+                  '</span><span class="text-[10px] font-semibold text-emerald-300 shrink-0">Open ›</span>';
+                panel.appendChild(card);
+              });
+              if (list.querySelector(".col-span-full") && list.children.length === 1) {
+                list.querySelector(".col-span-full").remove();
+              }
+            }
+
+            window.__v1522RefreshActiveDownloads = refresh;
+            refresh();
+            document.addEventListener("click",function(event) {
+              var card = event.target && event.target.closest ? event.target.closest("[data-v1522-open-progress]") : null;
+              if (!card) return;
+              var animeId = card.getAttribute("data-v1522-open-progress");
+              var downloadsTab = document.querySelector('[data-nav="DOWNLOADS"]');
+              if (downloadsTab) downloadsTab.click();
+              window.setTimeout(function() {
+                if (typeof window.__v1522OpenDownloadEpisodesSheet === "function") {
+                  window.__v1522OpenDownloadEpisodesSheet(animeId);
+                }
+              },120);
+            });
+          })();
+          </script>
+          """
+          if 'id="v1522ActiveDownloadCards"' not in html:
+              html = re.sub(r"</body\s*>", lambda m: active_ui + "\n" + m.group(0), html, count=1, flags=re.I)
+              if 'id="v1522ActiveDownloadCards"' not in html:
+                  raise SystemExit("Could not insert active-download poster cards script.")
+
+          # Player transition overlay: retain the selected anime key visual until video data is ready.
+          player_anchor = "      async function playEpisode(anime, seasonIdx, epNum, directFile = null) {\n        if (!anime) return;\n        const keepMiniMode = isMiniPlayerMode;"
+          player_replacement = """      async function playEpisode(anime, seasonIdx, epNum, directFile = null) {
+        if (!anime) return;
+        if (typeof window.__v1522BeginPlayerTransition === "function") {
+          var transitionPoster = "";
+          try { transitionPoster = typeof getPosterUrl === "function" ? getPosterUrl(anime) : (anime.poster || anime.posterUrl || ""); } catch (_) {}
+          window.__v1522BeginPlayerTransition(anime, seasonIdx, epNum, transitionPoster);
+        }
+        const keepMiniMode = isMiniPlayerMode;"""
+          replace_once(player_anchor, player_replacement, "episode player transition hook")
+
+          hero_css = r"""
+          <style id="v1522FullBleedHeroAndInteractionFixes">
+          #heroSpotlight { width:100vw !important; max-width:100vw !important; margin-left:calc(50% - 50vw) !important; margin-right:calc(50% - 50vw) !important; }
+          #heroSpotlight .hx-hero {
+            position:relative !important; width:100% !important;
+            min-height:78svh !important; min-height:78dvh !important;
+            height:auto !important; overflow:hidden !important; isolation:isolate !important;
+          }
+          #heroSpotlight .hx-backdrop-stage { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; }
+          #heroSpotlight .hx-backdrop-layer {
+            position:absolute !important; inset:0 !important; width:100% !important; height:100% !important;
+            background-size:cover !important; background-repeat:no-repeat !important;
+            background-position:center 24% !important;
+            filter:brightness(.78) contrast(1.05) saturate(1.08) !important;
+            transform:none !important; animation:none !important;
+          }
+          #heroSpotlight .hx-backdrop-layer.is-cover-fallback { filter:brightness(.74) contrast(1.04) saturate(1.08) !important; }
+          #heroSpotlight .v49-mobile-poster-card,
+          #heroSpotlight .v49-desktop-poster-card,
+          #heroSpotlight .v90-hero-desktop-poster { display:none !important; }
+          #heroSpotlight .hx-inner {
+            width:100% !important; max-width:1280px !important;
+            padding-left:18px !important; padding-right:18px !important;
+            padding-top:clamp(300px,46svh,520px) !important;
+            padding-bottom:24px !important; margin:0 auto !important;
+          }
+          #heroSpotlight .v49-hero-stage,
+          #heroSpotlight .v49-hero-main-col,
+          #heroSpotlight .hx-content { width:100% !important; max-width:100% !important; }
+          #heroSpotlight .hx-scrim-left { background:linear-gradient(90deg,rgba(4,5,8,.70),rgba(4,5,8,.18) 62%,rgba(4,5,8,.25)) !important; }
+          #heroSpotlight .hx-scrim-bottom { background:linear-gradient(180deg,rgba(4,5,8,.02) 0%,rgba(4,5,8,.10) 42%,rgba(4,5,8,.78) 74%,#06090f 100%) !important; }
+          @media (min-width:768px) {
+            #heroSpotlight .hx-hero { min-height:clamp(560px,78dvh,820px) !important; }
+            #heroSpotlight .hx-inner { padding-top:clamp(320px,48dvh,540px) !important; }
+          }
+
+          #v1478FloatUploadPill, #v73VaultCopyBanner { display:none !important; }
+          #v1522ActiveDownloadPanel { display:block !important; margin:0 0 14px !important; }
+          #v1522ActiveDownloadPanel [data-v1522-open-progress] { min-height:88px !important; }
+          #v1522ActiveDownloadPanel img { width:56px !important; height:76px !important; object-fit:cover !important; }
+
+          #v99ConfirmSheet.v99-confirm-backdrop {
+            position:fixed !important; inset:0 !important; z-index:2147483000 !important;
+            align-items:flex-end !important; justify-content:center !important;
+            padding:12px 12px max(16px,env(safe-area-inset-bottom)) !important;
+            pointer-events:none !important; background:rgba(0,0,0,.78) !important;
+          }
+          #v99ConfirmSheet.v99-confirm-backdrop.is-open { pointer-events:auto !important; }
+          #v99ConfirmSheet .v99-confirm-panel {
+            width:min(100%,440px) !important; max-width:440px !important;
+            max-height:calc(100dvh - 32px) !important; overflow-y:auto !important;
+            border-radius:22px !important; padding:18px !important;
+          }
+          #v99ConfirmSheet .v99-confirm-panel [data-v99-no],
+          #v99ConfirmSheet .v99-confirm-panel [data-v99-yes] {
+            display:inline-flex !important; align-items:center !important; justify-content:center !important;
+            width:100% !important; min-width:0 !important; min-height:46px !important;
+            padding:9px 10px !important; border-radius:999px !important;
+            white-space:normal !important; line-height:1.2 !important; font-size:12px !important;
+          }
+
+          body.v1522-keyboard-open .liquid-glass-dock-shell,
+          body.v1522-keyboard-open #ytMiniPlayerBar { display:none !important; }
+          #liquidGlassDock { grid-template-columns:repeat(5,minmax(0,1fr)) !important; }
+          #liquidGlassDock #liquidActivePill {
+            width:calc((100% - 10px)/5) !important; top:5px !important; bottom:5px !important;
+            border-radius:14px !important;
+            transform:translate3d(var(--pill-px,0px),0,0) scale(var(--pill-sx,1),var(--pill-sy,1)) !important;
+          }
+          #liquidGlassDock .nav-tab {
+            width:100% !important; min-width:0 !important; min-height:46px !important; height:46px !important;
+            border-radius:14px !important; transform:none !important; padding-left:2px !important; padding-right:2px !important;
+          }
+          #liquidGlassDock .nav-tab.is-active-tab { min-height:46px !important; height:46px !important; transform:none !important; }
+          #newsHubModal > div, #weeklyPickerModal > div {
+            max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px) !important;
+            overflow-y:auto !important; overscroll-behavior:contain !important;
+          }
+
+          #ytVideoStage { position:relative !important; background:#000 !important; overflow:hidden !important; }
+          #v1522PlayerWarmup {
+            position:absolute !important; inset:0 !important; z-index:80 !important; display:none;
+            align-items:center !important; justify-content:center !important; flex-direction:column !important;
+            gap:12px !important; background:#05070b !important; pointer-events:none !important;
+          }
+          #ytVideoStage.v1522-warming #v1522PlayerWarmup { display:flex !important; }
+          #v1522PlayerWarmup img {
+            position:absolute !important; inset:0 !important; width:100% !important; height:100% !important;
+            object-fit:contain !important; background:#05070b !important; opacity:.92 !important;
+          }
+          #v1522PlayerWarmup .v1522-warmup-shade {
+            position:absolute !important; inset:0 !important;
+            background:linear-gradient(180deg,rgba(0,0,0,.12),rgba(0,0,0,.58)) !important;
+          }
+          #v1522PlayerWarmup .v1522-warmup-label {
+            position:relative !important; z-index:2 !important; padding:9px 16px !important;
+            border-radius:999px !important; border:1px solid rgba(255,255,255,.18) !important;
+            background:rgba(7,10,16,.82) !important; color:#fff !important;
+            font-size:12px !important; font-weight:700 !important;
+          }
+          </style>
+          """
+          if 'id="v1522FullBleedHeroAndInteractionFixes"' not in html:
+              html = re.sub(r"</head\s*>", lambda m: hero_css + "\n" + m.group(0), html, count=1, flags=re.I)
+
+          runtime_js = r"""
+          <script id="v1522KeyboardAndPlayerRuntime">
+          (function() {
+            "use strict";
+            if (window.__v1522RuntimeInstalled) return;
+            window.__v1522RuntimeInstalled = true;
+
+            var baselineHeight = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
+            function syncKeyboard() {
+              var viewport = window.visualViewport;
+              var currentHeight = viewport ? viewport.height : (window.innerHeight || 0);
+              baselineHeight = Math.max(baselineHeight, document.documentElement.clientHeight || 0, window.innerHeight || 0);
+              var keyboardOpen = (window.innerWidth || 0) <= 900 && (baselineHeight - currentHeight) > 125;
+              document.body.classList.toggle("v1522-keyboard-open",keyboardOpen);
+            }
+            if (window.visualViewport) {
+              window.visualViewport.addEventListener("resize",syncKeyboard,{passive:true});
+              window.visualViewport.addEventListener("scroll",syncKeyboard,{passive:true});
+            }
+            window.addEventListener("resize",syncKeyboard,{passive:true});
+            document.addEventListener("focusin",function(event) {
+              var target = event.target;
+              if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) window.setTimeout(syncKeyboard,100);
+            });
+            document.addEventListener("focusout",function() { window.setTimeout(syncKeyboard,180); });
+            syncKeyboard();
+
+            function makeWarmup() {
+              var stage = document.getElementById("ytVideoStage");
+              if (!stage) return null;
+              var layer = document.getElementById("v1522PlayerWarmup");
+              if (!layer) {
+                layer = document.createElement("div");
+                layer.id = "v1522PlayerWarmup";
+                layer.innerHTML = '<img alt="" aria-hidden="true"><div class="v1522-warmup-shade"></div><div class="v1522-warmup-label">Loading episode…</div>';
+                stage.appendChild(layer);
+              }
+              return layer;
+            }
+            function hideWarmup() {
+              var stage = document.getElementById("ytVideoStage");
+              if (stage) stage.classList.remove("v1522-warming");
+            }
+            window.__v1522BeginPlayerTransition = function(anime, seasonIdx, epNum, posterUrl) {
+              var stage = document.getElementById("ytVideoStage");
+              var layer = makeWarmup();
+              if (!stage || !layer) return;
+              var img = layer.querySelector("img");
+              var poster = String(posterUrl || (anime && (anime.poster || anime.posterUrl || anime.cover)) || "");
+              if (img) {
+                if (poster) img.src = poster;
+                else img.removeAttribute("src");
+              }
+              var label = layer.querySelector(".v1522-warmup-label");
+              if (label) {
+                var title = anime && anime.title ? anime.title + " · " : "";
+                label.textContent = title + "Season " + (Number(seasonIdx || 0) + 1) + " · EP " + String(epNum || 1).padStart(2,"0");
+              }
+              stage.classList.add("v1522-warming");
+              window.clearTimeout(window.__v1522WarmupFailsafe);
+              window.__v1522WarmupFailsafe = window.setTimeout(hideWarmup,25000);
+            };
+            var video = document.getElementById("inAppVideo");
+            if (video) {
+              video.addEventListener("loadeddata",hideWarmup);
+              video.addEventListener("canplay",hideWarmup);
+              video.addEventListener("playing",hideWarmup);
+              video.addEventListener("error",function() {
+                var label = document.querySelector("#v1522PlayerWarmup .v1522-warmup-label");
+                if (label) label.textContent = "Video could not be loaded";
+                window.setTimeout(hideWarmup,1400);
+              });
+            }
+            var stage = document.getElementById("ytVideoStage");
+            if (stage && typeof MutationObserver === "function") {
+              new MutationObserver(function() {
+                if (stage.classList.contains("is-native-vlc-active")) hideWarmup();
+              }).observe(stage,{attributes:true,attributeFilter:["class"]});
+            }
+          })();
+          </script>
+          """
+          if 'id="v1522KeyboardAndPlayerRuntime"' not in html:
+              html = re.sub(r"</body\s*>", lambda m: runtime_js + "\n" + m.group(0), html, count=1, flags=re.I)
+
+          path.write_text(html,encoding="utf-8")
+
+          # Validate every inline JavaScript block after all v152.2 patches.
+          script_re = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>",re.I|re.S)
+          checked = 0
+          for index,match in enumerate(script_re.finditer(html),start=1):
+              attrs,body = match.group(1),match.group(2)
+              if re.search(r"\bsrc\s*=",attrs,re.I):
+                  continue
+              type_match = re.search(r"\btype\s*=\s*['\"]([^'\"]+)['\"]",attrs,re.I)
+              script_type = type_match.group(1).lower().strip() if type_match else ""
+              if script_type and script_type not in ("module","text/javascript","application/javascript","application/ecmascript","text/ecmascript"):
+                  continue
+              suffix = ".mjs" if script_type == "module" else ".js"
+              with tempfile.NamedTemporaryFile("w",encoding="utf-8",suffix=suffix,delete=False) as temp:
+                  temp.write(body)
+                  temp_path = temp.name
+              result = subprocess.run(["node","--check",temp_path],text=True,capture_output=True)
+              Path(temp_path).unlink(missing_ok=True)
+              if result.returncode:
+                  print("Inline script #" + str(index) + " failed:")
+                  print(result.stderr)
+                  raise SystemExit("v152.2 inline JavaScript syntax check failed.")
+              checked += 1
+          print("PASS: v152.2 final syntax check passed for " + str(checked) + " inline scripts.")
           PY
 
           if find android -type f \( -iname '*.keystore' -o -iname '*.jks' -o -iname '*.p12' \) -print -quit | grep -q .; then
@@ -729,13 +1154,13 @@ jobs:
 
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' "$GRADLE_FILE" | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' "$GRADLE_FILE" | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          if [ "$VERSION_CODE" != "195" ] || [ "$VERSION_NAME" != "152.1" ]; then
+          if [ "$VERSION_CODE" != "196" ] || [ "$VERSION_NAME" != "152.2" ]; then
             echo "::error::Unexpected app version in source archive: versionName=$VERSION_NAME versionCode=$VERSION_CODE"
             exit 1
           fi
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "Verified package com.bitanime.pro v$VERSION_NAME (Build $VERSION_CODE) from the uploaded v152.0 ZIP (patched during CI to v152.1)."
+          echo "Verified package com.bitanime.pro v$VERSION_NAME (Build $VERSION_CODE) from the uploaded v152.0 ZIP (patched during CI to v152.2)."
 
       - name: Build, sign and verify APKs
         id: build
@@ -839,7 +1264,7 @@ jobs:
       - name: Upload verified APKs as downloadable CI artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.1-Build195-APKs
+          name: BitAnime-Pro-v152.2-Build196-APKs
           path: dist-apks/*
           if-no-files-found: error
           retention-days: 14
@@ -848,7 +1273,7 @@ jobs:
         if: steps.build.outputs.has_release_apk == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.1-Build195-OTA
+          name: BitAnime-Pro-v152.2-Build196-OTA
           path: dist-ota/*
           if-no-files-found: error
           retention-days: 14
@@ -867,7 +1292,7 @@ jobs:
       - name: Download verified OTA bundle
         uses: actions/download-artifact@v4
         with:
-          name: BitAnime-Pro-v152.1-Build195-OTA
+          name: BitAnime-Pro-v152.2-Build196-OTA
           path: dist-ota
       - name: Verify SHA-256 before publishing
         shell: bash
@@ -880,12 +1305,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v152.1"
-          NOTES_FILE="docs/V152_1_CHANGELOG.md"
+          TAG="v152.2"
+          NOTES_FILE="docs/V152_2_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           elif [ -f "$NOTES_FILE" ]; then
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.1 (Build 195)" --notes-file "$NOTES_FILE"
+            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.2 (Build 195)" --notes-file "$NOTES_FILE"
           else
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.1 (Build 195)" --generate-notes
+            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.2 (Build 195)" --generate-notes
           fi

@@ -41,9 +41,9 @@ activity = replaceOnce(activity,
   "BroadcastReceiver imports");
 
 activity = replaceOnce(activity,
-  '    private volatile boolean driveAuthorizationInProgress = false;\n',
+  '    private BitAnimeDriveManager driveManager = null;\n',
   [
-    '    private volatile boolean driveAuthorizationInProgress = false;',
+    '    private BitAnimeDriveManager driveManager = null;',
     '    private String pendingDriveDeleteFileId = "";',
     '    private boolean cloudUploadReceiverRegistered = false;',
     '    private final BroadcastReceiver cloudUploadStateReceiver = new BroadcastReceiver() {',

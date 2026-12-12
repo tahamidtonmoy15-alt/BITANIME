@@ -23685,46 +23685,71 @@ img, video { max-width: 100%; height: auto; }
     }
 
     async function deleteVideoFromVault(key) {
-      if (typeof removeNativeUriRecord === "function") removeNativeUriRecord(key);
-      vaultKeys.delete(key);
-      try {
-        const db = await openVaultDB();
-        const rec = await new Promise((resolve) => {
+      if (!key) throw new Error("Missing downloaded episode key.");
+      if (typeof removeNativeUriRecord === "function" && !removeNativeUriRecord(key)) {
+        throw new Error("The private video file could not be deleted from device storage.");
+      }
+
+      const db = await openVaultDB();
+      if (!db) throw new Error("Downloads database is unavailable. The episode was not removed from the list.");
+      const rec = await new Promise((resolve, reject) => {
+        try {
           const tx = db.transaction("videos", "readonly");
           const rq = tx.objectStore("videos").get(key);
           rq.onsuccess = () => resolve(rq.result || null);
-          rq.onerror = () => resolve(null);
-        });
-        if (rec?.storageMode === "opfs" && rec.opfsName) {
-          const dir = await getOpfsVaultDir();
-          if (dir) try { await dir.removeEntry(rec.opfsName); } catch (_) {}
+          rq.onerror = () => reject(rq.error || new Error("Could not read saved download metadata."));
+          tx.onabort = () => reject(tx.error || new Error("Could not inspect saved download metadata."));
+        } catch (error) { reject(error); }
+      });
+
+      if (rec?.storageMode === "opfs" && rec.opfsName) {
+        const dir = await getOpfsVaultDir();
+        if (dir) {
+          try { await dir.removeEntry(rec.opfsName); }
+          catch (error) { if (error?.name !== "NotFoundError") throw new Error("Could not remove the downloaded file from device storage."); }
         }
-        if (rec?.chunkCount || rec?.storageMode === "idb-chunks") {
-          await deleteIdbChunksForKey(db, key, rec.chunkCount || 0);
-        }
-        await new Promise((resolve) => {
+      }
+
+      if (rec?.chunkCount || rec?.storageMode === "idb-chunks") {
+        const chunksDeleted = await deleteIdbChunksForKey(db, key, rec.chunkCount || 0);
+        if (chunksDeleted === false) throw new Error("Could not remove all stored video chunks.");
+      }
+
+      const primaryDeleted = await new Promise((resolve, reject) => {
+        try {
           const tx = db.transaction("videos", "readwrite");
           tx.objectStore("videos").delete(key);
           tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
-        });
-      } catch (_) {}
-      // Also permanently remove from legacy BitAnimeV11VaultDB if present
-      try {
-        const legDb = await openLegacyVaultDBReadonly();
-        if (legDb) {
-          await new Promise((resolve) => {
-            try {
-              const tx = legDb.transaction("videos", "readwrite");
-              tx.objectStore("videos").delete(key);
-              tx.oncomplete = () => resolve(true);
-              tx.onerror = () => resolve(false);
-            } catch (_) { resolve(false); }
-          });
+          tx.onerror = () => reject(tx.error || new Error("Could not remove the download record."));
+          tx.onabort = () => reject(tx.error || new Error("Download removal was cancelled by the storage database."));
+        } catch (error) { reject(error); }
+      });
+      if (!primaryDeleted) throw new Error("Could not remove the download record.");
+
+      // Remove the old database entry too, if the legacy store still exists.
+      const legDb = await openLegacyVaultDBReadonly();
+      if (legDb) {
+        try {
+          if (legDb.objectStoreNames.contains("videos")) {
+            const legacyDeleted = await new Promise((resolve, reject) => {
+              try {
+                const tx = legDb.transaction("videos", "readwrite");
+                tx.objectStore("videos").delete(key);
+                tx.oncomplete = () => resolve(true);
+                tx.onerror = () => reject(tx.error || new Error("Could not remove the legacy download entry."));
+                tx.onabort = () => reject(tx.error || new Error("Legacy download removal was aborted."));
+              } catch (error) { reject(error); }
+            });
+            if (!legacyDeleted) throw new Error("Could not remove the legacy download entry.");
+          }
+        } finally {
           try { legDb.close(); } catch (_) {}
         }
-      } catch (_) {}
+      }
+
+      vaultKeys.delete(key);
       await refreshVaultStats();
+      return true;
     }
 
     /*************************************************************************
@@ -31752,14 +31777,20 @@ img, video { max-width: 100%; height: auto; }
       vaultKeys.add(key);
     }
     function removeNativeUriRecord(key) {
-      if (key && nativeUriMap[key]) {
-        const oldUri = nativeUriMap[key].uri;
-        if (oldUri && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.deleteNativeVaultVideo === "function") {
-          try { window.BitAnimeAndroid.deleteNativeVaultVideo(String(oldUri)); } catch (_) {}
-        }
-        delete nativeUriMap[key];
-        saveNativeUriMap();
+      if (!key || !nativeUriMap[key]) return true;
+      const oldUri = String(nativeUriMap[key].uri || "");
+      if (oldUri) {
+        const bridge = window.BitAnimeAndroid;
+        if (!bridge || typeof bridge.deleteNativeVaultVideo !== "function") return false;
+        try {
+          const exists = typeof bridge.isNativeVaultFileExists === "function"
+            ? Boolean(bridge.isNativeVaultFileExists(oldUri)) : true;
+          if (exists && !bridge.deleteNativeVaultVideo(oldUri)) return false;
+        } catch (_) { return false; }
       }
+      delete nativeUriMap[key];
+      saveNativeUriMap();
+      return true;
     }
     function mergeNativeUriKeysIntoVault() {
       Object.keys(nativeUriMap).forEach(k => {
@@ -50112,11 +50143,14 @@ img, video { max-width: 100%; height: auto; }
           : confirm(`Delete downloaded video for ${item.animeTitle} EP ${item.epNum}?`);
         if (!ok) return;
 
-        delete downloadsMap[key];
-        saveDownloadsMap();
-        if (typeof removeNativeUriRecord === "function") removeNativeUriRecord(key);
-        if (typeof vaultKeys !== "undefined") vaultKeys.delete(key);
-        if (typeof deleteVideoFromVault === "function") await deleteVideoFromVault(key).catch(() => {});
+        try {
+          if (typeof deleteVideoFromVault === "function") await deleteVideoFromVault(key);
+          delete downloadsMap[key];
+          saveDownloadsMap();
+        } catch (error) {
+          if (typeof showToast === "function") showToast("Delete failed: " + (error?.message || "The saved video could not be removed."));
+          return;
+        }
         if (typeof currentPlayingContext !== "undefined" && currentPlayingContext.animeId === item.animeId && currentPlayingContext.seasonIdx === item.seasonIdx && currentPlayingContext.epNum === item.epNum) {
           if (typeof stopInAppPlayer === "function") stopInAppPlayer(true);
         }
@@ -50305,11 +50339,14 @@ img, video { max-width: 100%; height: auto; }
             )
           : confirm(`Delete all ${eps.length} downloaded episodes of ${title}?`);
         if (!ok) return;
+        let failedDeletes = 0;
         for (const ep of eps) {
-          delete downloadsMap[ep.key];
-          if (typeof removeNativeUriRecord === "function") removeNativeUriRecord(ep.key);
-          if (typeof vaultKeys !== "undefined") vaultKeys.delete(ep.key);
-          if (typeof deleteVideoFromVault === "function") await deleteVideoFromVault(ep.key).catch(() => {});
+          try {
+            if (typeof deleteVideoFromVault === "function") await deleteVideoFromVault(ep.key);
+            delete downloadsMap[ep.key];
+          } catch (_) {
+            failedDeletes++;
+          }
         }
         saveDownloadsMap();
         if (String(activeDlSheetAnimeId) === String(animeId)) closeDownloadEpisodesSheet();
@@ -50317,7 +50354,9 @@ img, video { max-width: 100%; height: auto; }
         if (typeof currentDetailAnimeId !== "undefined" && String(currentDetailAnimeId) === String(animeId) && typeof refreshDetailModalUI === "function") {
           refreshDetailModalUI();
         }
-        if (typeof showToast === "function") showToast(`Removed downloads for "${title}" ✓`);
+        if (typeof showToast === "function") showToast(failedDeletes
+          ? (failedDeletes + " download(s) could not be deleted. Those entries were kept.")
+          : (`Removed downloads for "${title}" ✓`));
       }
 
       function renderDownloadsSection() {
@@ -50519,15 +50558,20 @@ img, video { max-width: 100%; height: auto; }
           ? await window.BitAnimeV99.confirmAction("Clear All Downloads?", `Deletes all ${keys.length} downloaded episodes from device storage.`, "Clear All")
           : confirm(`Delete all ${keys.length} downloaded episodes?`);
         if (!ok) return;
+        let failedDeletes = 0;
         for (const k of keys) {
-          delete downloadsMap[k];
-          if (typeof removeNativeUriRecord === "function") removeNativeUriRecord(k);
-          if (typeof vaultKeys !== "undefined") vaultKeys.delete(k);
-          if (typeof deleteVideoFromVault === "function") await deleteVideoFromVault(k).catch(() => {});
+          try {
+            if (typeof deleteVideoFromVault === "function") await deleteVideoFromVault(k);
+            delete downloadsMap[k];
+          } catch (_) {
+            failedDeletes++;
+          }
         }
         saveDownloadsMap();
         renderDownloadsSection();
-        if (typeof showToast === "function") showToast("All downloads cleared ✓");
+        if (typeof showToast === "function") showToast(failedDeletes
+          ? (failedDeletes + " file(s) could not be deleted. Their download entries were kept.")
+          : "All downloads deleted from device storage ✓");
       });
 
       /* =====================================================================

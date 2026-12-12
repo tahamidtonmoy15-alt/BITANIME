@@ -332,14 +332,14 @@ jobs:
           html = html_p.read_text(encoding="utf-8")
 
           # 6a. Version bump to v152.3 (Build 197)
-          html = html.replace("BitAnime.pro v152.3 — Premium Anime Library", "BitAnime.pro v152.1 — Premium Anime Library")
-          html = html.replace('title="BitAnime.pro v152.3"', 'title="BitAnime.pro v152.1"')
-          html = html.replace("BitAnime.pro v152.3 · Build 197", "BitAnime.pro v152.1 · Build 195")
-          html = html.replace(">v152.3</span>", ">v152.1</span>")
-          html = html.replace(">v152.3 (197)</span>", ">v152.1 (195)</span>")
-          html = html.replace("com.bitanime.pro · v152.3 (197)", "com.bitanime.pro · v152.1 (195)")
-          html = html.replace("v152.3 • Website &amp; Android APK Ready", "v152.1 • Website &amp; Android APK Ready")
-          html = html.replace('"v152.3 (Web)"', '"v152.1 (Web)"')
+          html = html.replace("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.3 — Premium Anime Library")
+          html = html.replace('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.3"')
+          html = html.replace("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.3 · Build 197")
+          html = html.replace(">v152.0</span>", ">v152.3</span>")
+          html = html.replace(">v152.0 (194)</span>", ">v152.3 (197)</span>")
+          html = html.replace("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.3 (197)")
+          html = html.replace("v152.0 • Website &amp; Android APK Ready", "v152.3 • Website &amp; Android APK Ready")
+          html = html.replace('"v152.0 (Web)"', '"v152.3 (Web)"')
 
           # 6b. CRITICAL FIX: Remove the 2 stray closing braces in <script id="v151BitAnimeCloudAndEnhancements">
           bad_cloud_tail = (
@@ -732,8 +732,8 @@ jobs:
           </script>
           </body>"""
 
-          if "v1521AuthoritativeFixCss" not in html:
-              html = html.replace("</body>", v1521_master, 1)
+          if "v1523QuietUploadFixCss" not in html:
+              html = html.replace("</body>", v1523_master, 1)
 
           html_p.write_text(html, encoding="utf-8")
 

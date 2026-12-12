@@ -8,6 +8,16 @@ const managerPath = path.join(base, "BitAnimeDriveManager.java");
 const servicePath = path.join(base, "CloudUploadService.java");
 const gradlePath = path.join(root, "android/app/build.gradle");
 
+// The pinned v151.7 archive predates CloudUploadStateStore. Restore the exact
+// checked-in support source before patching; never pull code from another ZIP.
+fs.mkdirSync(base, { recursive: true });
+const supportBase = path.join(root, "tools/v15112-source");
+if (!fs.existsSync(statePath)) {
+  const supportState = path.join(supportBase, "CloudUploadStateStore.java");
+  if (!fs.existsSync(supportState)) throw new Error("Missing pinned v151.12 CloudUploadStateStore support source.");
+  fs.copyFileSync(supportState, statePath);
+}
+
 function replaceOnce(source, from, to, label) {
   const at = source.indexOf(from);
   if (at < 0) throw new Error("Missing anchor: " + label);

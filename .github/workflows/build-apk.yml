@@ -176,6 +176,11 @@ jobs:
                   raise RuntimeError(f"Duplicate removal verification failed: {name}")
 
           source_path.write_text(source, encoding="utf-8")
+          lines = source.splitlines()
+          print("--- MainActivity.java tail after duplicate cleanup ---")
+          for index in range(max(0, len(lines) - 90), len(lines)):
+              print(f"{index + 1}: {lines[index]}")
+          print("--- end MainActivity.java tail ---")
           print("Verified: exactly one definition remains for each upload bridge method.")
           PY
 

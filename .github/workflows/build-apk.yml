@@ -853,40 +853,37 @@ jobs:
           if "v1523EpisodeTapFix" not in html:
               html = html.replace("</body>", episode_tap_fix + "\n</body>", 1)
 
-          # Restore persisted transfer status in Cloud after WebView startup/resume.
-          dismiss_pat = re.compile(
-              r'document\.getElementById\("v15112UploadDismiss"\)\?\.addEventListener\("click",\s*\(\)\s*=>\s*\{\s*'
-              r'document\.getElementById\("v15112UploadPanel"\)\?\.classList\.add\("hidden"\);\s*'
-              r'\}\);'
-          )
-          dismiss_new = """document.getElementById("v15112UploadDismiss")?.addEventListener("click", () => {
-                document.getElementById("v15112UploadPanel")?.classList.add("hidden");
-              });
-
+          # Restore the persisted native upload status in the Cloud card when the WebView starts.
+          cloud_restore_script = """
+          <script id="v1523CloudProgressRestore">
+          (function restoreBitAnimeCloudProgress() {
+            function restore() {
               try {
-                const rawUploadState = window.BitAnimeAndroid && typeof window.BitAnimeAndroid.getCloudUploadState === "function"
-                  ? window.BitAnimeAndroid.getCloudUploadState() : "";
-                if (rawUploadState) {
-                  const savedUploadState = JSON.parse(rawUploadState);
-                  if (savedUploadState && ["queued", "uploading", "syncing", "paused_timeout", "needs_auth", "failed", "completed_with_errors", "completed", "completed_with_warnings"].includes(String(savedUploadState.status || ""))) {
-                    _v15112RenderUploadState(savedUploadState, savedUploadState.message || "Cloud upload");
-                  }
-                }
-              } catch (restoreUploadError) {
-                console.warn("Could not restore Cloud upload progress:", restoreUploadError);
-              }"""
-          dismiss_pat = re.compile(
-              r'document\.getElementById\("v15112UploadDismiss"\)\?\.addEventListener\("click",\s*\(\)\s*=>\s*\{\s*'
-              r'document\.getElementById\("v15112UploadPanel"\)\?\.classList\.add\("hidden"\);\s*'
-              r'\}\);'
-          )
-          html, dismiss_count = dismiss_pat.subn(dismiss_new, html, count=1)
-          if dismiss_count != 1:
-              raise SystemExit("Cloud upload dismiss listener not found; cannot safely restore the live progress panel.")
+                const bridge = window.BitAnimeAndroid;
+                if (!bridge || typeof bridge.getCloudUploadState !== "function") return;
+                const raw = bridge.getCloudUploadState();
+                if (!raw) return;
+                const state = JSON.parse(raw);
+                const allowed = ["queued", "uploading", "syncing", "paused_timeout", "needs_auth", "failed", "completed_with_errors", "completed", "completed_with_warnings"];
+                if (!state || !allowed.includes(String(state.status || ""))) return;
+                const event = { type: "upload_state", message: String(state.message || ""), data: state };
+                if (typeof window.__bitAnimeDriveEvent === "function") window.__bitAnimeDriveEvent(event);
+              } catch (error) {
+                console.warn("Cloud progress restore failed:", error);
+              }
+            }
+            restore();
+            window.addEventListener("load", function() { setTimeout(restore, 450); }, { once: true });
+            setTimeout(restore, 1100);
+          })();
+          </script>
+          """
+          if "v1523CloudProgressRestore" not in html:
+              html = html.replace("</body>", cloud_restore_script + "\n</body>", 1)
 
           if "playbackRequestId" not in html or "v1523EpisodeTapFix" not in html:
               raise SystemExit("Episode playback guard verification failed.")
-          if "_v15112RenderUploadState(savedUploadState, savedUploadState.message || " not in html:
+          if "v1523CloudProgressRestore" not in html:
               raise SystemExit("Cloud progress restoration verification failed.")
 
           html_p.write_text(html, encoding="utf-8")

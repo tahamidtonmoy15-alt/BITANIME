@@ -20,7 +20,7 @@ if (!fs.existsSync(statePath)) {
 
 function replaceOnce(source, from, to, label) {
   const at = source.indexOf(from);
-  if (at < 0) throw new Error("Missing anchor: " + label);
+  if (at < 0) throw new Error("Missing anchor: " + label + "\\nSOURCE_PREVIEW_START\\n" + source.slice(0, 5000) + "\\nSOURCE_PREVIEW_END");
   if (source.indexOf(from, at + from.length) >= 0) throw new Error("Ambiguous anchor: " + label);
   return source.slice(0, at) + to + source.slice(at + from.length);
 }

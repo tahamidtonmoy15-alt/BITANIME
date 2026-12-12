@@ -917,13 +917,13 @@ jobs:
           # Player transition overlay: retain the selected anime key visual until video data is ready.
           player_anchor = "      async function playEpisode(anime, seasonIdx, epNum, directFile = null) {\n        if (!anime) return;\n        const keepMiniMode = isMiniPlayerMode;"
           player_replacement = """      async function playEpisode(anime, seasonIdx, epNum, directFile = null) {
-        if (!anime) return;
-        if (typeof window.__v1522BeginPlayerTransition === "function") {
-          var transitionPoster = "";
-          try { transitionPoster = typeof getPosterUrl === "function" ? getPosterUrl(anime) : (anime.poster || anime.posterUrl || ""); } catch (_) {}
-          window.__v1522BeginPlayerTransition(anime, seasonIdx, epNum, transitionPoster);
-        }
-        const keepMiniMode = isMiniPlayerMode;"""
+                if (!anime) return;
+                if (typeof window.__v1522BeginPlayerTransition === "function") {
+                  var transitionPoster = "";
+                  try { transitionPoster = typeof getPosterUrl === "function" ? getPosterUrl(anime) : (anime.poster || anime.posterUrl || ""); } catch (_) {}
+                  window.__v1522BeginPlayerTransition(anime, seasonIdx, epNum, transitionPoster);
+                }
+                const keepMiniMode = isMiniPlayerMode;"""
           replace_once(player_anchor, player_replacement, "episode player transition hook")
 
           hero_css = r"""

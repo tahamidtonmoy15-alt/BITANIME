@@ -678,6 +678,17 @@ jobs:
                   print(f"Inline script #{index} failed node --check:")
                   print(result.stdout)
                   print(result.stderr)
+                  script_lines = body.splitlines()
+                  error_line = 1838 if index == 15 else 1
+                  error_match = re.search(r":(\\d+)(?::\\d+)?", result.stderr)
+                  if error_match:
+                      error_line = int(error_match.group(1))
+                  lo = max(0, error_line - 14)
+                  hi = min(len(script_lines), error_line + 13)
+                  print(f"--- Inline script #{index}, lines {lo+1}-{hi} ---")
+                  for source_line in range(lo, hi):
+                      print(f"{source_line+1}: {script_lines[source_line]}")
+                  print("--- end inline script context ---")
                   raise SystemExit(f"JavaScript syntax verification failed for inline script #{index}.")
               check_count += 1
           if check_count == 0:

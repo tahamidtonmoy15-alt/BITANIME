@@ -42,10 +42,12 @@ public final class BitAnimeDriveManager {
     private static final int CHUNK_BYTES = 8 * 1024 * 1024; // Google requires chunks in multiples of 256 KiB.
 
     private final ContentResolver resolver;
+    private final Context appContext;
     private volatile String accessToken = "";
 
     public BitAnimeDriveManager(Context context) {
-        this.resolver = context.getContentResolver();
+        this.appContext = context.getApplicationContext();
+        this.resolver = appContext.getContentResolver();
     }
 
     public void setAccessToken(String token) {
@@ -172,30 +174,56 @@ public final class BitAnimeDriveManager {
     private JSONObject resumableUpload(JSONObject metadata, Uri sourceUri, long totalBytes,
                                        String mime, int fileIndex, int fileCount, String name,
                                        Listener listener) throws Exception {
-        HttpURLConnection init = open(UPLOAD_API + "?uploadType=resumable&fields=id,name,size,mimeType,appProperties", "POST");
-        init.setDoOutput(true);
-        init.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-        init.setRequestProperty("X-Upload-Content-Type", mime);
-        init.setRequestProperty("X-Upload-Content-Length", String.valueOf(totalBytes));
-        try (OutputStream out = init.getOutputStream()) {
-            out.write(metadata.toString().getBytes(StandardCharsets.UTF_8));
-        }
-        int initCode = init.getResponseCode();
-        String session = init.getHeaderField("Location");
-        if ((initCode < 200 || initCode >= 300) || session == null || session.isEmpty()) {
-            String err = readResponse(init);
-            init.disconnect();
-            throw new IOException("Drive upload could not start (HTTP " + initCode + "): " + err);
-        }
-        init.disconnect();
-
+        JSONObject appProps = metadata.optJSONObject("appProperties");
+        String episodeKey = appProps != null ? appProps.optString("episode_key", "") : "";
+        String session = episodeKey.isEmpty() ? "" : CloudUploadStateStore.readUploadSession(appContext, episodeKey);
         long offset = 0L;
+
+        // If Android restarted the foreground service, query Drive's real acknowledged
+        // byte range and resume the same resumable session instead of sending the file again.
+        if (!session.isEmpty()) {
+            UploadStatus savedStatus = queryUploadStatus(session, totalBytes);
+            if (savedStatus.completed != null) {
+                CloudUploadStateStore.clearUploadSession(appContext, episodeKey);
+                return savedStatus.completed;
+            }
+            if (savedStatus.nextByte >= 0L) {
+                offset = Math.min(totalBytes, savedStatus.nextByte);
+            } else if (savedStatus.expired) {
+                CloudUploadStateStore.clearUploadSession(appContext, episodeKey);
+                session = "";
+            } else {
+                throw new IOException("Cannot verify the saved Google Drive upload session. Check your internet connection and retry.");
+            }
+        }
+
+        if (session.isEmpty()) {
+            HttpURLConnection init = open(UPLOAD_API + "?uploadType=resumable&fields=id,name,size,mimeType,appProperties", "POST");
+            init.setDoOutput(true);
+            init.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            init.setRequestProperty("X-Upload-Content-Type", mime);
+            init.setRequestProperty("X-Upload-Content-Length", String.valueOf(totalBytes));
+            try (OutputStream out = init.getOutputStream()) {
+                out.write(metadata.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int initCode = init.getResponseCode();
+            session = init.getHeaderField("Location");
+            if ((initCode < 200 || initCode >= 300) || session == null || session.isEmpty()) {
+                String err = readResponse(init);
+                init.disconnect();
+                throw new IOException("Drive upload could not start (HTTP " + initCode + "): " + err);
+            }
+            init.disconnect();
+            if (!episodeKey.isEmpty()) CloudUploadStateStore.saveUploadSession(appContext, episodeKey, session);
+        }
+
         int retryCount = 0;
         byte[] chunk = new byte[CHUNK_BYTES];
         JSONObject completed = null;
         InputStream input = resolver.openInputStream(sourceUri);
         if (input == null) throw new IOException("Cannot open selected file: " + name);
         try {
+            if (offset > 0L) skipFully(input, offset);
             while (offset < totalBytes && completed == null) {
                 int need = (int) Math.min((long) CHUNK_BYTES, totalBytes - offset);
                 int got = readFullyUpTo(input, chunk, need);
@@ -243,6 +271,7 @@ public final class BitAnimeDriveManager {
                                 retryCount = 0;
                             }
                             offset = nextOffset;
+                            if (!episodeKey.isEmpty()) CloudUploadStateStore.saveUploadSession(appContext, episodeKey, session);
                         } else {
                             String err = readResponse(put);
                             throw new IOException("Drive upload failed (HTTP " + code + "): " + err);
@@ -267,6 +296,10 @@ public final class BitAnimeDriveManager {
                             skipFully(input, status.nextByte);
                         }
                         offset = status.nextByte;
+                        if (!episodeKey.isEmpty()) CloudUploadStateStore.saveUploadSession(appContext, episodeKey, session);
+                    } else if (status.expired) {
+                        if (!episodeKey.isEmpty()) CloudUploadStateStore.clearUploadSession(appContext, episodeKey);
+                        throw new IOException("Google Drive upload session expired. Retry this video to start a fresh resumable session.", transferError);
                     } else if (isRetryableUploadError(transferError) && retryCount < 6) {
                         retryCount++;
                         try { Thread.sleep(Math.min(8000L, 750L << Math.min(retryCount, 3))); }
@@ -293,6 +326,7 @@ public final class BitAnimeDriveManager {
             try { input.close(); } catch (Exception ignored) {}
         }
         if (completed == null) throw new IOException("Drive did not confirm completion for " + name);
+        if (!episodeKey.isEmpty()) CloudUploadStateStore.clearUploadSession(appContext, episodeKey);
         return completed;
     }
 
@@ -306,7 +340,12 @@ public final class BitAnimeDriveManager {
     private static final class UploadStatus {
         final long nextByte;
         final JSONObject completed;
-        UploadStatus(long nextByte, JSONObject completed) { this.nextByte = nextByte; this.completed = completed; }
+        final boolean expired;
+        UploadStatus(long nextByte, JSONObject completed, boolean expired) {
+            this.nextByte = nextByte;
+            this.completed = completed;
+            this.expired = expired;
+        }
     }
 
     private UploadStatus queryUploadStatus(String sessionUrl, long totalBytes) {
@@ -323,19 +362,20 @@ public final class BitAnimeDriveManager {
             int code = c.getResponseCode();
             if (code == 200 || code == 201) {
                 String body = readResponse(c);
-                return new UploadStatus(totalBytes, new JSONObject(body));
+                return new UploadStatus(totalBytes, new JSONObject(body), false);
             }
             if (code == 308) {
                 String range = c.getHeaderField("Range");
-                if (range == null || range.trim().isEmpty()) return new UploadStatus(0L, null);
+                if (range == null || range.trim().isEmpty()) return new UploadStatus(0L, null, false);
                 Matcher m = Pattern.compile("bytes=0-(\\d+)").matcher(range.trim());
-                if (m.find()) return new UploadStatus(Long.parseLong(m.group(1)) + 1L, null);
+                if (m.find()) return new UploadStatus(Long.parseLong(m.group(1)) + 1L, null, false);
             }
+            if (code == 404 || code == 410) return new UploadStatus(-1L, null, true);
         } catch (Exception ignored) {
         } finally {
             if (c != null) c.disconnect();
         }
-        return new UploadStatus(-1L, null);
+        return new UploadStatus(-1L, null, false);
     }
 
     private static void skipFully(InputStream input, long amount) throws IOException {

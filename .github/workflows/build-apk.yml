@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.1 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.3 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.1 (Build 195) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v152.3 (Build 197) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.1 (Build 195)
+          # 1. VERSION BUMP -> v152.3 (Build 197)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 195', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.1"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 197', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.3"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -151,6 +151,48 @@ jobs:
               )
               print("Patched MainActivity.java WindowInsetsCompat -> Builder + Insets.NONE")
           ma_p.write_text(ma, encoding="utf-8")
+
+          # =====================================================================
+          # 2b. QUIET CLOUD UPLOAD FOREGROUND NOTIFICATION:
+          #     Keep the foreground service alive, but prevent the MIUI/Android
+          #     heads-up banner from covering the app while in-page progress runs.
+          #     A new channel ID is required because Android persists old channel
+          #     importance settings across app updates.
+          # =====================================================================
+          upload_p = Path("android/app/src/main/java/com/bitanime/pro/CloudUploadService.java")
+          upload = upload_p.read_text(encoding="utf-8")
+          old_channel_id = 'private static final String CHANNEL_ID = "bitanime_cloud_upload";'
+          new_channel_id = 'private static final String CHANNEL_ID = "bitanime_cloud_upload_silent_1523";'
+          if old_channel_id in upload:
+              upload = upload.replace(old_channel_id, new_channel_id, 1)
+          elif new_channel_id not in upload:
+              raise SystemExit("CloudUploadService.java: expected upload notification channel ID was not found.")
+
+          old_channel_desc = 'channel.setDescription("Shows real progress while videos upload to your private Google Drive.");'
+          new_channel_desc = (
+              'channel.setDescription("Quiet status for ongoing private Google Drive uploads.");\\n'
+              '            channel.setShowBadge(false);\\n'
+              '            channel.setSound(null, null);\\n'
+              '            channel.enableVibration(false);\\n'
+              '            channel.enableLights(false);'
+          )
+          if old_channel_desc in upload:
+              upload = upload.replace(old_channel_desc, new_channel_desc.replace("\\n", "\n"), 1)
+          elif "channel.setShowBadge(false);" not in upload:
+              raise SystemExit("CloudUploadService.java: notification channel setup did not match the expected source.")
+
+          upload = upload.replace(
+              '.setPriority(NotificationCompat.PRIORITY_LOW);',
+              '.setPriority(NotificationCompat.PRIORITY_LOW)\\n'
+              '                .setSilent(true)\\n'
+              '                .setShowWhen(false);'.replace("\\n", "\n"),
+              1
+          )
+          if new_channel_id not in upload or "channel.setSound(null, null);" not in upload or ".setSilent(true)" not in upload:
+              raise SystemExit("CloudUploadService.java: quiet notification patch verification failed.")
+          upload_p.write_text(upload, encoding="utf-8")
+          print("Patched CloudUploadService: silent low-importance channel; foreground upload and page progress remain active.")
+
 
           # =====================================================================
           # 3. VIEW_BITANIME_HYBRID_PLAYER.XML: keep_content_on_player_reset="true"
@@ -289,15 +331,15 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump to v152.1 (Build 195)
-          html = html.replace("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.1 — Premium Anime Library")
-          html = html.replace('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.1"')
-          html = html.replace("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.1 · Build 195")
-          html = html.replace(">v152.0</span>", ">v152.1</span>")
-          html = html.replace(">v152.0 (194)</span>", ">v152.1 (195)</span>")
-          html = html.replace("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.1 (195)")
-          html = html.replace("v152.0 • Website &amp; Android APK Ready", "v152.1 • Website &amp; Android APK Ready")
-          html = html.replace('"v152.0 (Web)"', '"v152.1 (Web)"')
+          # 6a. Version bump to v152.3 (Build 197)
+          html = html.replace("BitAnime.pro v152.3 — Premium Anime Library", "BitAnime.pro v152.1 — Premium Anime Library")
+          html = html.replace('title="BitAnime.pro v152.3"', 'title="BitAnime.pro v152.1"')
+          html = html.replace("BitAnime.pro v152.3 · Build 197", "BitAnime.pro v152.1 · Build 195")
+          html = html.replace(">v152.3</span>", ">v152.1</span>")
+          html = html.replace(">v152.3 (197)</span>", ">v152.1 (195)</span>")
+          html = html.replace("com.bitanime.pro · v152.3 (197)", "com.bitanime.pro · v152.1 (195)")
+          html = html.replace("v152.3 • Website &amp; Android APK Ready", "v152.1 • Website &amp; Android APK Ready")
+          html = html.replace('"v152.3 (Web)"', '"v152.1 (Web)"')
 
           # 6b. CRITICAL FIX: Remove the 2 stray closing braces in <script id="v151BitAnimeCloudAndEnhancements">
           bad_cloud_tail = (
@@ -378,9 +420,9 @@ jobs:
           # 6f. FIX 5 Entries -> 5 Parts truncation
           html = html.replace(" Entries</span>", " Parts</span>").replace(" Entries`", " Parts`")
 
-          # 6g. INJECT AUTHORITATIVE v152.1 MASTER CSS & RUNTIME
-          v1521_master = """
-          <style id="v1521AuthoritativeFixCss">
+          # 6g. INJECT AUTHORITATIVE v152.3 MASTER CSS & RUNTIME
+          v1523_master = """
+          <style id="v1523QuietUploadFixCss">
             /* 1. FULL-BLEED 16:9 HERO BANNER (KILLS NARROW LAYOUT B PORTRAIT BOX!) */
             html.v99 #v99BgStage,
             html.v99 #v99BgStage[data-hero-layout="A"],
@@ -616,8 +658,8 @@ jobs:
             }
           </style>
 
-          <script id="v1521AuthoritativeFixRuntime">
-          (function bootBitAnimeV1521() {
+          <script id="v1523QuietUploadFixRuntime">
+          (function bootBitAnimeV1523() {
             "use strict";
 
             // 1. Reparent ALL confirmation modals directly under <body> so they always open ABOVE sheets!
@@ -661,7 +703,7 @@ jobs:
             }
 
             // 5. Remove empty placeholder box in Downloads tab when any download is active
-            const _origDlProgV1521 = window.__onBitAnimeDriveDownloadProgress;
+            const _origDlProgV1523 = window.__onBitAnimeDriveDownloadProgress;
             window.__onBitAnimeDriveDownloadProgress = function(ev) {
               if (typeof _origDlProgV1521 === "function") _origDlProgV1521(ev);
               try {
@@ -710,12 +752,12 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.1 (Build 195)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.3 (Build 197)!")
           PY
 
           test -s android/app/build.gradle
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
-          grep -Fq 'v1521AuthoritativeFixCss' android/app/src/main/assets/public/index.html
+          grep -Fq 'v1523QuietUploadFixCss' android/app/src/main/assets/public/index.html
           grep -Fq 'keep_content_on_player_reset' android/app/src/main/res/layout/view_bitanime_hybrid_player.xml
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
@@ -830,7 +872,7 @@ jobs:
             "apkSizeBytes": $APK_BYTES,
             "sha256": "$APK_SHA256",
             "releaseNotes": [
-              "BitAnime Pro v152.1 (Build 195): Fixed Cloud JS SyntaxError & MainActivity duplicate bridge methods, full-bleed 16:9 Hero Banner, episode-scoped download progress, z-index 10050 solid delete modals, Android 15 Search keyboard inset fix, seamless ExoPlayer reuse & dynamic content-fit bottom dock"
+              "BitAnime Pro v152.3 (Build 197): Suppressed intrusive Cloud upload heads-up popup using a new silent foreground-service notification channel; retained background upload service and in-app live Cloud progress; preserves the existing release signing certificate."
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -890,7 +932,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_1_CHANGELOG.md"
+          NOTES_FILE="docs/V152_3_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

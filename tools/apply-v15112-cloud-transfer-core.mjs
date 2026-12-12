@@ -8,19 +8,9 @@ const managerPath = path.join(base, "BitAnimeDriveManager.java");
 const servicePath = path.join(base, "CloudUploadService.java");
 const gradlePath = path.join(root, "android/app/build.gradle");
 
-// The pinned v151.7 archive predates CloudUploadStateStore. Restore the exact
-// checked-in support source before patching; never pull code from another ZIP.
-fs.mkdirSync(base, { recursive: true });
-const supportBase = path.join(root, "tools/v15112-source");
-if (!fs.existsSync(statePath)) {
-  const supportState = path.join(supportBase, "CloudUploadStateStore.java");
-  if (!fs.existsSync(supportState)) throw new Error("Missing pinned v151.12 CloudUploadStateStore support source.");
-  fs.copyFileSync(supportState, statePath);
-}
-
 function replaceOnce(source, from, to, label) {
   const at = source.indexOf(from);
-  if (at < 0) throw new Error("Missing anchor: " + label + "\\nSOURCE_PREVIEW_START\\n" + source.slice(0, 5000) + "\\nSOURCE_PREVIEW_END");
+  if (at < 0) throw new Error("Missing anchor: " + label);
   if (source.indexOf(from, at + from.length) >= 0) throw new Error("Ambiguous anchor: " + label);
   return source.slice(0, at) + to + source.slice(at + from.length);
 }
@@ -108,12 +98,10 @@ fs.writeFileSync(statePath, state, "utf8");
 
 // DriveManager: resume from the Google server's accepted offset.
 let manager = fs.readFileSync(managerPath, "utf8");
-if (!manager.includes("interface UploadSessionPersistence")) {
-  manager = replaceOnce(manager,
-    "public final class BitAnimeDriveManager {",
-    "public final class BitAnimeDriveManager {\n    public interface UploadSessionPersistence {\n        String load(String episodeKey);\n        void save(String episodeKey, String sessionUrl) throws Exception;\n        void clear(String episodeKey);\n    }\n",
-    "DriveManager upload-session interface");
-}
+manager = replaceOnce(manager,
+  '    public interface Listener {\n        void onEvent(JSONObject event);\n    }',
+  '    public interface Listener {\n        void onEvent(JSONObject event);\n    }\n\n    public interface UploadSessionPersistence {\n        String load(String episodeKey);\n        void save(String episodeKey, String sessionUrl) throws Exception;\n        void clear(String episodeKey);\n    }',
+  "DriveManager upload-session interface");
 manager = replaceOnce(manager,
   '    private volatile String accessToken = "";',
   '    private volatile String accessToken = "";\n    private volatile UploadSessionPersistence uploadSessionPersistence = null;',

@@ -153,26 +153,49 @@ jobs:
           ma_p.write_text(ma, encoding="utf-8")
 
           # =====================================================================
-          # 2b. Identify the foreground upload notification in the authoritative ZIP service.
-          # MainActivity v152.x uses BitAnimeUploadService; do not overlay older DriveManager files.
+          # 2b. Quiet the actual foreground upload notification in the authoritative ZIP service.
           upload_service_p = Path("android/app/src/main/java/com/bitanime/pro/BitAnimeUploadService.java")
-          if not upload_service_p.exists():
-              raise SystemExit("BitAnimeUploadService.java is missing from the authoritative source ZIP.")
-          upload_lines = upload_service_p.read_text(encoding="utf-8").splitlines()
-          print("=== BitAnimeUploadService notification source inspection ===")
-          printed = set()
-          for idx, line in enumerate(upload_lines):
-              if any(term in line for term in ("NotificationChannel", "CHANNEL_ID", "IMPORTANCE_", "NotificationCompat.Builder", "new Notification.Builder", ".setPriority(", ".setOngoing(", ".setSilent(", ".setProgress(", "notify(")):
-                  lo = max(0, idx - 3)
-                  hi = min(len(upload_lines), idx + 5)
-                  for n in range(lo, hi):
-                      if n not in printed:
-                          print(f"BitAnimeUploadService.java:{n+1}: {upload_lines[n]}")
-                          printed.add(n)
-                  print("---")
-          print("=== End notification source inspection ===")
-          raise SystemExit("Inspection-only run: source has been printed so the correct upload notification can be patched.")
-          
+          upload = upload_service_p.read_text(encoding="utf-8")
+
+          old_channel_id = 'public static final String CHANNEL_ID = "bitanime_cloud_upload_v1";'
+          new_channel_id = 'public static final String CHANNEL_ID = "bitanime_cloud_upload_silent_1523";'
+          if old_channel_id in upload:
+              upload = upload.replace(old_channel_id, new_channel_id, 1)
+          elif new_channel_id not in upload:
+              raise SystemExit("BitAnimeUploadService.java: expected Cloud notification channel ID was not found.")
+
+          old_channel = 'NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "BitAnime Cloud Uploads", NotificationManager.IMPORTANCE_LOW);'
+          new_channel = (
+              'NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "BitAnime Cloud Uploads", NotificationManager.IMPORTANCE_LOW);\\n'
+              '                ch.setDescription("Silent ongoing status for private Cloud uploads.");\\n'
+              '                ch.setShowBadge(false);\\n'
+              '                ch.setSound(null, null);\\n'
+              '                ch.enableVibration(false);\\n'
+              '                ch.enableLights(false);'
+          ).replace("\\n", "\n")
+          if old_channel in upload:
+              upload = upload.replace(old_channel, new_channel, 1)
+          elif 'ch.setSound(null, null);' not in upload:
+              raise SystemExit("BitAnimeUploadService.java: notification channel setup did not match the authoritative ZIP.")
+
+          old_builder = '''            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setProgress(100, percent, indeterminate)'''
+          new_builder = '''            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setProgress(100, percent, indeterminate)'''
+          if old_builder in upload:
+              upload = upload.replace(old_builder, new_builder, 1)
+          elif '.setSilent(true)' not in upload:
+              raise SystemExit("BitAnimeUploadService.java: notification builder did not match the authoritative ZIP.")
+
+          if new_channel_id not in upload or 'ch.setSound(null, null);' not in upload or '.setSilent(true)' not in upload:
+              raise SystemExit("BitAnimeUploadService.java: silent notification verification failed.")
+          upload_service_p.write_text(upload, encoding="utf-8")
+          print("Patched BitAnimeUploadService: new silent low-importance channel; ongoing upload and in-app progress remain enabled.")
+
           # 3. VIEW_BITANIME_HYBRID_PLAYER.XML: keep_content_on_player_reset="true"
           # =====================================================================
           xml_p = Path("android/app/src/main/res/layout/view_bitanime_hybrid_player.xml")

@@ -243,9 +243,10 @@ jobs:
           _, target_line, extra, cm = candidates[0]
           if len(candidates) > 1 and candidates[0][0] == candidates[1][0]:
               raise SystemExit("Ambiguous Cloud catch location; refusing to remove braces by guess.")
-          fixed_cloud = cloud_body[:extra.start()] + cloud_body[extra.end():]
+          # The final brace before catch closes the surrounding try; the nested else block needs its own brace first.
+          fixed_cloud = cloud_body[:extra.start()] + "}" + cloud_body[extra.end():]
           html = html[:cloud_match.start(2)] + fixed_cloud + html[cloud_match.end(2):]
-          print(f"Removed exactly two stray closing braces before Cloud catch (script line {target_line}).")
+          print(f"Removed the redundant Cloud brace pair and restored the nested else/try closure before catch (script line {target_line}).")
 
           def find_matching_brace(css, opening):
               depth = 1

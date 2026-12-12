@@ -79,6 +79,7 @@ public final class BitAnimeDriveManager {
             String episodeKey = sha256(parsed.normalizedTitle + "|s" + parsed.season + "|e" + parsed.episode);
             String existingId = findExistingEpisode(episodeKey);
             if (!existingId.isEmpty()) {
+                CloudUploadStateStore.clearUploadSession(appContext, episodeKey);
                 JSONObject duplicate = new JSONObject();
                 duplicate.put("id", existingId);
                 duplicate.put("name", name);
@@ -183,6 +184,9 @@ public final class BitAnimeDriveManager {
         // byte range and resume the same resumable session instead of sending the file again.
         if (!session.isEmpty()) {
             UploadStatus savedStatus = queryUploadStatus(session, totalBytes);
+            if (savedStatus.httpCode == 401 || savedStatus.httpCode == 403) {
+                throw new IOException("Google Drive authorization expired while checking the saved upload session (HTTP " + savedStatus.httpCode + "). Reconnect and retry.");
+            }
             if (savedStatus.completed != null) {
                 CloudUploadStateStore.clearUploadSession(appContext, episodeKey);
                 return savedStatus.completed;
@@ -238,7 +242,29 @@ public final class BitAnimeDriveManager {
                     put.setFixedLengthStreamingMode((long) got);
                     put.setRequestProperty("Content-Type", mime);
                     put.setRequestProperty("Content-Range", "bytes " + offset + "-" + (offset + got - 1) + "/" + totalBytes);
-                    try (OutputStream out = put.getOutputStream()) { out.write(chunk, 0, got); }
+                    try (OutputStream out = put.getOutputStream()) {
+                        int sentInChunk = 0;
+                        long lastProgressAt = System.currentTimeMillis();
+                        while (sentInChunk < got) {
+                            int part = Math.min(256 * 1024, got - sentInChunk);
+                            out.write(chunk, sentInChunk, part);
+                            sentInChunk += part;
+                            long now = System.currentTimeMillis();
+                            if (now - lastProgressAt >= 350L || sentInChunk == got) {
+                                int sentPct = (int) Math.min(100L,
+                                        Math.round(((offset + sentInChunk) * 100.0d) / Math.max(1L, totalBytes)));
+                                JSONObject detail = new JSONObject();
+                                detail.put("name", name);
+                                detail.put("percent", sentPct);
+                                detail.put("fileBytesSent", offset + sentInChunk);
+                                detail.put("fileBytesConfirmed", offset);
+                                detail.put("fileBytesTotal", totalBytes);
+                                emit(listener, "upload_sending",
+                                        "Sending " + name + " · " + sentPct + "%", fileIndex, fileCount, detail);
+                                lastProgressAt = now;
+                            }
+                        }
+                    }
                     int code;
                     try {
                         code = put.getResponseCode();
@@ -319,6 +345,7 @@ public final class BitAnimeDriveManager {
                 detail.put("name", name);
                 detail.put("percent", pct);
                 detail.put("fileBytesSent", offset);
+                detail.put("fileBytesConfirmed", offset);
                 detail.put("fileBytesTotal", totalBytes);
                 emit(listener, "upload_progress", "Uploading " + name + " · " + pct + "%", fileIndex, fileCount, detail);
             }
@@ -341,15 +368,18 @@ public final class BitAnimeDriveManager {
         final long nextByte;
         final JSONObject completed;
         final boolean expired;
-        UploadStatus(long nextByte, JSONObject completed, boolean expired) {
+        final int httpCode;
+        UploadStatus(long nextByte, JSONObject completed, boolean expired, int httpCode) {
             this.nextByte = nextByte;
             this.completed = completed;
             this.expired = expired;
+            this.httpCode = httpCode;
         }
     }
 
     private UploadStatus queryUploadStatus(String sessionUrl, long totalBytes) {
         HttpURLConnection c = null;
+        int code = -1;
         try {
             c = (HttpURLConnection) new URL(sessionUrl).openConnection();
             c.setConnectTimeout(30000);
@@ -359,23 +389,25 @@ public final class BitAnimeDriveManager {
             c.setFixedLengthStreamingMode(0L);
             c.setRequestProperty("Content-Range", "bytes */" + totalBytes);
             try (OutputStream out = c.getOutputStream()) { out.flush(); }
-            int code = c.getResponseCode();
+            code = c.getResponseCode();
             if (code == 200 || code == 201) {
                 String body = readResponse(c);
-                return new UploadStatus(totalBytes, new JSONObject(body), false);
+                return new UploadStatus(totalBytes, new JSONObject(body), false, code);
             }
             if (code == 308) {
                 String range = c.getHeaderField("Range");
-                if (range == null || range.trim().isEmpty()) return new UploadStatus(0L, null, false);
+                if (range == null || range.trim().isEmpty()) return new UploadStatus(0L, null, false, code);
                 Matcher m = Pattern.compile("bytes=0-(\\d+)").matcher(range.trim());
-                if (m.find()) return new UploadStatus(Long.parseLong(m.group(1)) + 1L, null, false);
+                if (m.find()) return new UploadStatus(Long.parseLong(m.group(1)) + 1L, null, false, code);
+                return new UploadStatus(0L, null, false, code);
             }
-            if (code == 404 || code == 410) return new UploadStatus(-1L, null, true);
+            if (code == 404 || code == 410) return new UploadStatus(-1L, null, true, code);
+            return new UploadStatus(-1L, null, false, code);
         } catch (Exception ignored) {
         } finally {
             if (c != null) c.disconnect();
         }
-        return new UploadStatus(-1L, null, false);
+        return new UploadStatus(-1L, null, false, code);
     }
 
     private static void skipFully(InputStream input, long amount) throws IOException {

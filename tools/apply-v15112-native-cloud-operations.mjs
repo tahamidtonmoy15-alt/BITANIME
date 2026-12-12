@@ -310,9 +310,6 @@ if (activity.includes(rasterBlock)) activity = replaceOnce(activity, rasterBlock
 else if (!activity.includes("ws.setOffscreenPreRaster(false)")) throw new Error("Could not verify WebView raster memory fix.");
 fs.writeFileSync(activityPath, activity, "utf8");
 
-let gradle = fs.readFileSync(gradlePath, "utf8");
-gradle = replaceOnce(gradle, "versionCode 196", "versionCode 197", "Build 196 versionCode");
-gradle = replaceOnce(gradle, 'versionName "151.11"', 'versionName "151.12"', "v151.11 versionName");
-fs.writeFileSync(gradlePath, gradle, "utf8");
+// Version metadata is bumped exactly once by apply-v15112-cloud-transfer-core.mjs.
 
 console.log("Applied v151.12 native foreground uploads, encrypted resumable state, Drive delete, local-download speed/ETA bridge, native-player host fix, WebView raster tuning, and Build 197 metadata.");

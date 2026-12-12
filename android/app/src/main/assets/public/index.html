@@ -50240,6 +50240,43 @@ img, video { max-width: 100%; height: auto; }
         syncBodyScrollLock();
       }
 
+      let _v15112DownloadSheetRows = [];
+      let _v15112DownloadSheetCursor = 0;
+      const _V15112_DOWNLOAD_SHEET_BATCH = 32;
+
+      function _v15112AppendDownloadSheetRows(bodyEl) {
+        if (!bodyEl || _v15112DownloadSheetCursor >= _v15112DownloadSheetRows.length) return;
+        const end = Math.min(_v15112DownloadSheetRows.length, _v15112DownloadSheetCursor + _V15112_DOWNLOAD_SHEET_BATCH);
+        const htmlChunk = _v15112DownloadSheetRows.slice(_v15112DownloadSheetCursor, end).map(row => {
+          if (row.kind === "header") {
+            return `<div class="flex items-center justify-between px-0.5 pt-2"><span class="text-xs font-bold text-slate-200">${_hxEscape(row.label)}</span><span class="font-mono-tech text-[10px] text-slate-400">${row.saved}/${row.total} downloaded</span></div>`;
+          }
+          if (row.kind === "saved") {
+            const ep = row.item;
+            const szTxt = ep.size ? (typeof formatVaultSize === "function" ? formatVaultSize(ep.size) : (ep.size / 1048576).toFixed(1) + " MB") : "Offline HD";
+            return `
+              <div class="v1503-dl-ep-row" data-dl-row-key="${_hxEscape(ep.key)}">
+                <button type="button" data-dl-play-key="${_hxEscape(ep.key)}" class="flex-1 min-w-0 text-left flex items-center gap-3 active:opacity-80">
+                  <span class="v1503-dl-play-orb" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2"><span class="font-mono-tech text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 shrink-0">EP ${String(ep.epNum).padStart(2,"0")}</span><p class="text-[12.5px] font-bold text-white truncate">Episode ${ep.epNum}</p></div>
+                    <p class="font-mono-tech text-[10px] text-emerald-300 mt-0.5 truncate">DOWNLOADED · ${_hxEscape(szTxt)}</p>
+                  </div>
+                </button>
+                <button type="button" data-dl-del-key="${_hxEscape(ep.key)}" title="Delete Downloaded Episode" aria-label="Delete Episode ${ep.epNum}" class="w-9 h-9 rounded-full bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/25 text-rose-300 flex items-center justify-center shrink-0">✕</button>
+              </div>`;
+          }
+          if (row.kind === "active") {
+            const a = row.progress || {};
+            const pct = Math.max(0, Math.min(99, Number(a.pct) || 0));
+            return `<div class="v1503-dl-ep-row"><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><span class="font-mono-tech text-[10px] font-extrabold text-cyan-300">EP ${String(row.epNum).padStart(2,"0")}</span><span class="v15112-dl-status text-cyan-300">DOWNLOADING ${pct}%</span></div><div class="mt-1.5 h-1 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-cyan-300" style="width:${pct}%"></div></div></div></div>`;
+          }
+          return `<div class="v1503-dl-ep-row opacity-65"><div class="min-w-0 flex-1 flex items-center justify-between gap-2"><span class="font-mono-tech text-[10px] font-bold text-slate-400">EP ${String(row.epNum).padStart(2,"0")} · Episode ${row.epNum}</span><span class="v15112-dl-status text-slate-500">NOT DOWNLOADED</span></div></div>`;
+        }).join("");
+        if (htmlChunk) bodyEl.insertAdjacentHTML("beforeend", htmlChunk);
+        _v15112DownloadSheetCursor = end;
+      }
+
       function renderDownloadEpisodesSheet(animeId) {
         const modal = document.getElementById("v150DownloadEpisodesModal");
         const bodyEl = document.getElementById("v150DlSheetEpisodesBody");
@@ -50250,71 +50287,72 @@ img, video { max-width: 100%; height: auto; }
 
         const eps = Object.values(downloadsMap)
           .filter(x => String(x.animeId) === String(animeId))
-          .sort((a, b) => (a.seasonIdx - b.seasonIdx) || (a.epNum - b.epNum));
-
-        if (!eps.length) {
-          closeDownloadEpisodesSheet();
-          return;
-        }
+          .sort((a,b) => (a.seasonIdx-b.seasonIdx) || (a.epNum-b.epNum));
+        if (!eps.length) { closeDownloadEpisodesSheet(); return; }
 
         const anime = animeList.find(x => String(x.id) === String(animeId));
         const title = anime?.title || eps[0].animeTitle;
         const poster = anime ? getPosterUrl(anime) : "";
-        const totalBytes = eps.reduce((acc, x) => acc + (Number(x.size) || 0), 0);
-        const totalSizeTxt = typeof formatVaultSize === "function" ? formatVaultSize(totalBytes) : `${(totalBytes / 1048576).toFixed(1)} MB`;
+        const totalBytes = eps.reduce((acc,x) => acc + (Number(x.size)||0),0);
+        const totalSizeTxt = typeof formatVaultSize === "function" ? formatVaultSize(totalBytes) : (totalBytes/1048576).toFixed(1) + " MB";
+        const savedByKey = new Map(eps.map(ep => [String(ep.key), ep]));
+        const rows = [];
+        let knownTotal = 0;
+        if (Array.isArray(anime?.seasons) && anime.seasons.length) {
+          anime.seasons.forEach((season,sIdx) => {
+            const seasonName = season?.name || ("Season " + (sIdx+1));
+            const savedSeason = eps.filter(ep => Number(ep.seasonIdx) === sIdx);
+            const declared = Math.max(0, Number(season?.episodeCount || season?.episodesCount || season?.totalEpisodes || 0));
+            const maxSaved = savedSeason.reduce((m,ep) => Math.max(m,Number(ep.epNum)||0),0);
+            const total = Math.max(declared,maxSaved);
+            if (!total) return;
+            knownTotal += total;
+            rows.push({kind:"header",label:seasonName,saved:savedSeason.length,total});
+            for (let epNum=1; epNum<=total; epNum++) {
+              const key = String(anime.id) + "_s" + sIdx + "_ep" + epNum;
+              const saved = savedByKey.get(key) || savedSeason.find(ep => Number(ep.epNum) === epNum);
+              const active = !saved ? window.__v15112ActiveVaultDownloads?.[key] : null;
+              rows.push(saved ? {kind:"saved",item:saved} : (active ? {kind:"active",epNum,progress:active} : {kind:"missing",epNum}));
+            }
+          });
+          // Include saved entries whose season index is beyond catalog metadata.
+          eps.filter(ep => Number(ep.seasonIdx) >= anime.seasons.length).forEach(ep => rows.push({kind:"saved",item:ep}));
+        } else {
+          const grouped = new Map();
+          eps.forEach(ep => {
+            const key = String(ep.seasonIdx) + "::" + (ep.seasonName || ("Season " + (Number(ep.seasonIdx||0)+1)));
+            if (!grouped.has(key)) grouped.set(key,[]);
+            grouped.get(key).push(ep);
+          });
+          for (const [key,seasonEps] of grouped) {
+            rows.push({kind:"header",label:key.split("::")[1],saved:seasonEps.length,total:seasonEps.length});
+            seasonEps.forEach(ep => rows.push({kind:"saved",item:ep}));
+          }
+        }
 
+        const totalEpisodes = knownTotal || eps.length;
+        const remaining = Math.max(0,totalEpisodes-eps.length);
         if (titleEl) titleEl.textContent = title;
-        if (metaEl) metaEl.textContent = `${eps.length} downloaded episode${eps.length === 1 ? "" : "s"} · ${totalSizeTxt}`;
+        if (metaEl) metaEl.textContent = knownTotal
+          ? (eps.length + "/" + totalEpisodes + " downloaded · " + remaining + " not downloaded · " + totalSizeTxt)
+          : (eps.length + " downloaded · episode total unavailable · " + totalSizeTxt);
         if (posterEl) {
           posterEl.src = poster || "";
-          posterEl.classList.toggle("hidden", !poster);
+          posterEl.loading = "lazy";
+          posterEl.decoding = "async";
+          posterEl.classList.toggle("hidden",!poster);
         }
-
-        // Group episodes cleanly by season inside the sheet
-        const bySeason = new Map();
-        for (const ep of eps) {
-          const sKey = `${ep.seasonIdx}::${ep.seasonName || "Season " + ((ep.seasonIdx || 0) + 1)}`;
-          if (!bySeason.has(sKey)) bySeason.set(sKey, []);
-          bySeason.get(sKey).push(ep);
+        _v15112DownloadSheetRows = rows;
+        _v15112DownloadSheetCursor = 0;
+        bodyEl.innerHTML = "";
+        bodyEl.scrollTop = 0;
+        if (bodyEl.dataset.v15112ScrollBound !== "1") {
+          bodyEl.addEventListener("scroll",() => {
+            if (bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 180) _v15112AppendDownloadSheetRows(bodyEl);
+          },{passive:true});
+          bodyEl.dataset.v15112ScrollBound = "1";
         }
-
-        bodyEl.innerHTML = Array.from(bySeason.entries()).map(([sKey, sEps]) => {
-          const sLabel = sKey.split("::")[1] || "Season 1";
-          const rows = sEps.map(ep => {
-            const szTxt = ep.size
-              ? (typeof formatVaultSize === "function" ? formatVaultSize(ep.size) : `${(ep.size / 1048576).toFixed(1)} MB`)
-              : "Offline HD";
-            const prog = (typeof epProgressMap !== "undefined" && epProgressMap[ep.key]?.pct) ? Math.round(epProgressMap[ep.key].pct * 100) : 0;
-            return `
-              <div class="v1503-dl-ep-row">
-                <button type="button" data-dl-play-key="${_hxEscape(ep.key)}" class="flex-1 min-w-0 text-left flex items-center gap-3 active:opacity-80">
-                  <span class="v1503-dl-play-orb" aria-hidden="true">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>
-                  </span>
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2">
-                      <span class="font-mono-tech text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 shrink-0">EP ${String(ep.epNum).padStart(2, "0")}</span>
-                      <p class="text-[12.5px] font-bold text-white truncate">Episode ${ep.epNum}</p>
-                    </div>
-                    <p class="font-mono-tech text-[10px] text-slate-400 mt-0.5 truncate">${_hxEscape(szTxt)} · ${ep.source === "cloud" ? "Cloud Offline" : "Offline HD"}${prog > 0 ? ` · ${prog}%` : ""}</p>
-                    ${prog > 0 ? `<div class="mt-1.5 w-full h-1 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-[#E11D48]" style="width:${Math.min(100, prog)}%"></div></div>` : ""}
-                  </div>
-                </button>
-                <button type="button" data-dl-del-key="${_hxEscape(ep.key)}" title="Delete Downloaded Episode" aria-label="Delete Episode ${ep.epNum}" class="w-9 h-9 rounded-full bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/25 text-rose-300 flex items-center justify-center shrink-0 active:scale-90 transition">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
-                </button>
-              </div>`;
-          }).join("");
-
-          return `
-            <div class="space-y-2">
-              <div class="flex items-center justify-between px-0.5">
-                <span class="text-xs font-bold text-slate-200">${_hxEscape(sLabel)}</span>
-                <span class="font-mono-tech text-[10px] text-slate-400">${sEps.length} ${sEps.length === 1 ? "Episode" : "Episodes"}</span>
-              </div>
-              <div class="space-y-2">${rows}</div>
-            </div>`;
-        }).join("");
+        _v15112AppendDownloadSheetRows(bodyEl);
       }
 
       function openDownloadEpisodesSheet(animeId) {

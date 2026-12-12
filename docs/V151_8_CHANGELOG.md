@@ -18,7 +18,8 @@
 - Tracks uploaded / total bytes, percentage, smoothed speed and estimated time remaining, and updates the foreground notification.
 - Adds an upload-panel minimize control and floating progress pill.
 - Adds `updateVirtualGridWindow()` for windowed poster-card rendering.
-- Adds overlay cleanup and scroll-lock synchronization, tab-switch cleanup, Android Back priority and swipe-down closing for Cloud / Download sheets.
+- Raises the Cloud episode-sheet, Cloud delete-dialog and notification-popover stacking levels; calls `closeAllBitAnimeOverlays()` on dock-tab / Search navigation to clear overlays and release body scrolling; prioritizes Android Back to close a sheet before normal navigation.
+- Retains swipe-down-to-dismiss behavior for the Cloud / Download sheets.
 - Adds an episode-loading / buffering overlay with a slow-network message.
 - Adds Android 13+ notification permission handling and a native push-notification bridge.
 - Adds `file://` path normalization for local-vault deletion.

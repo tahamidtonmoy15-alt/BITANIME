@@ -21,7 +21,8 @@ Android private-cloud streaming and offline video library.
 - Reports uploaded bytes, total bytes, percentage, smoothed transfer speed and estimated remaining time; the service notification is updated during transfers.
 - Adds a minimize control that collapses the upload panel into a floating progress pill.
 - Adds windowed poster-grid rendering through `updateVirtualGridWindow()`.
-- Adds `closeAllBitAnimeOverlays()`, Cloud / Download / Pro overlay scroll-lock registration, tab-switch cleanup, Android Back priority and swipe-down dismissal for selected bottom sheets.
+- Raises the Cloud episode-sheet, Cloud delete-dialog and notification-popover stacking levels; runs `closeAllBitAnimeOverlays()` when a dock tab or Search is selected to clear overlays and release page scrolling; Android Back closes an open sheet before normal app navigation.
+- Keeps swipe-down-to-dismiss behavior for the Cloud / Download sheets.
 - Adds an episode loading / buffering overlay and slow-network message.
 - Adds Android 13+ notification permission handling and a native push-notification bridge with an Activity deep link.
 - Normalizes `file://` paths in the native local-vault delete handling.

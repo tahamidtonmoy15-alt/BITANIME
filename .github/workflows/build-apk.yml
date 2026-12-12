@@ -932,25 +932,27 @@ jobs:
               )
               ma_p.write_text(ma, encoding="utf-8")
 
-          # 7. Upgrade index.html: Classic Hero Banner + Overlay/Scroll-Lock/Back/Swipe Fix + Episode Buffering + Notification Drawer + Upload Minimize
+          # 7. Upgrade index.html
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
           html = re.sub(r'v151\.[567]\s*·\s*Build\s*19[012]', 'v151.8 · Build 193', html)
           html = re.sub(r'v151\.[567]\s*\(19[012]\)', 'v151.8 (193)', html)
           html = re.sub(r'>v151\.[567]<', '>v151.8<', html)
 
-          # Restore classic v151.4 / v151.6 Hero Banner if 576x400 lock is present
           html = html.replace("const isWide = isExact144;", "const isWide = (nw >= 480 && ratio >= 1.32);")
-          html = re.sub(r'html\.v99 #v99BgStage,\s*html\.v99 #v99BgStage\.v151-hero-169-stage\s*\{[^}]*max-width:\s*576px[^}]*\}', '', html)
+          html = html.replace("v151-hero-169-stage", "")
+          html = re.sub(r'html\.v99 #v99BgStage,\s*html\.v99 #v99BgStage\.v151-hero-169-stage\s*\{[^}]*\}', '', html)
 
-          # Include Cloud/Pro modals in syncBodyScrollLock()
+          html = html.replace('id="v1517CloudAnimeModal" class="fixed inset-0 z-[72]', 'id="v1517CloudAnimeModal" class="fixed inset-0 z-[85]')
+          html = html.replace('id="v1517CloudDeleteModal" class="fixed inset-0 z-[85]', 'id="v1517CloudDeleteModal" class="fixed inset-0 z-[92]')
+          html = html.replace('id="topNotifPopover" class="hidden fixed sm:absolute right-3 sm:right-0 top-14 sm:top-12 z-[68]', 'id="topNotifPopover" class="hidden fixed sm:absolute right-3 sm:right-0 top-14 sm:top-12 z-[88]')
+
           if '"v1517CloudAnimeModal"' not in html:
               html = html.replace(
                   '"v150DownloadEpisodesModal"',
                   '"v150DownloadEpisodesModal",\n        "v1517CloudAnimeModal",\n        "v1517CloudDeleteModal",\n        "v1518ProUnlockModal"'
               )
 
-          # Close all overlays before switching bottom nav tabs
           if "closeAllBitAnimeOverlays" not in html:
               html = html.replace(
                   'const searchOv = document.getElementById("mobileSearchOverlay");',
@@ -958,7 +960,6 @@ jobs:
                   1
               )
 
-          # Add Episode Buffering Overlay inside #ytVideoStage
           if "v1518EpisodeLoadingOverlay" not in html:
               html = html.replace(
                   '<video id="inAppVideo" playsinline webkit-playsinline preload="metadata"></video>',
@@ -972,7 +973,6 @@ jobs:
                   1
               )
 
-          # Add Minimize button to Cloud Upload Panel
           if "v1518MinimizeUploadBtn" not in html:
               html = html.replace(
                   '<button id="v151CancelUploadBtn" type="button" class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/35 text-[10.5px] font-bold text-rose-200">Cancel</button>',
@@ -983,6 +983,31 @@ jobs:
 
           if "v1518UltimateRuntime" not in html:
               runtime_patch = """
+          <style id="v1518UltimateFixesCss">
+            @media (max-width: 767px) {
+              html.v99 #v99BgStage {
+                width: 100% !important;
+                max-width: 100% !important;
+                aspect-ratio: 16 / 10 !important;
+                min-height: 230px !important;
+                max-height: 430px !important;
+                background: #08090D !important;
+              }
+              html.v99 #v99BgStage #v99HeroImg {
+                object-fit: cover !important;
+                object-position: center 22% !important;
+                padding: 0 !important;
+                filter: brightness(1.0) contrast(1.03) saturate(1.06) !important;              }
+            }
+            #v1517CloudAnimeModal,
+            #v150DownloadEpisodesModal {
+              z-index: 86 !important;
+              padding-bottom: 0 !important;
+            }
+            #v1517CloudDeleteModal {
+              z-index: 94 !important;
+            }
+          </style>
           <script id="v1518UltimateRuntime">
           (function(){
             "use strict";
@@ -994,13 +1019,29 @@ jobs:
                 if (id === "mobileSearchOverlay" && typeof closeMobileSearchOverlay === "function") closeMobileSearchOverlay(true);
                 else if (id === "detailModal" && typeof closeAnimeDetail === "function") closeAnimeDetail(true);
                 else if (id === "v150DownloadEpisodesModal" && typeof closeDownloadEpisodesSheet === "function") closeDownloadEpisodesSheet();
-                else { el.classList.add("hidden"); el.classList.remove("flex"); if (el.firstElementChild) { el.firstElementChild.style.transform = ""; el.firstElementChild.style.opacity = ""; } }
+                else {
+                  el.classList.add("hidden");
+                  el.classList.remove("flex");
+                  if (el.firstElementChild) { el.firstElementChild.style.transform = ""; el.firstElementChild.style.opacity = ""; }
+                }
               });
               ["topNotifPopover","topSettingsPopover"].forEach(pid => { if (pid !== exceptId) document.getElementById(pid)?.classList.add("hidden"); });
+              window._v150LockedScrollY = null;
+              document.documentElement.classList.remove("v150-scroll-locked");
+              document.documentElement.style.overflow = "";
+              document.body.style.position = "";
+              document.body.style.top = "";
+              document.body.style.left = "";
+              document.body.style.right = "";
+              document.body.style.width = "";
               document.body.style.overflow = "";
               document.body.style.touchAction = "";
-              if (typeof syncBodyScrollLock === "function") syncBodyScrollLock();
             };
+
+            document.addEventListener("click", (e) => {
+              const tabBtn = e.target.closest(".liquid-glass-dock-shell .nav-tab, #dockOpenSearchBtn");
+              if (tabBtn) window.closeAllBitAnimeOverlays();
+            }, true);
 
             const _origBack = window.__bitAnimeHandleBack;
             window.__bitAnimeHandleBack = function() {
@@ -1008,7 +1049,7 @@ jobs:
                 const el = document.getElementById(oid);
                 if (el && !el.classList.contains("hidden")) {
                   el.classList.add("hidden"); el.classList.remove("flex");
-                  if (typeof syncBodyScrollLock === "function") syncBodyScrollLock();
+                  window.closeAllBitAnimeOverlays();
                   return "handled";
                 }
               }
@@ -1039,7 +1080,7 @@ jobs:
                 sheet.style.transition = "transform 0.2s ease, opacity 0.2s ease";
                 if (dy > 90) {
                   sheet.style.transform = "translate3d(0,100%,0)"; sheet.style.opacity = "0";
-                  setTimeout(() => { sheet.style.transform = ""; sheet.style.opacity = ""; modal.classList.add("hidden"); modal.classList.remove("flex"); if (typeof syncBodyScrollLock === "function") syncBodyScrollLock(); }, 180);
+                  setTimeout(() => { sheet.style.transform = ""; sheet.style.opacity = ""; modal.classList.add("hidden"); modal.classList.remove("flex"); window.closeAllBitAnimeOverlays(); }, 180);
                 } else { sheet.style.transform = ""; sheet.style.opacity = ""; }
               });
             });
@@ -1094,7 +1135,7 @@ jobs:
               html = html.replace("</body>", runtime_patch, 1)
 
           html_p.write_text(html, encoding="utf-8")
-          print("Verified BitAnime Pro v151.8 (Build 193) tree with Classic Hero + Full BG Upload Queue + All Upgrades.")
+          print("Verified BitAnime Pro v151.8 (Build 193) tree cleanly.")
           PY
 
           test -s android/app/build.gradle

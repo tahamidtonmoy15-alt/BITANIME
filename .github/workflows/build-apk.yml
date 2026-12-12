@@ -852,11 +852,11 @@ jobs:
 
           # Restore the persisted native upload snapshot into the Cloud panel on resume.
           old_dismiss_listener = """      document.getElementById("v15112UploadDismiss")?.addEventListener("click", () => {
-                document.getElementById("v15112UploadPanel")?.classList.add("hidden");
-              });"""
+        document.getElementById("v15112UploadPanel")?.classList.add("hidden");
+      });"""
           new_dismiss_listener = """      document.getElementById("v15112UploadDismiss")?.addEventListener("click", () => {
-                document.getElementById("v15112UploadPanel")?.classList.add("hidden");
-              });
+        document.getElementById("v15112UploadPanel")?.classList.add("hidden");
+      });
 
               try {
                 const rawUploadState = window.BitAnimeAndroid && typeof window.BitAnimeAndroid.getCloudUploadState === "function"

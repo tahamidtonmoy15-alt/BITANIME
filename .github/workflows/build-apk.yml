@@ -133,6 +133,15 @@ jobs:
           sed -n '180,420p' "$ACTIVITY"
           echo "=== Web asset bridge references ==="
           grep -nE 'Android|NativeBridge|googleDrive|GoogleDrive|Drive|CloudUpload|__bitAnimeDrive|uploadDrive|deleteGoogle|syncGoogle' "$WEB" | head -180 || true
+          echo "=== Fixed-string Java bridge / Drive anchors ==="
+          for needle in '@JavascriptInterface' 'addJavascriptInterface' 'onDriveAuthorized' 'requestGoogleDriveAccess' 'BITANIME_DRIVE_AUTH_REQUEST' 'BitAnimeNativeBridge' 'uploadDriveBatch' 'deleteGoogleDriveFile' 'class BitAnimeAndroid'; do
+            echo "--- $needle"
+            grep -nF "$needle" "$ACTIVITY" || true
+          done
+          echo "=== MainActivity lines 420-900 ==="
+          sed -n '420,900p' "$ACTIVITY"
+          echo "=== MainActivity lines 1120-1499 ==="
+          sed -n '1120,1499p' "$ACTIVITY"
 
           # Apply v151.12 Cloud transfer, persistence, deletion and premium download UI fixes.
           # Native integration first; transfer core performs the single version bump; web UI last.

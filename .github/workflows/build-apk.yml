@@ -770,14 +770,6 @@ jobs:
           title_line = mt.group(1) + 'const title = (anime && anime.title) || (eps[0] && eps[0].animeTitle) || (activeOnlyEntries[0] && activeOnlyEntries[0][1] && activeOnlyEntries[0][1].fileName) || "Download in progress";'
           sheet = sheet[:mt.start()] + title_line + sheet[mt.end():]
 
-          row_re = re.compile(r'(?m)^([ \t]*)rows\.push\(saved \? \{kind:"saved",item:saved\} : \(active \? \{kind:"active",epNum,progress:active\} : \{kind:"missing",epNum\}\)\);$')
-          row_matches = list(row_re.finditer(sheet))
-          if len(row_matches) != 1:
-              raise SystemExit("Could not uniquely locate active episode row construction in the season list.")
-          mr = row_matches[0]
-          row_line = mr.group(1) + 'rows.push(saved ? {kind:"saved",item:saved} : (active ? {kind:"active",epNum,seasonIdx:sIdx,key,progress:active} : {kind:"missing",epNum}));'
-          sheet = sheet[:mr.start()] + row_line + sheet[mr.end():]
-
           total_re = re.compile(r'(?m)^([ \t]*)const totalEpisodes = knownTotal \|\| eps\.length;')
           total_matches = list(total_re.finditer(sheet))
           if len(total_matches) != 1:
@@ -785,15 +777,6 @@ jobs:
           mt = total_matches[0]
           fallback_rows = mt.group(1) + 'if (!anime || !Array.isArray(anime.seasons) || !anime.seasons.length) {\n' + mt.group(1) + '  activeOnlyEntries.forEach(([activeKey, progress]) => {\n' + mt.group(1) + '    const match = String(activeKey).match(/_s(\\d+)_ep(\\d+)$/);\n' + mt.group(1) + '    if (match) rows.push({kind:"active",epNum:Number(match[2]) || 1,seasonIdx:Number(match[1]) || 0,key:activeKey,progress});\n' + mt.group(1) + '  });\n' + mt.group(1) + '}\n'
           sheet = sheet[:mt.start()] + fallback_rows + sheet[mt.start():]
-
-          meta_re = re.compile(r'(?s)([ \t]*)if \(metaEl\) metaEl\.textContent = knownTotal\s*\?\s*\(eps\.length \+ "/" \+ totalEpisodes \+ " downloaded · " \+ remaining \+ " not downloaded · " \+ totalSizeTxt\)\s*:\s*\(eps\.length \+ " downloaded · episode total unavailable · " \+ totalSizeTxt\);')
-          meta_matches = list(meta_re.finditer(sheet))
-          if len(meta_matches) != 1:
-              raise SystemExit("Could not locate the Download Episodes Sheet summary text.")
-          mm = meta_matches[0]
-          mi = mm.group(1)
-          meta_new = mi + 'const activeCount = activeOnlyEntries.length;\n' + mi + 'const activeLabel = activeCount ? (" · " + activeCount + " downloading") : "";\n' + mi + 'if (metaEl) metaEl.textContent = knownTotal\n' + mi + '  ? (eps.length + "/" + totalEpisodes + " downloaded" + activeLabel + " · " + remaining + " not downloaded · " + totalSizeTxt)\n' + mi + '  : (eps.length + " downloaded" + activeLabel + " · episode total unavailable · " + totalSizeTxt);'
-          sheet = sheet[:mm.start()] + meta_new + sheet[mm.end():]
 
           html = html[:sheet_start] + sheet + html[sheet_end:]
 

@@ -121,7 +121,7 @@ jobs:
           # Diagnostic: inspect authoritative v151.7 MainActivity anchors before applying native changes.
           echo "=== v151.7 MainActivity fields and lifecycle anchors ==="
           sed -n '70,190p' android/app/src/main/java/com/bitanime/pro/MainActivity.java
-          grep -nE 'setupHybridPlayer|setupWebView|new BitAnimeDriveManager|requestGoogleDriveAccess|uploadDriveBatch|playDriveFileNow|onResume\\(|onDestroy\\(|syncGoogleDriveLibrary|__bitAnimeVaultCopyProgress|nativePlayerHost|setOffscreenPreRaster' android/app/src/main/java/com/bitanime/pro/MainActivity.java || true
+          grep -nE 'setupHybridPlayer|setupWebView|new BitAnimeDriveManager|requestGoogleDriveAccess|uploadDriveBatch|playDriveFileNow|onActivityResult|onResume\\(|onPause\\(|onDestroy\\(|class BitAnimeNativeBridge|isNetworkOnline|syncGoogleDriveLibrary|addJavascriptInterface|evalJs|notifyWebNetworkState|__bitAnimeVaultCopyProgress|nativePlayerHost|setOffscreenPreRaster|private File getPrivateVaultDir' android/app/src/main/java/com/bitanime/pro/MainActivity.java || true
 
           # Apply v151.12 Cloud transfer, persistence, deletion and premium download UI fixes.
           # Native integration first; transfer core performs the single version bump; web UI last.

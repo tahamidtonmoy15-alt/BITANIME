@@ -179,6 +179,7 @@ public class MainActivity extends AppCompatActivity {
         String savedDriveToken = CloudUploadStateStore.readAccessToken(this);
         if (!savedDriveToken.isEmpty()) driveManager.setAccessToken(savedDriveToken);
         registerCloudUploadReceiver();
+        CloudUploadService.resumeIfPending(this);
         setupWebView();
         registerRealtimeNetworkMonitor();
         cleanupStaleVaultTempFiles();
@@ -1023,7 +1024,8 @@ public class MainActivity extends AppCompatActivity {
     private void copyVideoToPrivateVaultAsync(final String epKey, final Uri sourceUri, final String displayName, final long expectedSize) {
         runOnUiThread(() -> evalJs(
             "if(window.__bitAnimeVaultCopyProgress){window.__bitAnimeVaultCopyProgress("
-            + JSONObject.quote(epKey) + ",1," + JSONObject.quote(displayName) + ");}"
+            + JSONObject.quote(epKey) + ",1," + JSONObject.quote(displayName) + ",0,"
+            + Math.max(0L, expectedSize) + ",0, -1);}"
         ));
 
         Thread worker = new Thread(() -> {
@@ -1049,6 +1051,9 @@ public class MainActivity extends AppCompatActivity {
                 long copied = 0L;
                 int lastPct = 1;
                 long lastNotifyTs = System.currentTimeMillis();
+                long speedSampleTs = lastNotifyTs;
+                long speedSampleBytes = 0L;
+                double smoothedBytesPerSecond = 0.0d;
 
                 try (InputStream is = getContentResolver().openInputStream(sourceUri);
                      OutputStream os = new BufferedOutputStream(new FileOutputStream(tmpFile, false), 524288)) {
@@ -1062,13 +1067,28 @@ public class MainActivity extends AppCompatActivity {
                         int pct = expectedSize > 0
                             ? (int) Math.min(99, Math.max(2, (copied * 100L) / expectedSize))
                             : Math.min(95, lastPct + 1);
-                        if (pct >= lastPct + 3 || (now - lastNotifyTs) >= 220) {
+                        if (pct >= lastPct + 3 || (now - lastNotifyTs) >= 400) {
                             lastPct = pct;
                             lastNotifyTs = now;
+                            long sampleElapsed = Math.max(1L, now - speedSampleTs);
+                            long sampleDelta = Math.max(0L, copied - speedSampleBytes);
+                            if (sampleElapsed >= 300L && sampleDelta > 0L) {
+                                double instantSpeed = sampleDelta * 1000.0d / sampleElapsed;
+                                smoothedBytesPerSecond = smoothedBytesPerSecond <= 0.0d
+                                        ? instantSpeed : (smoothedBytesPerSecond * 0.65d + instantSpeed * 0.35d);
+                                speedSampleTs = now;
+                                speedSampleBytes = copied;
+                            }
                             final int reportPct = pct;
+                            final long reportBytes = copied;
+                            final long reportTotal = expectedSize > 0L ? expectedSize : copied;
+                            final long reportSpeed = Math.max(0L, Math.round(smoothedBytesPerSecond));
+                            final long reportEta = reportSpeed > 0L && reportTotal > reportBytes
+                                    ? (reportTotal - reportBytes) / reportSpeed : -1L;
                             runOnUiThread(() -> evalJs(
                                 "if(window.__bitAnimeVaultCopyProgress){window.__bitAnimeVaultCopyProgress("
-                                + JSONObject.quote(epKey) + "," + reportPct + "," + JSONObject.quote(displayName) + ");}"
+                                + JSONObject.quote(epKey) + "," + reportPct + "," + JSONObject.quote(displayName)
+                                + "," + reportBytes + "," + reportTotal + "," + reportSpeed + "," + reportEta + ");}"
                             ));
                         }
                     }
@@ -1090,7 +1110,8 @@ public class MainActivity extends AppCompatActivity {
                 final long finalBytes = finalFile.length();
                 runOnUiThread(() -> {
                     evalJs("if(window.__bitAnimeVaultCopyProgress){window.__bitAnimeVaultCopyProgress("
-                        + JSONObject.quote(epKey) + ",100," + JSONObject.quote(displayName) + ");}");
+                        + JSONObject.quote(epKey) + ",100," + JSONObject.quote(displayName) + ","
+                        + finalBytes + "," + finalBytes + ",0,0);}");
                     evalJs("if(window.__bitAnimeNativeVideoPicked){window.__bitAnimeNativeVideoPicked("
                         + JSONObject.quote(epKey) + ","
                         + JSONObject.quote(savedPath) + ","

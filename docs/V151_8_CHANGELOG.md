@@ -1,38 +1,37 @@
 # BitAnime Pro v151.8 — Build 193
 
-## Version and build
+## Version
 
 - `versionName`: `151.8`
 - `versionCode`: `193`
 - `applicationId`: `com.bitanime.pro`
 - Source archive: the existing root file `BitAnime_Pro_v151_7_GitHub_APK_Complete.zip`.
 
-## Changes applied by the attached Build 193 workflow
+## Build 193 updates
 
-- Restores the classic wide / full-bleed Hero Banner sizing and removes the constrained 576×400 hero-stage rule.
-- Adds the `BitAnimeUploadService` foreground-service notification wrapper and data-sync / notification permissions.
-- Adds Android 13+ notification permission prompting and a native notification method with Activity deep-link extras.
-- Adds `closeAllBitAnimeOverlays()` to clear Cloud, Download, Pro and other listed overlays, reset body overflow/touch-action, and re-sync body scroll lock when switching tabs.
-- Adds Cloud / Download / Pro sheet priority to the hardware-Back handler.
-- Adds swipe-down dismissal behavior for the Cloud anime and Download episode sheets.
-- Adds the upload-panel minimize control and floating-pill visibility behavior.
-- Adds an in-app episode loading overlay with buffered-duration indication and a slow-network message.
-- Applies the v151.8 audio-boost compatibility replacement and sets the Android version to 151.8 / Build 193.
+- Restores the classic wide / full-bleed Hero Banner sizing.
+- Adds the `BitAnimeUploadService` Android foreground data-sync service and persistent upload notification.
+- Adds a `SharedPreferences`-backed queue in `BitAnimeDriveManager`, with task metadata, progress, errors, retry count and resumable-session URL.
+- Moves upload processing to a dedicated background executor and makes Activity shutdown non-cancelling so the service-owned upload worker can continue.
+- Restores interrupted upload tasks and exposes queue state, Retry / Resume and finished-task cleanup through the native bridge.
+- Uses Google Drive's HTTP 308 acknowledged `Range` to resume from the server-confirmed byte offset.
+- Tracks uploaded / total bytes, percentage, smoothed speed and estimated time remaining, and updates the foreground notification.
+- Adds an upload-panel minimize control and floating progress pill.
+- Adds `updateVirtualGridWindow()` for windowed poster-card rendering.
+- Adds overlay cleanup and scroll-lock synchronization, tab-switch cleanup, Android Back priority and swipe-down closing for Cloud / Download sheets.
+- Adds an episode-loading / buffering overlay with a slow-network message.
+- Adds Android 13+ notification permission handling and a native push-notification bridge.
+- Adds `file://` path normalization for local-vault deletion.
 
-## Compatibility and signing
+## Build and signing
 
-- Keeps `applicationId` at `com.bitanime.pro`.
-- Uses the existing protected GitHub Actions signing secrets and keystore. No new keystore is created or added to source.
-- The workflow verifies the produced APK package/version and runs `apksigner verify --print-certs` on the Release APK.
+- Keeps the Android package identity at `com.bitanime.pro`.
+- Builds Debug and Release APKs using Java 17 / Gradle 8.11.1 / Android SDK 35.
+- Verifies APK package/version metadata and Release APK signature with `apksigner`.
+- Uses the existing protected GitHub Actions signing secrets and existing keystore; no new keystore is created or committed.
 
-## Known limitations of the exact supplied workflow
+## Device-test requirements
 
-- The foreground service calls `BitAnimeDriveManager.resumePersistedQueueFromService()`, but the attached workflow does not implement a full persistent upload-task queue, a queue worker, or verified process-death resume/retry handling.
-- The attached workflow does not implement per-upload live speed / ETA or a `SharedPreferences` queue with task restoration.
-- The attached workflow does not implement the `updateVirtualGridWindow()` list-virtualization function.
-- The attached workflow does not implement the series `X/Y episodes downloaded` counter and live download speed / ETA.
-- Native push-notification permission and a notification bridge are added, but no complete Read/Unread notification drawer, “Mark all as read”, or swipe-to-delete inbox is implemented here.
-- The episode loading percentage is derived from media loading / buffered duration events, not confirmed network bytes.
-- There is no named `VerifyBitAnimeKey` step or explicit expected-SHA-1 assertion in the supplied YAML. The final certificate fingerprint must be checked independently from the build output.
+CI PASS confirms only the checks executed by this workflow. Validate background upload after closing the Activity, reconnect / resume after network interruption, restored upload state after reopening the app, scrolling, playback, permanent Cloud delete, local download delete and OTA update on the target Android phone.
 
-CI PASS means the workflow build and its stated verification steps succeeded; it is not a substitute for real-device scrolling, upload, process-termination, download, delete, notification, and OTA-install tests.
+The supplied workflow adds native notification permission and push-notification support, but it does not implement a complete Read / Unread notification drawer, “Mark all as read”, or swipe-to-delete inbox. It also does not add the series “X/Y episodes downloaded” counter with live download speed / ETA. Those should not be considered delivered by this build.

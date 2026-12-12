@@ -115,7 +115,7 @@ jobs:
           java_dir = Path("android/app/src/main/java/com/bitanime/pro")
           up_svc = java_dir / "BitAnimeUploadService.java"
           if not up_svc.exists():
-              up_svc.write_text('''package com.bitanime.pro;
+              up_svc.write_text("""package com.bitanime.pro;
 
           import android.app.Notification;
           import android.app.NotificationChannel;
@@ -212,7 +212,7 @@ jobs:
 
               @Nullable @Override public IBinder onBind(Intent intent) { return null; }
           }
-          ''', encoding="utf-8")
+          """, encoding="utf-8")
 
           # 4. Ensure BitAnimeHybridPlayer has audioBoostLevel (zero boostPercent)
           hp_p = java_dir / "BitAnimeHybridPlayer.java"
@@ -220,7 +220,641 @@ jobs:
           hp = hp.replace("Math.min(200, Math.round(100 * (1f + boostPercent / 100f)))", "(100 + audioBoostLevel * 50)")
           hp_p.write_text(hp, encoding="utf-8")
 
-          # 5. Add Android 13+ POST_NOTIFICATIONS permission, native push alerts & deep-link tap in MainActivity.java
+          # 5. Full Background Upload Queue Integration in BitAnimeDriveManager.java
+          dm_p = java_dir / "BitAnimeDriveManager.java"
+          dm = dm_p.read_text(encoding="utf-8")
+          if "resumePersistedQueueFromService" not in dm:
+              dm = dm.replace(
+                  "import android.content.Intent;",
+                  "import android.content.Context;\nimport android.content.Intent;\nimport android.content.SharedPreferences;\nimport android.os.Process;",
+                  1
+              )
+              dm = dm.replace(
+                  "    private final Activity activity;\n    private final Callbacks callbacks;",
+                  """    private static final String PREFS_UPLOAD_QUEUE = "bitanime_upload_queue_v1518";
+              private static final String KEY_QUEUE_JSON = "queue_tasks_json";
+              private static final Object QUEUE_LOCK = new Object();
+              private static final ExecutorService BG_UPLOAD_POOL = Executors.newSingleThreadExecutor(r -> {
+                  Thread t = new Thread(() -> { try { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); } catch (Exception ignored) {} r.run(); }, "BitAnime-BG-Upload");
+                  return t;
+              });
+              private static final AtomicBoolean BG_WORKER_ACTIVE = new AtomicBoolean(false);
+              private static final AtomicBoolean BG_CANCEL_ALL = new AtomicBoolean(false);
+              private static volatile BitAnimeDriveManager activeUiInstance = null;
+
+              private final Activity activity;
+              private final Context appContext;
+              private final Callbacks callbacks;""",
+                  1
+              )
+              dm = dm.replace(
+                  """    public BitAnimeDriveManager(@NonNull Activity activity, @NonNull Callbacks callbacks) {
+                  this.activity = activity;
+                  this.callbacks = callbacks;
+                  initSignInClient();
+              }""",
+                  """    public BitAnimeDriveManager(@NonNull Activity activity, @NonNull Callbacks callbacks) {
+                  this.activity = activity;
+                  this.appContext = activity.getApplicationContext();
+                  this.callbacks = callbacks;
+                  activeUiInstance = this;
+                  initSignInClient();
+                  normalizeInterruptedTasksOnBoot(this.appContext);
+              }""",
+                  1
+              )
+
+              up_start = dm.find("    private void uploadSelectedVideosAsync(@NonNull List<Uri> uris, @NonNull String rootFolderName) {")
+              up_end = dm.find("    private String findOrCreateFolder(", up_start)
+              assert up_start > 0 and up_end > up_start, "uploadSelectedVideosAsync bounds not found"
+
+              bg_engine = """    public static void resumePersistedQueueFromService(@NonNull Context ctx) {
+                  startBackgroundQueueWorker(ctx.getApplicationContext());
+              }
+
+              public String getUploadQueueStateJson() {
+                  return readQueueSnapshotJson(appContext);
+              }
+
+              public boolean retryOrResumeUploads(@Nullable String taskId) {
+                  synchronized (QUEUE_LOCK) {
+                      JSONArray arr = loadQueueArrayLocked(appContext);
+                      boolean changed = false;
+                      for (int i = 0; i < arr.length(); i++) {
+                          JSONObject t = arr.optJSONObject(i);
+                          if (t == null) continue;
+                          String id = t.optString("taskId", "");
+                          String st = t.optString("status", "");
+                          boolean targetAll = (taskId == null || taskId.trim().isEmpty());
+                          if ((targetAll && ("failed".equals(st) || "paused".equals(st) || "cancelled".equals(st))) || (!targetAll && taskId.trim().equals(id))) {
+                              try { t.put("status", "queued"); t.put("errorMessage", ""); t.put("updatedAt", System.currentTimeMillis()); changed = true; } catch (Exception ignored) {}
+                          }
+                      }
+                      if (changed) saveQueueArrayLocked(appContext, arr);
+                  }
+                  BG_CANCEL_ALL.set(false);
+                  cancelUploadFlag.set(false);
+                  BitAnimeUploadService.startOrUpdate(appContext, "Resuming Cloud Upload", "Preparing resumable upload…", 0, true);
+                  startBackgroundQueueWorker(appContext);
+                  broadcastQueueSnapshot(appContext, "sync", "Resuming upload queue…");
+                  return true;
+              }
+
+              public boolean clearCompletedOrFailedUploads(boolean includeFailed) {
+                  synchronized (QUEUE_LOCK) {
+                      JSONArray arr = loadQueueArrayLocked(appContext);
+                      JSONArray next = new JSONArray();
+                      for (int i = 0; i < arr.length(); i++) {
+                          JSONObject t = arr.optJSONObject(i);
+                          if (t == null) continue;
+                          String st = t.optString("status", "");
+                          if ("completed".equals(st) || "duplicate".equals(st) || (includeFailed && ("failed".equals(st) || "cancelled".equals(st)))) continue;
+                          next.put(t);
+                      }
+                      saveQueueArrayLocked(appContext, next);
+                  }
+                  broadcastQueueSnapshot(appContext, "sync", "Cleared finished upload items.");
+                  return true;
+              }
+
+              public void cancelAllBackgroundUploads() {
+                  BG_CANCEL_ALL.set(true);
+                  cancelUploadFlag.set(true);
+                  synchronized (QUEUE_LOCK) {
+                      JSONArray arr = loadQueueArrayLocked(appContext);
+                      for (int i = 0; i < arr.length(); i++) {
+                          JSONObject t = arr.optJSONObject(i);
+                          if (t == null) continue;
+                          String st = t.optString("status", "");
+                          if ("queued".equals(st) || "uploading".equals(st)) {
+                              try {
+                                  t.put("status", "paused");
+                                  t.put("errorMessage", "Paused by user — tap Resume to continue from saved offset.");
+                                  t.put("updatedAt", System.currentTimeMillis());
+                              } catch (Exception ignored) {}
+                          }
+                      }
+                      saveQueueArrayLocked(appContext, arr);
+                  }
+                  BitAnimeUploadService.stopServiceSafe(appContext);
+                  broadcastQueueSnapshot(appContext, "cancelled", "Upload paused. Tap Resume anytime to continue.");
+              }
+
+              private static void normalizeInterruptedTasksOnBoot(@NonNull Context ctx) {
+                  if (BG_WORKER_ACTIVE.get()) return;
+                  boolean hasResumable = false;
+                  synchronized (QUEUE_LOCK) {
+                      JSONArray arr = loadQueueArrayLocked(ctx);
+                      boolean dirty = false;
+                      for (int i = 0; i < arr.length(); i++) {
+                          JSONObject t = arr.optJSONObject(i);
+                          if (t == null) continue;
+                          String st = t.optString("status", "");
+                          if ("uploading".equals(st) || "queued".equals(st)) {
+                              try {
+                                  t.put("status", "paused");
+                                  long up = t.optLong("uploadedBytes", 0L);
+                                  long tot = t.optLong("totalBytes", 0L);
+                                  t.put("errorMessage", up > 0 ? ("Interrupted at " + formatBytesStatic(up) + (tot > 0 ? " / " + formatBytesStatic(tot) : "") + " — tap Resume.") : "Interrupted — tap Resume to upload.");
+                                  t.put("updatedAt", System.currentTimeMillis());
+                                  dirty = true;
+                                  hasResumable = true;
+                              } catch (Exception ignored) {}
+                          } else if ("failed".equals(st) || "paused".equals(st)) {
+                              hasResumable = true;
+                          }
+                      }
+                      if (dirty) saveQueueArrayLocked(ctx, arr);
+                  }
+                  if (hasResumable) broadcastQueueSnapshot(ctx, "restored", "Restored previous upload queue state.");
+              }
+
+              private static String getFreshAccessTokenBg(@NonNull Context ctx, boolean forceRefresh, @Nullable String oldToken) throws Exception {
+                  GoogleSignInAccount acc = GoogleSignIn.getLastSignedInAccount(ctx.getApplicationContext());
+                  if (acc == null || acc.getAccount() == null) throw new IllegalStateException("Google Drive is not connected. Open BitAnime and tap Connect Drive.");
+                  if (forceRefresh && oldToken != null && !oldToken.isEmpty()) {
+                      try { GoogleAuthUtil.clearToken(ctx.getApplicationContext(), oldToken); } catch (Exception ignored) {}
+                  }
+                  String tok = GoogleAuthUtil.getToken(ctx.getApplicationContext(), acc.getAccount(), OAUTH_SCOPE_STR);
+                  if (tok == null || tok.trim().isEmpty()) throw new IllegalStateException("Empty OAuth token.");
+                  return tok.trim();
+              }
+
+              private void uploadSelectedVideosAsync(@NonNull List<Uri> uris, @NonNull String rootFolderName) {
+                  BG_CANCEL_ALL.set(false);
+                  cancelUploadFlag.set(false);
+                  final Context ctx = this.appContext;
+                  final String folderName = (rootFolderName != null && !rootFolderName.trim().isEmpty()) ? rootFolderName.trim() : "BITANIME CLOUD";
+
+                  BG_UPLOAD_POOL.execute(() -> {
+                      synchronized (QUEUE_LOCK) {
+                          JSONArray arr = loadQueueArrayLocked(ctx);
+                          JSONArray cleaned = new JSONArray();
+                          long cutoff = System.currentTimeMillis() - 10L * 60L * 1000L;
+                          for (int i = 0; i < arr.length(); i++) {
+                              JSONObject old = arr.optJSONObject(i);
+                              if (old == null) continue;
+                              String st = old.optString("status", "");
+                              if (("completed".equals(st) || "duplicate".equals(st)) && old.optLong("updatedAt", 0L) < cutoff) continue;
+                              cleaned.put(old);
+                          }
+                          for (int idx = 0; idx < uris.size(); idx++) {
+                              Uri uri = uris.get(idx);
+                              if (uri == null) continue;
+                              try { ctx.getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+                              String fileName = queryDisplayNameBg(ctx, uri, "Episode_" + (idx + 1) + ".mp4");
+                              long fileSize = queryFileSizeBg(ctx, uri);
+                              String mimeType = resolveVideoMime(fileName, ctx.getContentResolver().getType(uri));
+                              ParsedEpisode ep = parseFilename(fileName);
+                              try {
+                                  JSONObject task = new JSONObject();
+                                  task.put("taskId", "up_" + System.currentTimeMillis() + "_" + idx + "_" + UUID.randomUUID().toString().substring(0, 6));
+                                  task.put("uriString", uri.toString());
+                                  task.put("fileName", fileName);
+                                  task.put("mimeType", mimeType);
+                                  task.put("animeTitle", ep.animeTitle);
+                                  task.put("seasonNum", ep.seasonNum);
+                                  task.put("partNum", ep.partNum);
+                                  task.put("epNum", ep.epNum);
+                                  task.put("sTag", ep.seasonTag);
+                                  task.put("epTag", ep.epTag);
+                                  task.put("dedupKey", ep.dedupKey);
+                                  task.put("rootFolderName", folderName);
+                                  task.put("totalBytes", Math.max(0L, fileSize));
+                                  task.put("uploadedBytes", 0L);
+                                  task.put("percent", 0);
+                                  task.put("speedBps", 0L);
+                                  task.put("etaSeconds", -1L);
+                                  task.put("resumableSessionUri", "");
+                                  task.put("status", "queued");
+                                  task.put("errorMessage", "");
+                                  task.put("retryCount", 0);
+                                  task.put("updatedAt", System.currentTimeMillis());
+                                  cleaned.put(task);
+                              } catch (Exception ignored) {}
+                          }
+                          saveQueueArrayLocked(ctx, cleaned);
+                      }
+                      BitAnimeUploadService.startOrUpdate(ctx, "BitAnime Cloud Upload", "Starting background upload…", 0, true);
+                      broadcastQueueSnapshot(ctx, "queued", "Queued " + uris.size() + " video(s) for background upload…");
+                      startBackgroundQueueWorker(ctx);
+                  });
+              }
+
+              private static void startBackgroundQueueWorker(@NonNull Context ctx) {
+                  if (!BG_WORKER_ACTIVE.compareAndSet(false, true)) return;
+                  BG_UPLOAD_POOL.execute(() -> {
+                      String token = "";
+                      Map<String, String> folderCache = new HashMap<>();
+                      Set<String> existingDedupKeys = new HashSet<>();
+                      boolean initializedDrive = false;
+                      int completedInSession = 0;
+                      try {
+                          while (!BG_CANCEL_ALL.get()) {
+                              JSONObject nextTask = null;
+                              int activeBatchTotal = 0, activeBatchDone = 0;
+                              synchronized (QUEUE_LOCK) {
+                                  JSONArray arr = loadQueueArrayLocked(ctx);
+                                  for (int i = 0; i < arr.length(); i++) {
+                                      JSONObject it = arr.optJSONObject(i);
+                                      if (it == null) continue;
+                                      String st = it.optString("status", "");
+                                      if (!"paused".equals(st) && !"failed".equals(st) && !"cancelled".equals(st)) {
+                                          activeBatchTotal++;
+                                          if ("completed".equals(st) || "duplicate".equals(st)) activeBatchDone++;
+                                      }
+                                      if (nextTask == null && "queued".equals(st)) nextTask = it;
+                                  }
+                              }
+                              if (nextTask == null) break;
+
+                              String taskId = nextTask.optString("taskId", "");
+                              String uriStr = nextTask.optString("uriString", "");
+                              String fileName = nextTask.optString("fileName", "Episode.mp4");
+                              String mimeType = nextTask.optString("mimeType", "video/mp4");
+                              String animeTitle = nextTask.optString("animeTitle", "Anime");
+                              int seasonNum = Math.max(1, nextTask.optInt("seasonNum", 1));
+                              int partNum = Math.max(0, nextTask.optInt("partNum", 0));
+                              int epNum = Math.max(1, nextTask.optInt("epNum", 1));
+                              String sTag = nextTask.optString("sTag", "Season 01");
+                              String epTag = nextTask.optString("epTag", "S01E01");
+                              String dedupKey = nextTask.optString("dedupKey", "");
+                              String rootFolderName = nextTask.optString("rootFolderName", "BITANIME CLOUD");
+                              long knownSize = nextTask.optLong("totalBytes", 0L);
+
+                              updateTaskFields(ctx, taskId, obj -> { obj.put("status", "uploading"); obj.put("errorMessage", ""); obj.put("updatedAt", System.currentTimeMillis()); });
+                              broadcastQueueSnapshot(ctx, "uploading", "Preparing " + animeTitle + " " + epTag + "…");
+
+                              try {
+                                  token = getFreshAccessTokenBg(ctx, false, token);
+                                  if (!initializedDrive) {
+                                      JSONArray existing = fetchManagedEpisodesBg(token);
+                                      for (int i = 0; i < existing.length(); i++) {
+                                          JSONObject it = existing.optJSONObject(i);
+                                          if (it != null) existingDedupKeys.add(it.optString("dedupKey", ""));
+                                      }
+                                      initializedDrive = true;
+                                  }
+                                  if (!dedupKey.isEmpty() && existingDedupKeys.contains(dedupKey)) {
+                                      updateTaskFields(ctx, taskId, obj -> { obj.put("status", "duplicate"); obj.put("percent", 100); obj.put("speedBps", 0L); obj.put("etaSeconds", 0L); obj.put("updatedAt", System.currentTimeMillis()); });
+                                      broadcastQueueSnapshot(ctx, "duplicate", "Duplicate skipped: " + animeTitle + " " + epTag);
+                                      continue;
+                                  }
+
+                                  String rootKey = "R:" + rootFolderName;
+                                  String rootFolderId = folderCache.get(rootKey);
+                                  if (rootFolderId == null) { rootFolderId = findOrCreateFolderBg(token, rootFolderName, null); folderCache.put(rootKey, rootFolderId); }
+                                  String animeKey = rootKey + "/A:" + animeTitle.toLowerCase(Locale.US);
+                                  String animeFolderId = folderCache.get(animeKey);
+                                  if (animeFolderId == null) { animeFolderId = findOrCreateFolderBg(token, animeTitle, rootFolderId); folderCache.put(animeKey, animeFolderId); }
+                                  String seasonKey = animeKey + "/" + sTag;
+                                  String seasonFolderId = folderCache.get(seasonKey);
+                                  if (seasonFolderId == null) { seasonFolderId = findOrCreateFolderBg(token, sTag, animeFolderId); folderCache.put(seasonKey, seasonFolderId); }
+
+                                  ParsedEpisode epObj = new ParsedEpisode(animeTitle, seasonNum, partNum, epNum, "Movie".equalsIgnoreCase(sTag), false, fileName, fileName);
+                                  boolean ok = false;
+                                  Exception lastEx = null;
+                                  for (int attempt = 0; attempt < 3 && !BG_CANCEL_ALL.get(); attempt++) {
+                                      try {
+                                          if (attempt > 0) { token = getFreshAccessTokenBg(ctx, attempt >= 2, token); Thread.sleep(1500L * attempt); }
+                                          ok = resumableUploadTaskBg(ctx, token, taskId, Uri.parse(uriStr), fileName, mimeType, knownSize, seasonFolderId, epObj, activeBatchDone + 1, Math.max(1, activeBatchTotal));
+                                          if (ok) break;
+                                      } catch (Exception tryEx) {
+                                          lastEx = tryEx;
+                                          String msg = safeMsg(tryEx);
+                                          if (msg.contains("not connected") || msg.contains("permission") || msg.contains("Cannot read")) break;
+                                      }
+                                  }
+
+                                  if (ok) {
+                                      if (!dedupKey.isEmpty()) existingDedupKeys.add(dedupKey);
+                                      completedInSession++;
+                                      updateTaskFields(ctx, taskId, obj -> {
+                                          obj.put("status", "completed"); obj.put("percent", 100);
+                                          obj.put("uploadedBytes", Math.max(obj.optLong("totalBytes", 0L), obj.optLong("uploadedBytes", 0L)));
+                                          obj.put("speedBps", 0L); obj.put("etaSeconds", 0L); obj.put("resumableSessionUri", ""); obj.put("errorMessage", "");
+                                          obj.put("updatedAt", System.currentTimeMillis());
+                                      });
+                                      broadcastQueueSnapshot(ctx, "item_done", "Uploaded: " + animeTitle + " " + epTag + " ✓");
+                                  } else if (BG_CANCEL_ALL.get()) {
+                                      break;
+                                  } else {
+                                      String errReason = lastEx != null ? safeMsg(lastEx) : "Network interruption during upload";
+                                      updateTaskFields(ctx, taskId, obj -> {
+                                          obj.put("status", "failed"); obj.put("speedBps", 0L); obj.put("etaSeconds", -1L);
+                                          obj.put("retryCount", obj.optInt("retryCount", 0) + 1);
+                                          obj.put("errorMessage", "Upload failed: " + errReason + " — tap Retry to resume.");
+                                          obj.put("updatedAt", System.currentTimeMillis());
+                                      });
+                                      broadcastQueueSnapshot(ctx, "item_error", "Failed: " + fileName + " (" + errReason + ")");
+                                  }
+                              } catch (Exception fatalEx) {
+                                  String errReason = safeMsg(fatalEx);
+                                  updateTaskFields(ctx, taskId, obj -> {
+                                      obj.put("status", "failed"); obj.put("speedBps", 0L); obj.put("etaSeconds", -1L);
+                                      obj.put("errorMessage", "Upload error: " + errReason + " — tap Retry to resume.");
+                                      obj.put("updatedAt", System.currentTimeMillis());
+                                  });
+                                  broadcastQueueSnapshot(ctx, "item_error", "Error: " + fileName + " — " + errReason);
+                              }
+                          }
+                      } finally {
+                          BG_WORKER_ACTIVE.set(false);
+                          BitAnimeUploadService.stopServiceSafe(ctx);
+                          broadcastQueueSnapshot(ctx, BG_CANCEL_ALL.get() ? "cancelled" : "complete", BG_CANCEL_ALL.get() ? "Upload paused." : "Background upload queue finished.");
+                          BitAnimeDriveManager inst = activeUiInstance;
+                          if (inst != null && completedInSession > 0) inst.syncLibraryAsync(inst.currentRootFolder);
+                      }
+                  });
+              }
+
+              private static boolean resumableUploadTaskBg(@NonNull Context ctx, @NonNull String token, @NonNull String taskId, @NonNull Uri uri, @NonNull String fileName, @NonNull String mimeType, long knownSize, @NonNull String parentFolderId, @NonNull ParsedEpisode ep, int itemIndex, int itemTotal) throws Exception {
+                  String uploadUri = "";
+                  long offset = 0L;
+                  synchronized (QUEUE_LOCK) {
+                      JSONArray arr = loadQueueArrayLocked(ctx);
+                      for (int i = 0; i < arr.length(); i++) {
+                          JSONObject it = arr.optJSONObject(i);
+                          if (it != null && taskId.equals(it.optString("taskId", ""))) {
+                              uploadUri = it.optString("resumableSessionUri", "");
+                              offset = Math.max(0L, it.optLong("uploadedBytes", 0L));
+                              break;
+                          }
+                      }
+                  }
+                  if (!uploadUri.isEmpty()) {
+                      long srvOff = queryResumableServerOffsetBg(uploadUri, knownSize);
+                      if (srvOff >= 0L) offset = srvOff;
+                      else { uploadUri = ""; offset = 0L; }
+                  }
+                  if (uploadUri.isEmpty()) {
+                      JSONObject meta = new JSONObject();
+                      meta.put("name", fileName);
+                      meta.put("parents", new JSONArray(Collections.singletonList(parentFolderId)));
+                      JSONObject props = new JSONObject();
+                      props.put("bitanimeManaged", "1"); props.put("animeTitle", ep.animeTitle);
+                      props.put("seasonNum", String.valueOf(ep.seasonNum)); props.put("partNum", String.valueOf(ep.partNum));
+                      props.put("epNum", String.valueOf(ep.epNum)); props.put("dedupKey", ep.dedupKey);
+                      meta.put("appProperties", props);
+
+                      HttpURLConnection init = (HttpURLConnection) new URL(DRIVE_UPLOAD_FILES).openConnection();
+                      init.setRequestMethod("POST"); init.setDoOutput(true); init.setConnectTimeout(15000); init.setReadTimeout(20000);
+                      init.setRequestProperty("Authorization", "Bearer " + token);
+                      init.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                      init.setRequestProperty("X-Upload-Content-Type", mimeType);
+                      if (knownSize > 0) init.setRequestProperty("X-Upload-Content-Length", String.valueOf(knownSize));
+                      try (OutputStream os = init.getOutputStream()) { os.write(meta.toString().getBytes(StandardCharsets.UTF_8)); }
+                      int initCode = init.getResponseCode();
+                      uploadUri = init.getHeaderField("Location");
+                      String initBody = readStreamText(initCode >= 200 && initCode < 300 ? init.getInputStream() : init.getErrorStream());
+                      init.disconnect();
+                      if (initCode < 200 || initCode >= 300 || uploadUri == null || uploadUri.trim().isEmpty()) throw new Exception("Drive init HTTP " + initCode + ": " + initBody);
+                      final String savedUri = uploadUri.trim();
+                      updateTaskFields(ctx, taskId, obj -> obj.put("resumableSessionUri", savedUri));
+                  }
+
+                  byte[] chunkBuf = new byte[CHUNK_SIZE_BYTES];
+                  try (InputStream rawIn = ctx.getContentResolver().openInputStream(uri)) {
+                      if (rawIn == null) throw new Exception("Cannot read selected video file (please reselect).");
+                      BufferedInputStream bis = new BufferedInputStream(rawIn, 256 * 1024);
+                      long toSkip = offset;
+                      while (toSkip > 0L) {
+                          long sk = bis.skip(toSkip);
+                          if (sk <= 0L) { if (bis.read() == -1) break; sk = 1L; }
+                          toSkip -= sk;
+                      }
+                      double emaSpeedBps = 0.0;
+                      long lastUiEmitMs = 0L;
+                      while (!BG_CANCEL_ALL.get()) {
+                          int chunkRead = readFullChunk(bis, chunkBuf);
+                          if (chunkRead <= 0) return offset > 0L;
+                          boolean isLast = (knownSize > 0 && (offset + chunkRead) >= knownSize) || (chunkRead < CHUNK_SIZE_BYTES);
+                          long endByte = offset + chunkRead - 1;
+                          String totalStr = isLast ? String.valueOf(offset + chunkRead) : (knownSize > 0 ? String.valueOf(knownSize) : "*");
+
+                          HttpURLConnection put = (HttpURLConnection) new URL(uploadUri).openConnection();
+                          put.setRequestMethod("PUT"); put.setDoOutput(true); put.setFixedLengthStreamingMode(chunkRead);
+                          put.setConnectTimeout(20000); put.setReadTimeout(90000);
+                          put.setRequestProperty("Authorization", "Bearer " + token);
+                          put.setRequestProperty("Content-Type", mimeType);
+                          put.setRequestProperty("Content-Range", "bytes " + offset + "-" + endByte + "/" + totalStr);
+
+                          long chunkStartMs = System.currentTimeMillis();
+                          int subOffset = 0;
+                          try (OutputStream os = new BufferedOutputStream(put.getOutputStream(), 256 * 1024)) {
+                              while (subOffset < chunkRead && !BG_CANCEL_ALL.get()) {
+                                  int step = Math.min(256 * 1024, chunkRead - subOffset);
+                                  os.write(chunkBuf, subOffset, step);
+                                  subOffset += step;
+                                  long nowMs = System.currentTimeMillis();
+                                  if ((nowMs - lastUiEmitMs) >= 380L) {
+                                      long elapsedMs = Math.max(1L, nowMs - chunkStartMs);
+                                      double instBps = (subOffset * 1000.0) / elapsedMs;
+                                      emaSpeedBps = emaSpeedBps <= 0.0 ? instBps : (0.35 * instBps + 0.65 * emaSpeedBps);
+                                      long curUp = offset + subOffset;
+                                      int pct = knownSize > 0 ? (int) Math.min(99L, Math.max(1L, (curUp * 100L) / knownSize)) : 50;
+                                      long rem = knownSize > curUp ? (knownSize - curUp) : 0L;
+                                      long eta = (emaSpeedBps > 1024.0 && rem > 0L) ? Math.round(rem / emaSpeedBps) : -1L;
+                                      final long fUp = curUp, fSpd = Math.round(emaSpeedBps), fEta = eta;
+                                      final int fPct = pct;
+                                      updateTaskFields(ctx, taskId, obj -> { obj.put("uploadedBytes", fUp); obj.put("percent", fPct); obj.put("speedBps", fSpd); obj.put("etaSeconds", fEta); obj.put("updatedAt", nowMs); });
+                                      String nTxt = fPct + "% · " + formatBytesStatic(fUp) + (knownSize > 0 ? " / " + formatBytesStatic(knownSize) : "") + (fSpd > 0 ? " · " + formatBytesStatic(fSpd) + "/s" : "");
+                                      BitAnimeUploadService.startOrUpdate(ctx, "Uploading " + ep.animeTitle + " " + ep.epTag, nTxt, fPct, false);
+                                      broadcastQueueSnapshot(ctx, "uploading", "Uploading " + itemIndex + "/" + itemTotal + ": " + ep.animeTitle + " " + ep.epTag);
+                                      lastUiEmitMs = nowMs;
+                                  }
+                              }
+                              os.flush();
+                          }
+                          if (BG_CANCEL_ALL.get()) { put.disconnect(); return false; }
+                          int code = put.getResponseCode();
+                          String rangeHeader = put.getHeaderField("Range");
+                          if (code == 200 || code == 201) { put.disconnect(); return true; }
+                          else if (code == 308) {
+                              put.disconnect();
+                              offset = parseRangeEnd(rangeHeader, endByte) + 1;
+                              final long fAck = offset;
+                              final int fPct = knownSize > 0 ? (int) Math.min(99L, Math.max(1L, (fAck * 100L) / knownSize)) : 50;
+                              updateTaskFields(ctx, taskId, obj -> { obj.put("uploadedBytes", fAck); obj.put("percent", fPct); obj.put("updatedAt", System.currentTimeMillis()); });
+                          } else {
+                              String errText = readStreamText(put.getErrorStream());
+                              put.disconnect();
+                              throw new Exception("Chunk HTTP " + code + ": " + errText);
+                          }
+                      }
+                  }
+                  return false;
+              }
+
+              private static long queryResumableServerOffsetBg(@NonNull String uploadUri, long knownSize) {
+                  HttpURLConnection probe = null;
+                  try {
+                      probe = (HttpURLConnection) new URL(uploadUri).openConnection();
+                      probe.setRequestMethod("PUT"); probe.setDoOutput(true); probe.setFixedLengthStreamingMode(0);
+                      probe.setConnectTimeout(12000); probe.setReadTimeout(15000);
+                      probe.setRequestProperty("Content-Range", "bytes */" + (knownSize > 0 ? String.valueOf(knownSize) : "*"));
+                      if (probe.getResponseCode() == 308) {
+                          String r = probe.getHeaderField("Range");
+                          return (r != null && r.contains("-")) ? (parseRangeEnd(r, -1L) + 1L) : 0L;
+                      }
+                  } catch (Exception ignored) {}
+                  finally { if (probe != null) try { probe.disconnect(); } catch (Exception ignored) {} }
+                  return -1L;
+              }
+
+              private interface TaskMutator { void mutate(JSONObject obj) throws Exception; }
+              private static void updateTaskFields(@NonNull Context ctx, @NonNull String taskId, @NonNull TaskMutator mut) {
+                  synchronized (QUEUE_LOCK) {
+                      JSONArray arr = loadQueueArrayLocked(ctx);
+                      for (int i = 0; i < arr.length(); i++) {
+                          JSONObject it = arr.optJSONObject(i);
+                          if (it != null && taskId.equals(it.optString("taskId", ""))) {
+                              try { mut.mutate(it); } catch (Exception ignored) {}
+                              break;
+                          }
+                      }
+                      saveQueueArrayLocked(ctx, arr);
+                  }
+              }
+              private static JSONArray loadQueueArrayLocked(@NonNull Context ctx) {
+                  try {
+                      SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE);
+                      return new JSONArray(sp.getString(KEY_QUEUE_JSON, "[]"));
+                  } catch (Exception e) { return new JSONArray(); }
+              }
+              private static void saveQueueArrayLocked(@NonNull Context ctx, @NonNull JSONArray arr) {
+                  try { ctx.getApplicationContext().getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE).edit().putString(KEY_QUEUE_JSON, arr.toString()).apply(); } catch (Exception ignored) {}
+              }
+              private static String readQueueSnapshotJson(@NonNull Context ctx) {
+                  synchronized (QUEUE_LOCK) {
+                      JSONArray arr = loadQueueArrayLocked(ctx);
+                      long totalBytesAll = 0L, uploadedBytesAll = 0L, activeSpeedBps = 0L;
+                      int totalCount = arr.length(), completedCount = 0, failedCount = 0, activeCount = 0;
+                      JSONObject activeTask = null;
+                      for (int i = 0; i < arr.length(); i++) {
+                          JSONObject t = arr.optJSONObject(i);
+                          if (t == null) continue;
+                          String st = t.optString("status", "");
+                          long tb = Math.max(0L, t.optLong("totalBytes", 0L)), ub = Math.max(0L, t.optLong("uploadedBytes", 0L));
+                          totalBytesAll += tb;
+                          if ("completed".equals(st) || "duplicate".equals(st)) { completedCount++; uploadedBytesAll += Math.max(tb, ub); }
+                          else {
+                              uploadedBytesAll += ub;
+                              if ("failed".equals(st) || "paused".equals(st)) failedCount++;
+                              else { activeCount++; if ("uploading".equals(st) || activeTask == null) { activeTask = t; if ("uploading".equals(st)) activeSpeedBps = Math.max(0L, t.optLong("speedBps", 0L)); } }
+                          }
+                      }
+                      int overallPct = totalBytesAll > 0L ? (int) Math.min(100L, Math.max(0L, (uploadedBytesAll * 100L) / totalBytesAll)) : (totalCount > 0 ? Math.round((completedCount * 100f) / totalCount) : 0);
+                      long remBytes = Math.max(0L, totalBytesAll - uploadedBytesAll);
+                      long overallEtaSec = (activeSpeedBps > 1024L && remBytes > 0L) ? Math.round((double) remBytes / activeSpeedBps) : -1L;
+                      JSONObject snap = new JSONObject();
+                      try {
+                          snap.put("tasks", arr); snap.put("totalCount", totalCount); snap.put("completedCount", completedCount);
+                          snap.put("failedCount", failedCount); snap.put("activeCount", activeCount);
+                          snap.put("isRunning", BG_WORKER_ACTIVE.get() || activeCount > 0);
+                          snap.put("overallPercent", overallPct); snap.put("uploadedBytes", uploadedBytesAll);
+                          snap.put("totalBytes", totalBytesAll); snap.put("speedBps", activeSpeedBps); snap.put("etaSeconds", overallEtaSec);
+                          if (activeTask != null) snap.put("activeTask", activeTask);
+                      } catch (Exception ignored) {}
+                      return snap.toString();
+                  }
+              }
+              private static void broadcastQueueSnapshot(@NonNull Context ctx, @NonNull String state, @NonNull String message) {
+                  BitAnimeDriveManager inst = activeUiInstance;
+                  if (inst == null) return;
+                  try {
+                      JSONObject snap = new JSONObject(readQueueSnapshotJson(ctx));
+                      snap.put("state", state); snap.put("message", message);
+                      snap.put("percent", snap.optInt("overallPercent", 0));
+                      snap.put("current", Math.min(snap.optInt("totalCount", 0), snap.optInt("completedCount", 0) + (snap.optInt("activeCount", 0) > 0 ? 1 : 0)));
+                      snap.put("total", snap.optInt("totalCount", 0));
+                      inst.callbacks.onDriveUploadProgress(snap);
+                  } catch (Exception ignored) {}
+              }
+              private static String formatBytesStatic(long bytes) {
+                  if (bytes <= 0L) return "0 MB";
+                  if (bytes >= 1073741824L) return String.format(Locale.US, "%.2f GB", bytes / 1073741824.0);
+                  if (bytes >= 1048576L) return String.format(Locale.US, "%.1f MB", bytes / 1048576.0);
+                  return Math.max(1L, bytes / 1024L) + " KB";
+              }
+              private static String queryDisplayNameBg(@NonNull Context ctx, @NonNull Uri uri, @NonNull String fallback) {
+                  try (Cursor c = ctx.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                      if (c != null && c.moveToFirst()) { String n = c.getString(0); if (n != null && !n.trim().isEmpty()) return n.trim(); }
+                  } catch (Exception ignored) {}
+                  String seg = uri.getLastPathSegment();
+                  return (seg != null && !seg.trim().isEmpty()) ? seg.trim() : fallback;
+              }
+              private static long queryFileSizeBg(@NonNull Context ctx, @NonNull Uri uri) {
+                  try (Cursor c = ctx.getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+                      if (c != null && c.moveToFirst() && !c.isNull(0)) return Math.max(0L, c.getLong(0));
+                  } catch (Exception ignored) {}
+                  return 0L;
+              }
+              private static JSONArray fetchManagedEpisodesBg(@NonNull String token) throws Exception {
+                  String q = "trashed = false and mimeType != 'application/vnd.google-apps.folder' and appProperties has { key='bitanimeManaged' and value='1' }";
+                  String url = DRIVE_API_FILES + "?spaces=drive&pageSize=500&fields=files(id,name,appProperties)&q=" + URLEncoder.encode(q, "UTF-8");
+                  HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                  conn.setRequestMethod("GET"); conn.setConnectTimeout(15000); conn.setReadTimeout(20000);
+                  conn.setRequestProperty("Authorization", "Bearer " + token);
+                  int code = conn.getResponseCode();
+                  String body = readStreamText(code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream());
+                  conn.disconnect();
+                  if (code < 200 || code >= 300) return new JSONArray();
+                  JSONArray files = new JSONObject(body).optJSONArray("files");
+                  JSONArray out = new JSONArray();
+                  if (files != null) {
+                      for (int i = 0; i < files.length(); i++) {
+                          JSONObject f = files.optJSONObject(i);
+                          if (f == null) continue;
+                          JSONObject props = f.optJSONObject("appProperties");
+                          ParsedEpisode p = parseFilename(f.optString("name", ""));
+                          String dKey = (props != null && !props.optString("dedupKey", "").isEmpty()) ? props.optString("dedupKey") : p.dedupKey;
+                          JSONObject it = new JSONObject(); it.put("dedupKey", dKey); out.put(it);
+                      }
+                  }
+                  return out;
+              }
+              private static String findOrCreateFolderBg(@NonNull String token, @NonNull String name, @Nullable String parentId) throws Exception {
+                  String escapedName = name.replace("'", "\\'");
+                  StringBuilder q = new StringBuilder("trashed = false and mimeType = 'application/vnd.google-apps.folder' and name = '").append(escapedName).append("'");
+                  if (parentId != null && !parentId.isEmpty()) q.append(" and '").append(parentId).append("' in parents");
+                  else q.append(" and 'root' in parents");
+                  String searchUrl = DRIVE_API_FILES + "?spaces=drive&pageSize=1&fields=files(id,name)&q=" + URLEncoder.encode(q.toString(), "UTF-8");
+                  HttpURLConnection conn = (HttpURLConnection) new URL(searchUrl).openConnection();
+                  conn.setRequestMethod("GET"); conn.setConnectTimeout(15000); conn.setReadTimeout(20000);
+                  conn.setRequestProperty("Authorization", "Bearer " + token);
+                  int code = conn.getResponseCode();
+                  String body = readStreamText(code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream());
+                  conn.disconnect();
+                  if (code >= 200 && code < 300) {
+                      JSONArray files = new JSONObject(body).optJSONArray("files");
+                      if (files != null && files.length() > 0) { String eid = files.getJSONObject(0).optString("id", ""); if (!eid.isEmpty()) return eid; }
+                  }
+                  JSONObject meta = new JSONObject(); meta.put("name", name); meta.put("mimeType", "application/vnd.google-apps.folder");
+                  if (parentId != null && !parentId.isEmpty()) meta.put("parents", new JSONArray(Collections.singletonList(parentId)));
+                  HttpURLConnection create = (HttpURLConnection) new URL(DRIVE_API_FILES + "?fields=id").openConnection();
+                  create.setRequestMethod("POST"); create.setDoOutput(true); create.setConnectTimeout(15000); create.setReadTimeout(20000);
+                  create.setRequestProperty("Authorization", "Bearer " + token); create.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                  try (OutputStream os = create.getOutputStream()) { os.write(meta.toString().getBytes(StandardCharsets.UTF_8)); }
+                  int cCode = create.getResponseCode();
+                  String cBody = readStreamText(cCode >= 200 && cCode < 300 ? create.getInputStream() : create.getErrorStream());
+                  create.disconnect();
+                  if (cCode < 200 || cCode >= 300) throw new Exception("Folder create HTTP " + cCode + ": " + cBody);
+                  return new JSONObject(cBody).getString("id");
+              }
+
+          """
+              dm = dm[:up_start] + bg_engine + dm[up_end:]
+              ruf_s = dm.find("    private boolean resumableUploadFile(")
+              if ruf_s > 0:
+                  ruf_e = dm.find("\n    private ", ruf_s + 30)
+                  if ruf_e > ruf_s:
+                      dm = dm[:ruf_s] + dm[ruf_e:]
+              dm = dm.replace("    public void cancelUpload() {\n        cancelUploadFlag.set(true);\n    }", "    public void cancelUpload() {\n        cancelAllBackgroundUploads();\n    }", 1)
+              dm = dm.replace("    public void shutdown() {\n        cancelUploadFlag.set(true);", "    public void shutdown() {\n        if (activeUiInstance == this) activeUiInstance = null;", 1)
+              dm_p.write_text(dm, encoding="utf-8")
+
+          # 6. Add Android 13+ POST_NOTIFICATIONS, native push alerts, file:// delete & upload queue bridge in MainActivity.java
           ma_p = java_dir / "MainActivity.java"
           ma = ma_p.read_text(encoding="utf-8")
           if "showNativePushNotification" not in ma:
@@ -232,6 +866,11 @@ jobs:
               ma = ma.replace(
                   "cleanupStaleVaultTempFiles();",
                   "cleanupStaleVaultTempFiles();\n        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 41099); }",
+                  1
+              )
+              ma = ma.replace(
+                  'if (trimmed.startsWith("content://")',
+                  'if (trimmed.startsWith("file://")) { String p = Uri.parse(trimmed).getPath(); if (p != null) trimmed = p; }\n                if (trimmed.startsWith("content://")',
                   1
               )
               ma = ma.replace(
@@ -273,12 +912,27 @@ jobs:
                   }
 
                   @JavascriptInterface
+                  public String driveGetUploadQueueState() {
+                      return driveManager != null ? driveManager.getUploadQueueStateJson() : "{\\"tasks\\":[]}";
+                  }
+
+                  @JavascriptInterface
+                  public boolean driveRetryOrResumeUploads(String taskId) {
+                      return driveManager != null && driveManager.retryOrResumeUploads(taskId);
+                  }
+
+                  @JavascriptInterface
+                  public boolean driveClearFinishedUploads(boolean includeFailed) {
+                      return driveManager != null && driveManager.clearCompletedOrFailedUploads(includeFailed);
+                  }
+
+                  @JavascriptInterface
                   public boolean driveGetStorageQuota() {""",
                   1
               )
               ma_p.write_text(ma, encoding="utf-8")
 
-          # 6. Upgrade index.html: Classic Hero Banner + Overlay/Scroll-Lock/Back/Swipe Fix + Episode Buffering + Notification Drawer + Upload Minimize
+          # 7. Upgrade index.html: Classic Hero Banner + Overlay/Scroll-Lock/Back/Swipe Fix + Episode Buffering + Notification Drawer + Upload Minimize
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
           html = re.sub(r'v151\.[567]\s*·\s*Build\s*19[012]', 'v151.8 · Build 193', html)
@@ -290,17 +944,19 @@ jobs:
           html = re.sub(r'html\.v99 #v99BgStage,\s*html\.v99 #v99BgStage\.v151-hero-169-stage\s*\{[^}]*max-width:\s*576px[^}]*\}', '', html)
 
           # Include Cloud/Pro modals in syncBodyScrollLock()
-          html = html.replace(
-              '"v150DownloadEpisodesModal"',
-              '"v150DownloadEpisodesModal",\n        "v1517CloudAnimeModal",\n        "v1517CloudDeleteModal",\n        "v1518ProUnlockModal"'
-          )
+          if '"v1517CloudAnimeModal"' not in html:
+              html = html.replace(
+                  '"v150DownloadEpisodesModal"',
+                  '"v150DownloadEpisodesModal",\n        "v1517CloudAnimeModal",\n        "v1517CloudDeleteModal",\n        "v1518ProUnlockModal"'
+              )
 
           # Close all overlays before switching bottom nav tabs
-          html = html.replace(
-              'const searchOv = document.getElementById("mobileSearchOverlay");',
-              'if (typeof window.closeAllBitAnimeOverlays === "function") window.closeAllBitAnimeOverlays();\n          const searchOv = document.getElementById("mobileSearchOverlay");',
-              1
-          )
+          if "closeAllBitAnimeOverlays" not in html:
+              html = html.replace(
+                  'const searchOv = document.getElementById("mobileSearchOverlay");',
+                  'if (typeof window.closeAllBitAnimeOverlays === "function") window.closeAllBitAnimeOverlays();\n          const searchOv = document.getElementById("mobileSearchOverlay");',
+                  1
+              )
 
           # Add Episode Buffering Overlay inside #ytVideoStage
           if "v1518EpisodeLoadingOverlay" not in html:
@@ -319,7 +975,7 @@ jobs:
           # Add Minimize button to Cloud Upload Panel
           if "v1518MinimizeUploadBtn" not in html:
               html = html.replace(
-                  '<button id="v151CancelUploadBtn" type="button" class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/35 text-[10.5px] font-bold text-rose-200">Pause</button>',
+                  '<button id="v151CancelUploadBtn" type="button" class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/35 text-[10.5px] font-bold text-rose-200">Cancel</button>',
                   '<button id="v151CancelUploadBtn" type="button" class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/35 text-[10.5px] font-bold text-rose-200">Pause</button>\n'
                   '              <button id="v1518MinimizeUploadBtn" type="button" title="Minimize" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-xs font-extrabold text-white flex items-center justify-center">—</button>',
                   1
@@ -330,7 +986,6 @@ jobs:
           <script id="v1518UltimateRuntime">
           (function(){
             "use strict";
-            // 1. Close all overlays/sheets on tab switch & prevent scroll-lock leaks
             window.closeAllBitAnimeOverlays = function(exceptId = "") {
               ["v1517CloudAnimeModal","v1517CloudDeleteModal","v1518ProUnlockModal","v150DownloadEpisodesModal","detailModal","mobileSearchOverlay","trailerModal","addAnimeModal","newsHubModal","weeklyPickerModal","heroCustomModal","v150HindiQuickAddModal"].forEach(id => {
                 if (id === exceptId) return;
@@ -347,7 +1002,6 @@ jobs:
               if (typeof syncBodyScrollLock === "function") syncBodyScrollLock();
             };
 
-            // 2. Hardware Back button closes Cloud/Download/Notif overlays first
             const _origBack = window.__bitAnimeHandleBack;
             window.__bitAnimeHandleBack = function() {
               for (const oid of ["v1518ProUnlockModal","v1517CloudDeleteModal","v1517CloudAnimeModal","v150DownloadEpisodesModal"]) {
@@ -365,7 +1019,6 @@ jobs:
               return typeof _origBack === "function" ? _origBack() : "exit";
             };
 
-            // 3. Swipe-down dismissal on Cloud & Downloads bottom sheets
             ["v1517CloudAnimeModal","v150DownloadEpisodesModal"].forEach(mid => {
               const modal = document.getElementById(mid), sheet = modal?.firstElementChild;
               if (!modal || !sheet) return;
@@ -391,7 +1044,6 @@ jobs:
               });
             });
 
-            // 4. Minimize Upload Panel -> Floating Pill
             document.getElementById("v1518MinimizeUploadBtn")?.addEventListener("click", () => {
               window.__v1518UploadMinimized = true;
               document.getElementById("v151CloudUploadQueueBox")?.classList.add("hidden");
@@ -399,7 +1051,29 @@ jobs:
               if (gp) { gp.classList.remove("hidden"); gp.classList.add("flex"); }
             });
 
-            // 5. Episode Loading & Buffering % Indicator
+            function updateVirtualGridWindow() {
+              const grid = document.getElementById("animeGrid");
+              if (!grid || grid.children.length <= 24) return;
+              const vh = window.innerHeight || 800;
+              const topB = -vh * 1.8, botB = vh * 2.8;
+              for (let i = 0; i < grid.children.length; i++) {
+                const c = grid.children[i];
+                if (!c || !c.classList.contains("poster-card")) continue;
+                const r = c.getBoundingClientRect();
+                const far = (r.bottom < topB || r.top > botB);
+                if (far && !c.dataset.v1518Col) {
+                  const h = Math.round(r.height || 245);
+                  if (h > 40) { c.dataset.v1518Col = "1"; c.dataset.v1518H = c.innerHTML; c.style.height = h + "px"; c.innerHTML = ""; }
+                } else if (!far && c.dataset.v1518Col === "1") {
+                  c.innerHTML = c.dataset.v1518H || "";
+                  delete c.dataset.v1518H; delete c.dataset.v1518Col; c.style.height = "";
+                  if (window.PosterService) window.PosterService.observeContainer(c);
+                }
+              }
+            }
+            let vRaf = 0;
+            window.addEventListener("scroll", () => { if (!vRaf) vRaf = requestAnimationFrame(() => { vRaf = 0; updateVirtualGridWindow(); }); }, { passive: true });
+
             const vid = document.getElementById("inAppVideo"), ov = document.getElementById("v1518EpisodeLoadingOverlay");
             const tEl = document.getElementById("v1518EpLoadTitle"), bEl = document.getElementById("v1518EpLoadBar"), sEl = document.getElementById("v1518EpSlowNetMsg");
             if (vid && ov) {
@@ -420,11 +1094,13 @@ jobs:
               html = html.replace("</body>", runtime_patch, 1)
 
           html_p.write_text(html, encoding="utf-8")
-          print("Verified BitAnime Pro v151.8 (Build 193) tree with Classic Hero + All Upgrades.")
+          print("Verified BitAnime Pro v151.8 (Build 193) tree with Classic Hero + Full BG Upload Queue + All Upgrades.")
           PY
 
           test -s android/app/build.gradle
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
+          grep -Fq 'resumePersistedQueueFromService' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          test -s android/app/src/main/java/com/bitanime/pro/BitAnimeUploadService.java
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"

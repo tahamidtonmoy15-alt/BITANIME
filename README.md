@@ -7,39 +7,33 @@ Android private-cloud streaming and offline video library.
 - **Application ID:** `com.bitanime.pro`
 - **Version Name:** `151.8`
 - **Version Code:** `193`
-- **minSdk / compileSdk / targetSdk:** `23 / 35 / 35`
-- **Build stack:** Java 17, Gradle 8.11.1, AndroidX, LibVLC, Media3 and Google Play Services Auth.
-- **Authoritative source archive:** `BitAnime_Pro_v151_7_GitHub_APK_Complete.zip` in the repository root.
+- **Build toolchain:** Java 17, Gradle 8.11.1 and Android SDK 35.
+- **Authoritative source archive:** the existing root file `BitAnime_Pro_v151_7_GitHub_APK_Complete.zip`.
 
 ## Build 193 changes in the supplied workflow
 
-- Restores the classic wide / full-bleed Hero Banner sizing by removing the constrained 576×400 hero stage rule and using wide artwork when the source dimensions qualify.
-- Adds a `BitAnimeUploadService` Android foreground-service notification wrapper and the Android `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, and `POST_NOTIFICATIONS` permissions.
-- Adds Android 13+ notification permission prompting and a native notification bridge with an Activity deep link.
-- Adds `closeAllBitAnimeOverlays()` to clear selected sheets/popovers and reset body overflow/touch-action state when switching tabs.
-- Prioritizes Cloud / Downloads / Pro sheets and notification/settings popovers in the JavaScript hardware-Back handler.
-- Adds swipe-down dismissal gestures for the Cloud anime and Download episode sheets.
-- Adds a minimize control intended to collapse the upload panel into a floating upload pill.
-- Adds an episode loading overlay with a time-based loading indicator and a buffered-duration indicator while the in-app video is buffering.
-- Preserves the source archive's existing native Drive integration and player, and applies the v151.8 audio-boost compatibility replacement.
-- Sets the Android package version to `151.8` / `193`.
+- Restores the classic wide / full-bleed Hero Banner sizing.
+- Adds `BitAnimeUploadService` as an Android data-sync foreground service, with a persistent upload notification.
+- Integrates a persistent upload-task queue in `BitAnimeDriveManager`, stored in app-private `SharedPreferences`.
+- Runs upload work on a dedicated background executor and preserves the queue when the Activity shuts down.
+- Restores interrupted tasks and exposes queue state, Retry / Resume, and finished-task cleanup through the native JavaScript bridge.
+- Performs resumable Google Drive uploads using server-acknowledged HTTP 308 byte ranges and stores the resumable session URL and uploaded-byte offset in each queue task.
+- Reports uploaded bytes, total bytes, percentage, smoothed transfer speed and estimated remaining time; the service notification is updated during transfers.
+- Adds a minimize control that collapses the upload panel into a floating progress pill.
+- Adds windowed poster-grid rendering through `updateVirtualGridWindow()`.
+- Adds `closeAllBitAnimeOverlays()`, Cloud / Download / Pro overlay scroll-lock registration, tab-switch cleanup, Android Back priority and swipe-down dismissal for selected bottom sheets.
+- Adds an episode loading / buffering overlay and slow-network message.
+- Adds Android 13+ notification permission handling and a native push-notification bridge with an Activity deep link.
+- Normalizes `file://` paths in the native local-vault delete handling.
 
 ## Build and signing
 
-The workflow extracts the existing matching source ZIP from the repository root, applies its build-time changes, builds Debug and Release APKs, checks package/version metadata, and verifies the resulting Release APK signature using `apksigner`. Release signing uses the existing protected GitHub Actions secrets and existing keystore; no keystore is kept in the source archive.
+The workflow extracts the existing source ZIP from the repository root, applies its v151.8 / Build 193 changes, builds Debug and Release APKs, checks the package/version metadata, and verifies the Release APK with `apksigner`. Release signing uses the existing protected GitHub Actions secrets and existing keystore. No new keystore is generated or committed.
 
-## Verification boundaries
+## Verification notes and boundaries
 
-A successful CI build proves that the APK compiled, was packaged, and passed the checks present in the workflow. It does not prove every user-interface behavior on a physical phone.
+The workflow build verifies compilation, APK packaging, package/version metadata, APK signature validity, and the Release certificate reported by `apksigner`. This does not replace physical-device testing of upload completion after leaving the app, process termination, flaky-network resume, scrolling, playback, download, delete and OTA installation.
 
-The exact attached workflow does **not** implement all features sometimes grouped under a “persistent upload queue / full premium downloads” requirement:
+The exact supplied workflow does not add a complete Read / Unread notification inbox with “Mark all as read” and swipe-to-delete, nor a series-level “X/Y episodes downloaded” counter with live download speed / ETA. It adds the native notification permission and notification bridge, but these are not the same as a full notification drawer or download-progress implementation.
 
-- The foreground service is a notification/service wrapper and calls `BitAnimeDriveManager.resumePersistedQueueFromService()`; the workflow does not itself implement a complete persistent task queue, queue worker, or retry/resume bridge.
-- The workflow does not add a `SharedPreferences` task queue, per-task speed/ETA calculations, or verified process-death recovery for active uploads.
-- It does not add an `updateVirtualGridWindow()` windowed list-virtualization implementation.
-- It does not add the series-level `X/Y episodes downloaded` counter with live download speed and ETA.
-- It adds a native notification bridge, but not a complete Read/Unread notification drawer, “Mark all as read”, or swipe-to-delete inbox.
-- The episode loading indicator estimates progress from media loading/buffer events; it is not a verified network-byte download percentage.
-- The workflow does not add a named `VerifyBitAnimeKey` step or a hard-coded assertion against a particular SHA-1. The final APK certificate must be checked from the build log.
-
-Treat these as unverified / incomplete until implementation and device-level testing demonstrate them. No claim of zero lag, guaranteed background transfer after process termination, or complete feature entitlement validation is made by CI alone.
+A successful CI build must not be treated as proof of zero lag or of every runtime behavior on the Redmi device. Test the generated APK on-device before relying on background uploads or deleting source videos.

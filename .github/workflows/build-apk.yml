@@ -510,35 +510,57 @@ jobs:
               padding: 4px 5px !important;
               gap: 1px !important;
             }
+            /* Restore the original Apple Liquid Glass spring slider, sized to the actual dock tab count. */
             html.v99 .v150-unified-dock .liquid-active-pill,
             .v150-unified-dock .liquid-active-pill {
-              display: none !important;
+              display: block !important;
+              position: absolute !important;
+              left: 5px !important;
+              top: 5px !important;
+              bottom: 5px !important;
+              width: calc((100% - 10px) / var(--dock-tab-count, 6)) !important;
+              z-index: 2 !important;
+              pointer-events: none !important;
+              border-radius: 9999px !important;
+              will-change: transform !important;
+              transition: none !important;
+              transform: translate3d(var(--pill-px, 0px), 0, 0) scaleX(var(--pill-sx, 1)) scaleY(var(--pill-sy, 1)) !important;
             }
             html.v99 .v150-unified-dock .nav-tab,
             .v150-unified-dock .nav-tab {
               position: relative !important;
-              flex: 0 1 auto !important;
-              width: auto !important;
-              min-width: 46px !important;
+              z-index: 10 !important;
+              flex: 1 1 0 !important;
+              width: 0 !important;
+              min-width: 0 !important;
+              max-width: none !important;
               height: 46px !important;
-              padding: 4px 7px !important;
+              padding: 4px 0 !important;
+              border: 1px solid transparent !important;
               border-radius: 9999px !important;
               white-space: nowrap !important;
               overflow: visible !important;
-              transition: background-color 180ms ease, padding 180ms ease !important;
+              background: transparent !important;
+              transition: color 180ms ease, transform 180ms ease !important;
             }
             html.v99 .v150-unified-dock .nav-tab.is-active-tab,
             .v150-unified-dock .nav-tab.is-active-tab {
-              padding: 4px 11px !important;
-              background: rgba(255, 255, 255, 0.13) !important;
-              border: 1px solid rgba(255, 255, 255, 0.18) !important;
+              padding: 4px 0 !important;
+              background: transparent !important;
+              border: 1px solid transparent !important;
               border-radius: 9999px !important;
+              color: #FFFFFF !important;
             }
             html.v99 .v150-unified-dock .nav-tab .nav-tab-label,
             .v150-unified-dock .nav-tab .nav-tab-label {
-              font-size: 9.5px !important;
-              letter-spacing: -0.01em !important;
+              font-size: 8.5px !important;
+              letter-spacing: -0.025em !important;
               white-space: nowrap !important;
+              line-height: 1 !important;
+            }
+            html.v99 .v150-unified-dock .nav-tab .nav-tab-icon-wrap,
+            .v150-unified-dock .nav-tab .nav-tab-icon-wrap {
+              transition: transform 100ms ease-out !important;
             }
             html.v99 .v150-unified-dock .nav-tab .nav-tab-badge,
             .v150-unified-dock .nav-tab .nav-tab-badge {
@@ -651,7 +673,14 @@ jobs:
               } catch (_) {}
             };
 
-            // 6. Track Mini-Player visibility on body class for Hero/bottom clearance
+            // 6. Restore liquid slider width to the actual 5/6-tab bottom navigation.
+            const liquidDock = document.getElementById("liquidGlassDock");
+            if (liquidDock) {
+              const dockTabCount = liquidDock.querySelectorAll(".nav-tab").length;
+              liquidDock.style.setProperty("--dock-tab-count", String(Math.max(1, dockTabCount)));
+            }
+
+            // 7. Track Mini-Player visibility on body class for Hero/bottom clearance
             setInterval(() => {
               const mini = document.getElementById("ytMiniPlayerBar");
               const miniOpen = Boolean(mini && !mini.classList.contains("hidden") && mini.offsetHeight > 20);
@@ -725,133 +754,42 @@ jobs:
           fi
 
           HAS_RELEASE=false
-          KEYSTORE_PASSWORD_ORIGINAL="$(printf '%s' "$${KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
-          KEY_PASSWORD_ORIGINAL="$(printf '%s' "$${KEY_PASSWORD:-}" | tr -d '\r\n')"
-          KEY_ALIAS="$(printf '%s' "$${KEY_ALIAS:-}" | tr -d '\r\n')"
-          if [ -z "$${KEYSTORE_BASE64:-}" ] || [ -z "$KEY_ALIAS" ] || { [ -z "$KEYSTORE_PASSWORD_ORIGINAL" ] && [ -z "$KEY_PASSWORD_ORIGINAL" ]; }; then
-            echo "::error::Existing GitHub signing secrets are missing or incomplete. A signed Release APK cannot be produced."
+          KEYSTORE_PASSWORD="$(printf '%s' "${KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
+          KEY_ALIAS="$(printf '%s' "${KEY_ALIAS:-}" | tr -d '\r\n')"
+          KEY_PASSWORD="$(printf '%s' "${KEY_PASSWORD:-}" | tr -d '\r\n')"
+          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Existing GitHub signing secrets are missing or incomplete. The signed APK required for OTA compatibility cannot be produced."
             exit 1
           fi
 
-          # Decode only the existing protected keystore from its GitHub Secret.
           mkdir -p signing
-          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null; then
-            echo "::error::The existing keystore Secret is not valid Base64."
-            exit 1
-          fi
-          if [ ! -s signing/bitanime-release.keystore ]; then
-            echo "::error::The existing keystore Secret decoded to an empty file."
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null \
+            || ! test -s signing/bitanime-release.keystore \
+            || ! keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::The existing release keystore could not be opened with the configured store password and alias."
             exit 1
           fi
           chmod 600 signing/bitanime-release.keystore
 
-          # Read-only Java KeyStore checks: try both existing password Secrets in
-          # both store/key roles and both standard Android keystore formats.
-          # No keystore is generated, modified, or written back by this check.
-          cat > /tmp/VerifyBitAnimeKey.java <<'JAVA'
-          import java.io.FileInputStream;
-          import java.security.Key;
-          import java.security.KeyStore;
-
-          public final class VerifyBitAnimeKey {
-              public static void main(String[] args) {
-                  String file = System.getenv("BITANIME_KEYSTORE_FILE");
-                  String alias = System.getenv("BITANIME_KEY_ALIAS");
-                  String[] passwords = {
-                      System.getenv("BITANIME_PASSWORD_CANDIDATE_0"),
-                      System.getenv("BITANIME_PASSWORD_CANDIDATE_1")
-                  };
-                  String[] labels = {"0", "1"};
-                  String[] types = {"PKCS12", "JKS"};
-                  boolean storeOpened = false;
-                  boolean aliasFound = false;
-
-                  for (String type : types) {
-                      for (int storeIndex = 0; storeIndex < passwords.length; storeIndex++) {
-                          String storePassword = passwords[storeIndex];
-                          if (storePassword == null || storePassword.isEmpty()) continue;
-                          try {
-                              KeyStore store = KeyStore.getInstance(type);
-                              try (FileInputStream in = new FileInputStream(file)) {
-                                  store.load(in, storePassword.toCharArray());
-                              }
-                              storeOpened = true;
-                              if (!store.containsAlias(alias)) continue;
-                              aliasFound = true;
-
-                              for (int keyIndex = 0; keyIndex < passwords.length; keyIndex++) {
-                                  String keyPassword = passwords[keyIndex];
-                                  if (keyPassword == null || keyPassword.isEmpty()) continue;
-                                  try {
-                                      Key key = store.getKey(alias, keyPassword.toCharArray());
-                                      if (key != null) {
-                                          System.out.println("MATCH " + labels[storeIndex] + " " + labels[keyIndex] + " " + type);
-                                          return;
-                                      }
-                                  } catch (Exception ignored) {}
-                              }
-                          } catch (Exception ignored) {}
-                      }
-                  }
-
-                  if (!storeOpened) {
-                      System.err.println("Neither existing password Secret opened the keystore as PKCS12 or JKS.");
-                  } else if (!aliasFound) {
-                      System.err.println("The keystore opened, but the configured signing alias was not present.");
-                  } else {
-                      System.err.println("The keystore and alias were found, but neither existing password Secret decrypted the private key.");
-                  }
-                  System.exit(1);
-              }
-          }
-          JAVA
-          javac -d /tmp /tmp/VerifyBitAnimeKey.java
-
-          BITANIME_KEYSTORE_FILE="signing/bitanime-release.keystore" \
-          BITANIME_KEY_ALIAS="$KEY_ALIAS" \
-          BITANIME_PASSWORD_CANDIDATE_0="$KEYSTORE_PASSWORD_ORIGINAL" \
-          BITANIME_PASSWORD_CANDIDATE_1="$KEY_PASSWORD_ORIGINAL" \
-            java -cp /tmp VerifyBitAnimeKey > /tmp/bitanime-key-match.txt
-          read -r MATCH_LABEL STORE_INDEX KEY_INDEX STORE_TYPE < /tmp/bitanime-key-match.txt
-          if [ "$MATCH_LABEL" != "MATCH" ]; then
-            echo "::error::Existing keystore password verification did not return a valid match."
+          SIGNING_READY=false
+          if [ -n "$KEY_PASSWORD" ] && keytool -importkeystore -srckeystore signing/bitanime-release.keystore -srcalias "$KEY_ALIAS" -srcstorepass "$KEYSTORE_PASSWORD" -srckeypass "$KEY_PASSWORD" -destkeystore /tmp/keycheck.p12 -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" >/dev/null 2>&1; then
+            rm -f /tmp/keycheck.p12
+            SIGNING_READY=true
+          elif keytool -importkeystore -srckeystore signing/bitanime-release.keystore -srcalias "$KEY_ALIAS" -srcstorepass "$KEYSTORE_PASSWORD" -srckeypass "$KEYSTORE_PASSWORD" -destkeystore /tmp/keycheck.p12 -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" >/dev/null 2>&1; then
+            rm -f /tmp/keycheck.p12
+            export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            SIGNING_READY=true
+          fi
+          if [ "$SIGNING_READY" != "true" ]; then
+            echo "::error::The existing release key password could not be validated; refusing to produce an incompatible APK."
             exit 1
           fi
-
-          case "$STORE_INDEX" in
-            0) KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD_ORIGINAL" ;;
-            1) KEYSTORE_PASSWORD="$KEY_PASSWORD_ORIGINAL" ;;
-            *) echo "::error::Invalid store-password match index."; exit 1 ;;
-          esac
-          case "$KEY_INDEX" in
-            0) KEY_PASSWORD="$KEYSTORE_PASSWORD_ORIGINAL" ;;
-            1) KEY_PASSWORD="$KEY_PASSWORD_ORIGINAL" ;;
-            *) echo "::error::Invalid private-key password match index."; exit 1 ;;
-          esac
           export KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
-          echo "Existing release keystore verified (format: $STORE_TYPE; store/key password candidate indexes: $STORE_INDEX/$KEY_INDEX)."
 
-          # Use the password pair proven by the read-only check. If Android Gradle
-          # still rejects the first key-password candidate, retry with the other
-          # already-existing Secret values, without changing GitHub Secrets.
           if ! gradle -p android assembleRelease --no-daemon --stacktrace; then
-            GRADLE_SIGNED=false
-            for FALLBACK_KEY_PASSWORD in "$KEY_PASSWORD_ORIGINAL" "$KEYSTORE_PASSWORD_ORIGINAL" "$KEYSTORE_PASSWORD"; do
-              if [ -n "$FALLBACK_KEY_PASSWORD" ] && [ "$FALLBACK_KEY_PASSWORD" != "$KEY_PASSWORD" ]; then
-                echo "::notice::Retrying Release packaging with the alternate existing key-password candidate."
-                KEY_PASSWORD="$FALLBACK_KEY_PASSWORD"
-                export KEY_PASSWORD
-                rm -f android/app/build/outputs/apk/release/app-release.apk
-                if gradle -p android assembleRelease --no-daemon --stacktrace; then
-                  GRADLE_SIGNED=true
-                  break
-                fi
-              fi
-            done
-            if [ "$GRADLE_SIGNED" != "true" ]; then
-              echo "::error::Gradle could not sign the Release APK with any password pair validated from the existing Secrets."
-              exit 1
-            fi
+            export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            rm -f android/app/build/outputs/apk/release/app-release.apk
+            gradle -p android assembleRelease --no-daemon --stacktrace
           fi
 
           RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
@@ -866,27 +804,27 @@ jobs:
           if [ "$CERT_SHA1" != "$EXPECTED_CERT_SHA1" ]; then
             echo "::error::Release signing certificate does not match the verified existing BitAnime certificate."
             echo "Expected SHA-1: $EXPECTED_CERT_SHA1"
-            echo "Actual SHA-1: $${CERT_SHA1:-missing}"
+            echo "Actual SHA-1: ${CERT_SHA1:-missing}"
             exit 1
           fi
           echo "Verified existing Release certificate SHA-1: $CERT_SHA1"
 
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='$${VERSION_CODE}' versionName='$${VERSION_NAME}'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'"
 
-          ASSET_NAME="BitAnime-Pro-v$${VERSION_NAME}-Release-Signed.apk"
+          ASSET_NAME="BitAnime-Pro-v${VERSION_NAME}-Release-Signed.apk"
           cp "$RELEASE_APK" "dist-apks/$ASSET_NAME"
           cp "$RELEASE_APK" "dist-ota/$ASSET_NAME"
 
           APK_SHA256="$(sha256sum "dist-ota/$ASSET_NAME" | awk '{print $1}')"
           APK_BYTES="$(stat -c%s "dist-ota/$ASSET_NAME")"
           PUBLISHED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-          TAG_NAME="v$${VERSION_NAME}"
+          TAG_NAME="v${VERSION_NAME}"
           APK_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG_NAME/$ASSET_NAME"
 
           cat > dist-ota/latest.json <<EOF
           {
-            "versionName": "$${VERSION_NAME}",
-            "versionCode": $${VERSION_CODE},
+            "versionName": "${VERSION_NAME}",
+            "versionCode": ${VERSION_CODE},
             "apkAssetName": "$ASSET_NAME",
             "apkUrl": "$APK_URL",
             "apkSizeBytes": $APK_BYTES,
@@ -896,7 +834,7 @@ jobs:
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
-            "publishedAt": "$${PUBLISHED_AT}"
+            "publishedAt": "${PUBLISHED_AT}"
           }
           EOF
           (cd dist-ota && sha256sum "$ASSET_NAME" latest.json > SHA256SUMS.txt)

@@ -178,20 +178,18 @@ jobs:
           elif 'ch.setSound(null, null);' not in upload:
               raise SystemExit("BitAnimeUploadService.java: notification channel setup did not match the authoritative ZIP.")
 
-          old_builder = '''            .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setProgress(100, percent, indeterminate)'''
-          new_builder = '''            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setShowWhen(false)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setProgress(100, percent, indeterminate)'''
+          old_builder = '.setOnlyAlertOnce(true)'
+          new_builder = (
+              '.setOnlyAlertOnce(true)\n'
+              '            .setSilent(true)\n'
+              '            .setShowWhen(false)'
+          ).replace("\\n", "\n")
           if old_builder in upload:
               upload = upload.replace(old_builder, new_builder, 1)
           elif '.setSilent(true)' not in upload:
-              raise SystemExit("BitAnimeUploadService.java: notification builder did not match the authoritative ZIP.")
+              raise SystemExit("BitAnimeUploadService.java: notification builder insertion point not found.")
 
-          if new_channel_id not in upload or 'ch.setSound(null, null);' not in upload or '.setSilent(true)' not in upload:
+          if new_channel_id not in upload or 'ch.setSound(null, null);' not in upload or '.setSilent(true)' not in upload or '.setShowWhen(false)' not in upload:
               raise SystemExit("BitAnimeUploadService.java: silent notification verification failed.")
           upload_service_p.write_text(upload, encoding="utf-8")
           print("Patched BitAnimeUploadService: new silent low-importance channel; ongoing upload and in-app progress remain enabled.")

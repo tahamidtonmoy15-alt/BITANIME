@@ -245,8 +245,7 @@ public final class CloudUploadService extends Service {
                         sentByFile[idx] = fileSize;
                         uploadedByFile[idx] = fileSize;
                     } else if ("file_duplicate".equals(type)) {
-                        sentByFile[idx] = fileSize; // Already exists in the private Drive library.
-                        duplicateFiles[0]++;
+                        duplicateFiles[0]++; // Already present in the private Drive library; no network bytes sent.
                     } else if ("file_skipped".equals(type)) {
                         skippedFiles[0]++;
                     } else if ("file_error".equals(type)) {
@@ -294,8 +293,9 @@ public final class CloudUploadService extends Service {
                     state.put("skippedFiles", skippedFiles[0]);
                     state.put("failedFiles", failedFiles[0]);
                     state.put("duplicateFiles", duplicateFiles[0]);
-                    int pct = (int) Math.min(100L, Math.round(uploadedBytes * 100.0d / batchTotalBytes));
+                    int pct = (int) Math.min(100L, Math.round(sentBytes * 100.0d / batchTotalBytes));
                     state.put("percent", pct);
+                    state.put("confirmedPercent", (int) Math.min(100L, Math.round(uploadedBytes * 100.0d / batchTotalBytes)));
                     state.put("speedBytesPerSecond", speedNow);
                     long remaining = Math.max(0L, batchTotalBytes - processedBytes);
                     long eta = speedNow > 0L ? remaining / speedNow : -1L;

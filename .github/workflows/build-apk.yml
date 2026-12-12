@@ -67,10 +67,30 @@ jobs:
               echo "::error::Source archive must not contain private signing material."
               exit 1
             fi
+            # Preserve the Cloud native classes before the authoritative ZIP replaces android/.
+            # Some ZIP revisions omit these classes while MainActivity still references them.
+            CLOUD_OVERLAY="/tmp/bitanime-cloud-overlay"
+            rm -rf "$CLOUD_OVERLAY"
+            mkdir -p "$CLOUD_OVERLAY"
+            for source_file in CloudUploadService.java CloudUploadStateStore.java BitAnimeDriveManager.java; do
+              source_path="android/app/src/main/java/com/bitanime/pro/$source_file"
+              if [ -s "$source_path" ]; then cp "$source_path" "$CLOUD_OVERLAY/$source_file"; fi
+            done
+
             rm -rf /tmp/bitanime-source android signing
             mkdir -p /tmp/bitanime-source
             unzip -q "$PINNED_ZIP" -d /tmp/bitanime-source
             cp -a /tmp/bitanime-source/android ./android
+
+            mkdir -p android/app/src/main/java/com/bitanime/pro
+            for source_file in CloudUploadService.java CloudUploadStateStore.java BitAnimeDriveManager.java; do
+              if [ -s "$CLOUD_OVERLAY/$source_file" ]; then
+                cp "$CLOUD_OVERLAY/$source_file" "android/app/src/main/java/com/bitanime/pro/$source_file"
+              else
+                echo "::error::Required Cloud source file missing before ZIP extraction: $source_file"
+                exit 1
+              fi
+            done
             if [ -d /tmp/bitanime-source/docs ]; then
               mkdir -p ./docs
               cp -a /tmp/bitanime-source/docs/. ./docs/
@@ -181,11 +201,14 @@ jobs:
           elif "channel.setShowBadge(false);" not in upload:
               raise SystemExit("CloudUploadService.java: notification channel setup did not match the expected source.")
 
-          upload = upload.replace(
-              '.setPriority(NotificationCompat.PRIORITY_LOW);',
+          new_builder_tail = (
               '.setPriority(NotificationCompat.PRIORITY_LOW)\\n'
               '                .setSilent(true)\\n'
-              '                .setShowWhen(false);'.replace("\\n", "\n"),
+              '                .setShowWhen(false);'
+          ).replace("\\n", "\n")
+          upload = upload.replace(
+              '.setPriority(NotificationCompat.PRIORITY_LOW);',
+              new_builder_tail,
               1
           )
           if new_channel_id not in upload or "channel.setSound(null, null);" not in upload or ".setSilent(true)" not in upload:

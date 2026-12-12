@@ -123,6 +123,17 @@ jobs:
           sed -n '70,190p' android/app/src/main/java/com/bitanime/pro/MainActivity.java
           grep -nE 'setupHybridPlayer|setupWebView|new BitAnimeDriveManager|requestGoogleDriveAccess|uploadDriveBatch|playDriveFileNow|onActivityResult|onResume\\(|onPause\\(|onDestroy\\(|class BitAnimeNativeBridge|isNetworkOnline|syncGoogleDriveLibrary|addJavascriptInterface|evalJs|notifyWebNetworkState|__bitAnimeVaultCopyProgress|nativePlayerHost|setOffscreenPreRaster|private File getPrivateVaultDir' android/app/src/main/java/com/bitanime/pro/MainActivity.java || true
 
+          # Inspect the authoritative v151.7 Activity and web bridge contracts before native integration.
+          ACTIVITY="android/app/src/main/java/com/bitanime/pro/MainActivity.java"
+          WEB="android/app/src/main/assets/public/index.html"
+          echo "=== MainActivity declarations / JavaScript bridge ==="
+          wc -l "$ACTIVITY"
+          grep -nE '^[[:space:]]*(public|private|protected)[[:space:]].*\\(|@JavascriptInterface|addJavascriptInterface|WebViewClient|onActivityResult|onCreate|onResume|onPause|onDestroy|setupWebView|setupHybridPlayer|Drive|Google|NativeBridge' "$ACTIVITY" | head -220 || true
+          echo "=== MainActivity WebView setup ==="
+          sed -n '180,420p' "$ACTIVITY"
+          echo "=== Web asset bridge references ==="
+          grep -nE 'Android|NativeBridge|googleDrive|GoogleDrive|Drive|CloudUpload|__bitAnimeDrive|uploadDrive|deleteGoogle|syncGoogle' "$WEB" | head -180 || true
+
           # Apply v151.12 Cloud transfer, persistence, deletion and premium download UI fixes.
           # Native integration first; transfer core performs the single version bump; web UI last.
           node --check tools/apply-v15112-native-cloud-operations.mjs

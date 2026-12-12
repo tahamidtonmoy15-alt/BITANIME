@@ -67,30 +67,10 @@ jobs:
               echo "::error::Source archive must not contain private signing material."
               exit 1
             fi
-            # Preserve the Cloud native classes before the authoritative ZIP replaces android/.
-            # Some ZIP revisions omit these classes while MainActivity still references them.
-            CLOUD_OVERLAY="/tmp/bitanime-cloud-overlay"
-            rm -rf "$CLOUD_OVERLAY"
-            mkdir -p "$CLOUD_OVERLAY"
-            for source_file in CloudUploadService.java CloudUploadStateStore.java BitAnimeDriveManager.java; do
-              source_path="android/app/src/main/java/com/bitanime/pro/$source_file"
-              if [ -s "$source_path" ]; then cp "$source_path" "$CLOUD_OVERLAY/$source_file"; fi
-            done
-
             rm -rf /tmp/bitanime-source android signing
             mkdir -p /tmp/bitanime-source
             unzip -q "$PINNED_ZIP" -d /tmp/bitanime-source
             cp -a /tmp/bitanime-source/android ./android
-
-            mkdir -p android/app/src/main/java/com/bitanime/pro
-            for source_file in CloudUploadService.java CloudUploadStateStore.java BitAnimeDriveManager.java; do
-              if [ -s "$CLOUD_OVERLAY/$source_file" ]; then
-                cp "$CLOUD_OVERLAY/$source_file" "android/app/src/main/java/com/bitanime/pro/$source_file"
-              else
-                echo "::error::Required Cloud source file missing before ZIP extraction: $source_file"
-                exit 1
-              fi
-            done
             if [ -d /tmp/bitanime-source/docs ]; then
               mkdir -p ./docs
               cp -a /tmp/bitanime-source/docs/. ./docs/
@@ -173,51 +153,26 @@ jobs:
           ma_p.write_text(ma, encoding="utf-8")
 
           # =====================================================================
-          # 2b. QUIET CLOUD UPLOAD FOREGROUND NOTIFICATION:
-          #     Keep the foreground service alive, but prevent the MIUI/Android
-          #     heads-up banner from covering the app while in-page progress runs.
-          #     A new channel ID is required because Android persists old channel
-          #     importance settings across app updates.
-          # =====================================================================
-          upload_p = Path("android/app/src/main/java/com/bitanime/pro/CloudUploadService.java")
-          upload = upload_p.read_text(encoding="utf-8")
-          old_channel_id = 'private static final String CHANNEL_ID = "bitanime_cloud_upload";'
-          new_channel_id = 'private static final String CHANNEL_ID = "bitanime_cloud_upload_silent_1523";'
-          if old_channel_id in upload:
-              upload = upload.replace(old_channel_id, new_channel_id, 1)
-          elif new_channel_id not in upload:
-              raise SystemExit("CloudUploadService.java: expected upload notification channel ID was not found.")
-
-          old_channel_desc = 'channel.setDescription("Shows real progress while videos upload to your private Google Drive.");'
-          new_channel_desc = (
-              'channel.setDescription("Quiet status for ongoing private Google Drive uploads.");\\n'
-              '            channel.setShowBadge(false);\\n'
-              '            channel.setSound(null, null);\\n'
-              '            channel.enableVibration(false);\\n'
-              '            channel.enableLights(false);'
-          )
-          if old_channel_desc in upload:
-              upload = upload.replace(old_channel_desc, new_channel_desc.replace("\\n", "\n"), 1)
-          elif "channel.setShowBadge(false);" not in upload:
-              raise SystemExit("CloudUploadService.java: notification channel setup did not match the expected source.")
-
-          new_builder_tail = (
-              '.setPriority(NotificationCompat.PRIORITY_LOW)\\n'
-              '                .setSilent(true)\\n'
-              '                .setShowWhen(false);'
-          ).replace("\\n", "\n")
-          upload = upload.replace(
-              '.setPriority(NotificationCompat.PRIORITY_LOW);',
-              new_builder_tail,
-              1
-          )
-          if new_channel_id not in upload or "channel.setSound(null, null);" not in upload or ".setSilent(true)" not in upload:
-              raise SystemExit("CloudUploadService.java: quiet notification patch verification failed.")
-          upload_p.write_text(upload, encoding="utf-8")
-          print("Patched CloudUploadService: silent low-importance channel; foreground upload and page progress remain active.")
-
-
-          # =====================================================================
+          # 2b. Identify the foreground upload notification in the authoritative ZIP service.
+          # MainActivity v152.x uses BitAnimeUploadService; do not overlay older DriveManager files.
+          upload_service_p = Path("android/app/src/main/java/com/bitanime/pro/BitAnimeUploadService.java")
+          if not upload_service_p.exists():
+              raise SystemExit("BitAnimeUploadService.java is missing from the authoritative source ZIP.")
+          upload_lines = upload_service_p.read_text(encoding="utf-8").splitlines()
+          print("=== BitAnimeUploadService notification source inspection ===")
+          printed = set()
+          for idx, line in enumerate(upload_lines):
+              if any(term in line for term in ("NotificationChannel", "CHANNEL_ID", "IMPORTANCE_", "NotificationCompat.Builder", "new Notification.Builder", ".setPriority(", ".setOngoing(", ".setSilent(", ".setProgress(", "notify(")):
+                  lo = max(0, idx - 3)
+                  hi = min(len(upload_lines), idx + 5)
+                  for n in range(lo, hi):
+                      if n not in printed:
+                          print(f"BitAnimeUploadService.java:{n+1}: {upload_lines[n]}")
+                          printed.add(n)
+                  print("---")
+          print("=== End notification source inspection ===")
+          raise SystemExit("Inspection-only run: source has been printed so the correct upload notification can be patched.")
+          
           # 3. VIEW_BITANIME_HYBRID_PLAYER.XML: keep_content_on_player_reset="true"
           # =====================================================================
           xml_p = Path("android/app/src/main/res/layout/view_bitanime_hybrid_player.xml")

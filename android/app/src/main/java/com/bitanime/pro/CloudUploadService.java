@@ -65,6 +65,22 @@ public final class CloudUploadService extends Service {
         if (!uris.isEmpty()) startUpload(context, uris, accessToken);
     }
 
+    /** Restart a pending foreground service after the user reopens the app. */
+    public static void resumeIfPending(android.content.Context context) {
+        JSONObject state = CloudUploadStateStore.readState(context);
+        String status = state.optString("status", "");
+        if (!"uploading".equals(status) && !"queued".equals(status)) return;
+        String token = CloudUploadStateStore.readAccessToken(context);
+        if (token.isEmpty()) return;
+        JSONArray stored = CloudUploadStateStore.readQueue(context);
+        ArrayList<String> uris = new ArrayList<>();
+        for (int i = 0; i < stored.length(); i++) {
+            String value = stored.optString(i, "");
+            if (!value.isEmpty()) uris.add(value);
+        }
+        if (!uris.isEmpty()) startUpload(context, uris, token);
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -183,6 +199,9 @@ public final class CloudUploadService extends Service {
         final long[] lastNetworkBytes = {0L};
         final double[] smoothedSpeed = {0.0d};
         final int[] processedFiles = {0};
+        final int[] skippedFiles = {0};
+        final int[] failedFiles = {0};
+        final int[] duplicateFiles = {0};
         final long[] progressByFile = new long[uriStrings.size()];
         final long[] uploadedByFile = new long[uriStrings.size()];
         final boolean[] processedByFile = new boolean[uriStrings.size()];
@@ -206,8 +225,18 @@ public final class CloudUploadService extends Service {
                         processedByFile[idx] = true;
                         processedFiles[0]++;
                     }
-                    progressByFile[idx] = fileSize;
-                    if ("file_uploaded".equals(type)) uploadedByFile[idx] = fileSize;
+                    if ("file_uploaded".equals(type)) {
+                        progressByFile[idx] = fileSize;
+                        uploadedByFile[idx] = fileSize;
+                    } else if ("file_duplicate".equals(type)) {
+                        progressByFile[idx] = fileSize;
+                        uploadedByFile[idx] = fileSize; // Already exists in the private Drive library.
+                        duplicateFiles[0]++;
+                    } else if ("file_skipped".equals(type)) {
+                        skippedFiles[0]++;
+                    } else if ("file_error".equals(type)) {
+                        failedFiles[0]++;
+                    }
                     networkSent[0] = 0L;
                     for (long value : uploadedByFile) networkSent[0] += value;
                 }
@@ -244,7 +273,10 @@ public final class CloudUploadService extends Service {
                     state.put("uploadedBytes", Math.min(batchTotalBytes, uploadedBytes));
                     state.put("totalBytes", batchTotalBytes);
                     state.put("processedFiles", processedFiles[0]);
-                    int pct = (int) Math.min(100L, Math.round(processedBytes * 100.0d / batchTotalBytes));
+                    state.put("skippedFiles", skippedFiles[0]);
+                    state.put("failedFiles", failedFiles[0]);
+                    state.put("duplicateFiles", duplicateFiles[0]);
+                    int pct = (int) Math.min(100L, Math.round(uploadedBytes * 100.0d / batchTotalBytes));
                     state.put("percent", pct);
                     state.put("speedBytesPerSecond", speedNow);
                     long remaining = Math.max(0L, batchTotalBytes - processedBytes);
@@ -262,6 +294,9 @@ public final class CloudUploadService extends Service {
             finalState.put("status", "syncing");
             finalState.put("message", "Upload batch finished. Syncing Cloud library…");
             finalState.put("percent", 100);
+            finalState.put("skippedFiles", skippedFiles[0]);
+            finalState.put("failedFiles", failedFiles[0]);
+            finalState.put("duplicateFiles", duplicateFiles[0]);
             finalState.put("processedFiles", uriStrings.size());
             finalState.put("processedBytes", batchTotalBytes);
             finalState.put("totalBytes", batchTotalBytes);
@@ -281,9 +316,17 @@ public final class CloudUploadService extends Service {
             broadcastEvent(event);
 
             JSONObject complete = CloudUploadStateStore.readState(this);
-            complete.put("status", "completed");
-            complete.put("message", "All selected videos have been processed.");
+            boolean hasFailures = failedFiles[0] > 0;
+            complete.put("status", hasFailures ? "completed_with_errors" : (skippedFiles[0] > 0 ? "completed_with_warnings" : "completed"));
+            complete.put("message", hasFailures
+                    ? ("Upload finished with " + failedFiles[0] + " failed file(s). Retry the batch to resume.")
+                    : (skippedFiles[0] > 0
+                        ? ("Upload finished. " + skippedFiles[0] + " file(s) were skipped because their names or metadata need attention.")
+                        : "All selected videos have been processed."));
             complete.put("percent", 100);
+            complete.put("skippedFiles", skippedFiles[0]);
+            complete.put("failedFiles", failedFiles[0]);
+            complete.put("duplicateFiles", duplicateFiles[0]);
             complete.put("processedFiles", uriStrings.size());
             complete.put("processedBytes", batchTotalBytes);
             complete.put("totalBytes", batchTotalBytes);
@@ -292,7 +335,7 @@ public final class CloudUploadService extends Service {
             complete.put("completedAt", System.currentTimeMillis());
             complete.put("updatedAt", System.currentTimeMillis());
             CloudUploadStateStore.saveState(this, complete);
-            CloudUploadStateStore.clearQueue(this);
+            if (!hasFailures) CloudUploadStateStore.clearQueue(this);
             broadcastState("upload_complete", complete);
             updateNotification("Cloud upload complete ✓", 100, false);
             stopAfterWork();

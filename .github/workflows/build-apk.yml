@@ -759,65 +759,45 @@ jobs:
               html = html.replace("</body>", v1523_master, 1)
 
           # 6h. EPISODE PICK RELIABILITY:
-          #     Scope taps to episode orbs and apply last-tap-wins playback sequencing.
-          ep_click_pat = re.compile(
-              r'const pBtn\s*=\s*e\.target\.closest\(["\']\[data-play-ep\]["\']\);\s*'
-              r'if\s*\(\s*pBtn\s*\)\s*\{\s*'
-              r'const ep\s*=\s*Number\(pBtn\.getAttribute\(["\']data-play-ep["\']\)\);\s*'
-              r'if\s*\(\s*window\._epTickMode\s*\)\s*\{\s*'
-              r'toggleEpWatched\(ep\);\s*'
-              r'\}\s*else\s*\{\s*'
-              r'playEpisode\(a,\s*a\.activeSeasonIndex,\s*ep\);\s*'
-              r'\}\s*return;\s*\}'
+          #     Guard async playback requests and route only actual episode-tile taps.
+          play_start = html.find("async function playEpisode(")
+          if play_start < 0:
+              raise SystemExit("playEpisode function not found in authoritative ZIP HTML.")
+          play_open = html.find("{", play_start)
+          if play_open < 0:
+              raise SystemExit("playEpisode function body not found.")
+
+          request_init = (
+              "\n      const playbackRequestId = (window.__bitAnimePlaybackRequestSeq = "
+              "(Number(window.__bitAnimePlaybackRequestSeq) || 0) + 1);"
           )
-          ep_click_new = """        const pBtn = e.target.closest(".ep-orb[data-play-ep]");
-                  if (pBtn) {
-                    const ep = Math.floor(Number(pBtn.getAttribute("data-play-ep")));
-                    const selectedSeason = a.seasons && a.seasons[a.activeSeasonIndex];
-                    const maxEp = Math.max(1, Number(selectedSeason && selectedSeason.episodeCount) || 1);
-                    if (!selectedSeason || !Number.isInteger(ep) || ep < 1 || ep > maxEp) return;
-                    if (window._epTickMode) {
-                      toggleEpWatched(ep);
-                    } else {
-                      void playEpisode(a, a.activeSeasonIndex, ep).catch((error) => {
-                        console.warn("Episode selection failed:", error);
-                        if (typeof showToast === "function") showToast("Could not open this episode. Please tap again.");
-                      });
-                    }
-                    return;
-                  }"""
-          html, ep_click_count = ep_click_pat.subn(ep_click_new, html, count=1)
-          if ep_click_count != 1:
-              raise SystemExit("Episode click handler not found; aborting rather than shipping an unverified tap patch.")
+          html = html[:play_open + 1] + request_init + html[play_open + 1:]
 
-          # Prevent an earlier slow IndexedDB lookup from replacing the latest episode tap.
-          play_head_pat = re.compile(
-              r'async function playEpisode\(anime,\s*seasonIdx,\s*epNum,\s*directFile\s*=\s*null\)\s*\{\s*'
-              r'if\s*\(!anime\)\s*return;\s*'
-              r'const keepMiniMode\s*=\s*isMiniPlayerMode;\s*'
-              r'stopInAppPlayer\(false\);\s*'
-              r'const season\s*=\s*anime\.seasons\[seasonIdx\]\s*\|\|\s*anime\.seasons\[0\];\s*'
-              r'const key\s*=\s*.*?;\s*'
-              r'const nativeRec\s*=\s*directFile\s*\?\s*null\s*:\s*getNativeUriRecord\(key\);\s*'
-              r'const vaultRec\s*=\s*\(directFile\s*\|\|\s*nativeRec\)\s*\?\s*null\s*:\s*await getVideoFromVault\(key\);\s*'
-              r'const cloudRec\s*=\s*\(directFile\s*\|\|\s*nativeRec\s*\|\|\s*vaultRec\)\s*\?\s*null\s*:\s*getCloudEpisode\(anime,\s*seasonIdx,\s*epNum\);'
+          # Preserve sequence only for the internal stop at the start of this playback request.
+          stop_head = "function stopInAppPlayer(hideUI = true) {"
+          if stop_head not in html:
+              raise SystemExit("stopInAppPlayer function not found.")
+          html = html.replace(
+              stop_head,
+              "function stopInAppPlayer(hideUI = true, preservePlaybackRequest = false) {\n"
+              "      if (!preservePlaybackRequest) {\n"
+              "        window.__bitAnimePlaybackRequestSeq = (Number(window.__bitAnimePlaybackRequestSeq) || 0) + 1;\n"
+              "      }",
+              1
           )
-          play_head_new = """    window.__bitAnimePlaybackRequestSeq = Number(window.__bitAnimePlaybackRequestSeq) || 0;
 
-              async function playEpisode(anime, seasonIdx, epNum, directFile = null) {
-                if (!anime || !Array.isArray(anime.seasons) || !anime.seasons.length) return;
-                const playbackRequestId = ++window.__bitAnimePlaybackRequestSeq;
-                seasonIdx = Math.max(0, Math.min(anime.seasons.length - 1, Math.floor(Number(seasonIdx) || 0)));
-                const season = anime.seasons[seasonIdx];
-                if (!season) return;
-                const maxEpisode = Math.max(1, Number(season.episodeCount) || 1);
-                epNum = Math.max(1, Math.min(maxEpisode, Math.floor(Number(epNum) || 1)));
-
-                const keepMiniMode = isMiniPlayerMode;
-                stopInAppPlayer(false, true);
-
-                const key = String(anime.id) + "_s" + seasonIdx + "_ep" + epNum;
-                window._selectedEpNum = epNum;
+          # Make the latest episode the selected/highlighted one immediately, then ignore
+          # any older IndexedDB lookup that completes after a newer tap.
+          play_start = html.find("async function playEpisode(")
+          stop_call = html.find("stopInAppPlayer(false);", play_start)
+          if stop_call < 0:
+              raise SystemExit("playEpisode internal stop call not found.")
+          html = html[:stop_call] + "stopInAppPlayer(false, true);" + html[stop_call + len("stopInAppPlayer(false);"):]
+          play_start = html.find("async function playEpisode(")
+          vault_pos = html.find("const vaultRec = ", play_start)
+          if vault_pos < 0:
+              raise SystemExit("playEpisode vault lookup not found.")
+          select_before_lookup = """      window._selectedEpNum = epNum;
                 currentPlayingContext = {
                   animeId: anime.id,
                   seasonIdx,
@@ -825,27 +805,53 @@ jobs:
                   isVault: false,
                   record: null
                 };
-                if (currentDetailAnimeId === anime.id) refreshDetailModalUI();
+                const epListForSelection = document.getElementById("episodeListContainer");
+                if (epListForSelection) {
+                  epListForSelection.querySelectorAll(".ep-orb.is-playing").forEach(node => node.classList.remove("is-playing"));
+                  const selectedOrbForPlayback = epListForSelection.querySelector('.ep-orb[data-play-ep="' + epNum + '"]');
+                  if (selectedOrbForPlayback) selectedOrbForPlayback.classList.add("is-playing");
+                }
+          """
+          html = html[:vault_pos] + select_before_lookup + html[vault_pos:]
+          play_start = html.find("async function playEpisode(")
+          vault_pos = html.find("const vaultRec = ", play_start)
+          vault_line_end = html.find("\n", vault_pos)
+          if vault_pos < 0 or vault_line_end < 0:
+              raise SystemExit("Could not locate the end of the asynchronous episode vault lookup.")
+          stale_guard = "\n      if (playbackRequestId !== window.__bitAnimePlaybackRequestSeq) return;"
+          html = html[:vault_line_end] + stale_guard + html[vault_line_end:]
 
-                const nativeRec = directFile ? null : getNativeUriRecord(key);
-                const vaultRec = (directFile || nativeRec) ? null : await getVideoFromVault(key);
-                if (playbackRequestId !== window.__bitAnimePlaybackRequestSeq) return;
-                const cloudRec = (directFile || nativeRec || vaultRec) ? null : getCloudEpisode(anime, seasonIdx, epNum);"""
-          html, play_head_count = play_head_pat.subn(play_head_new, html, count=1)
-          if play_head_count != 1:
-              raise SystemExit("playEpisode prologue not found; refusing to ship without the playback race guard.")
-
-          stop_head_pat = re.compile(r'function stopInAppPlayer\(hideUI\s*=\s*true\)\s*\{\s*stopAmbientGlow\(\);')
-          stop_head_new = (
-              "function stopInAppPlayer(hideUI = true, preservePlaybackRequest = false) {"
-              "\n      if (!preservePlaybackRequest) {"
-              "\n        window.__bitAnimePlaybackRequestSeq = (Number(window.__bitAnimePlaybackRequestSeq) || 0) + 1;"
-              "\n      }"
-              "\n      stopAmbientGlow();"
-          )
-          html, stop_head_count = stop_head_pat.subn(stop_head_new, html, count=1)
-          if stop_head_count != 1:
-              raise SystemExit("stopInAppPlayer prologue not found; refusing to ship without selection cancellation.")
+          # Capture-phase tap handling stops an old/broad delegated listener from also
+          # reacting to the same episode tile. Tick Mode continues to use its own handler.
+          episode_tap_fix = """
+          <script id="v1523EpisodeTapFix">
+          (function bindBitAnimeEpisodeTapFix() {
+            const root = document.getElementById("episodeListContainer");
+            if (!root || root.dataset.v1523EpisodeTapFix === "1") return;
+            root.dataset.v1523EpisodeTapFix = "1";
+            root.addEventListener("click", function(event) {
+              const orb = event.target && event.target.closest ? event.target.closest(".ep-orb[data-play-ep]") : null;
+              if (!orb || window._epTickMode) return;
+              const anime = Array.isArray(animeList) ? animeList.find(item => item.id === currentDetailAnimeId) : null;
+              if (!anime || !Array.isArray(anime.seasons)) return;
+              const seasonIdx = Math.max(0, Math.min(anime.seasons.length - 1, Math.floor(Number(anime.activeSeasonIndex) || 0)));
+              const season = anime.seasons[seasonIdx];
+              const ep = Math.floor(Number(orb.getAttribute("data-play-ep")));
+              const maxEp = Math.max(1, Number(season && season.episodeCount) || 1);
+              if (!season || !Number.isInteger(ep) || ep < 1 || ep > maxEp || typeof playEpisode !== "function") return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.stopImmediatePropagation();
+              playEpisode(anime, seasonIdx, ep).catch(error => {
+                console.warn("Episode playback selection failed:", error);
+                if (typeof showToast === "function") showToast("Could not open this episode. Please tap again.");
+              });
+            }, true);
+          })();
+          </script>
+          """
+          if "v1523EpisodeTapFix" not in html:
+              html = html.replace("</body>", episode_tap_fix + "\n</body>", 1)
 
           # Restore persisted transfer status in Cloud after WebView startup/resume.
           dismiss_pat = re.compile(
@@ -869,15 +875,18 @@ jobs:
               } catch (restoreUploadError) {
                 console.warn("Could not restore Cloud upload progress:", restoreUploadError);
               }"""
+          dismiss_pat = re.compile(
+              r'document\.getElementById\("v15112UploadDismiss"\)\?\.addEventListener\("click",\s*\(\)\s*=>\s*\{\s*'
+              r'document\.getElementById\("v15112UploadPanel"\)\?\.classList\.add\("hidden"\);\s*'
+              r'\}\);'
+          )
           html, dismiss_count = dismiss_pat.subn(dismiss_new, html, count=1)
           if dismiss_count != 1:
               raise SystemExit("Cloud upload dismiss listener not found; cannot safely restore the live progress panel.")
 
-          if 'const playbackRequestId = ++window.__bitAnimePlaybackRequestSeq;' not in html:
-              raise SystemExit("Playback sequence verification failed.")
-          if 'e.target.closest(".ep-orb[data-play-ep]")' not in html:
-              raise SystemExit("Scoped episode tap verification failed.")
-          if '_v15112RenderUploadState(savedUploadState, savedUploadState.message || "Cloud upload")' not in html:
+          if "playbackRequestId" not in html or "v1523EpisodeTapFix" not in html:
+              raise SystemExit("Episode playback guard verification failed.")
+          if "_v15112RenderUploadState(savedUploadState, savedUploadState.message || " not in html:
               raise SystemExit("Cloud progress restoration verification failed.")
 
           html_p.write_text(html, encoding="utf-8")

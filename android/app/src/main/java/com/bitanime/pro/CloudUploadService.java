@@ -42,12 +42,18 @@ public final class CloudUploadService extends Service {
     private PowerManager.WakeLock wakeLock;
     private volatile boolean working = false;
     private volatile boolean stopping = false;
+    private volatile boolean timedOut = false;
 
     public static void startUpload(android.content.Context context, ArrayList<String> uriStrings, String accessToken) {
+        startUpload(context, uriStrings, accessToken, false);
+    }
+
+    private static void startUpload(android.content.Context context, ArrayList<String> uriStrings, String accessToken, boolean resumeExisting) {
         Intent intent = new Intent(context, CloudUploadService.class);
         intent.setAction(ACTION_START);
         intent.putStringArrayListExtra("uris", uriStrings);
         intent.putExtra("access_token", accessToken == null ? "" : accessToken);
+        intent.putExtra("resume_existing", resumeExisting);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             ContextCompat.startForegroundService(context, intent);
         } else {
@@ -62,14 +68,14 @@ public final class CloudUploadService extends Service {
             String value = stored.optString(i, "");
             if (!value.isEmpty()) uris.add(value);
         }
-        if (!uris.isEmpty()) startUpload(context, uris, accessToken);
+        if (!uris.isEmpty()) startUpload(context, uris, accessToken, true);
     }
 
     /** Restart a pending foreground service after the user reopens the app. */
     public static void resumeIfPending(android.content.Context context) {
         JSONObject state = CloudUploadStateStore.readState(context);
         String status = state.optString("status", "");
-        if (!"uploading".equals(status) && !"queued".equals(status)) return;
+        if (!"uploading".equals(status) && !"queued".equals(status) && !"paused_timeout".equals(status)) return;
         String token = CloudUploadStateStore.readAccessToken(context);
         if (token.isEmpty()) return;
         JSONArray stored = CloudUploadStateStore.readQueue(context);
@@ -78,7 +84,7 @@ public final class CloudUploadService extends Service {
             String value = stored.optString(i, "");
             if (!value.isEmpty()) uris.add(value);
         }
-        if (!uris.isEmpty()) startUpload(context, uris, token);
+        if (!uris.isEmpty()) startUpload(context, uris, token, true);
     }
 
     @Override
@@ -95,13 +101,15 @@ public final class CloudUploadService extends Service {
 
         ArrayList<String> uris = null;
         String token = "";
+        boolean resumeExisting = intent == null;
         if (intent != null && ACTION_START.equals(intent.getAction())) {
             uris = intent.getStringArrayListExtra("uris");
             token = intent.getStringExtra("access_token");
+            resumeExisting = intent.getBooleanExtra("resume_existing", false);
         } else if (intent == null) {
             JSONObject saved = CloudUploadStateStore.readState(this);
             String status = saved.optString("status", "");
-            if (!"uploading".equals(status) && !"queued".equals(status)) {
+            if (!"uploading".equals(status) && !"queued".equals(status) && !"paused_timeout".equals(status)) {
                 stopAfterWork();
                 return START_NOT_STICKY;
             }
@@ -131,21 +139,24 @@ public final class CloudUploadService extends Service {
         for (String uri : uris) queue.put(uri);
         CloudUploadStateStore.saveQueue(this, queue);
 
-        JSONObject start = new JSONObject();
+        JSONObject start = resumeExisting ? CloudUploadStateStore.readState(this) : new JSONObject();
         try {
             start.put("status", "queued");
-            start.put("message", "Preparing your Cloud upload…");
+            start.put("message", resumeExisting ? "Resuming saved Cloud upload…" : "Preparing your Cloud upload…");
             start.put("totalFiles", uris.size());
-            start.put("currentIndex", 0);
-            start.put("currentFileName", "");
-            start.put("processedFiles", 0);
-            start.put("uploadedBytes", 0L);
-            start.put("processedBytes", 0L);
-            start.put("totalBytes", 0L);
-            start.put("percent", 0);
-            start.put("speedBytesPerSecond", 0L);
-            start.put("etaSeconds", -1);
-            start.put("startedAt", System.currentTimeMillis());
+            if (!resumeExisting) {
+                start.put("currentIndex", 0);
+                start.put("currentFileName", "");
+                start.put("processedFiles", 0);
+                start.put("uploadedBytes", 0L);
+                start.put("sentBytes", 0L);
+                start.put("processedBytes", 0L);
+                start.put("totalBytes", 0L);
+                start.put("percent", 0);
+                start.put("speedBytesPerSecond", 0L);
+                start.put("etaSeconds", -1);
+                start.put("startedAt", System.currentTimeMillis());
+            }
             start.put("updatedAt", System.currentTimeMillis());
             start.put("sourceUris", queue);
         } catch (Exception ignored) {}
@@ -154,6 +165,7 @@ public final class CloudUploadService extends Service {
         startForegroundNow(buildNotification("Preparing Cloud upload…", 0, true));
         working = true;
         stopping = false;
+        timedOut = false;
         acquireWakeLock();
         final ArrayList<String> stableUris = new ArrayList<>(uris);
         final String stableToken = token.trim();
@@ -204,6 +216,7 @@ public final class CloudUploadService extends Service {
         final int[] duplicateFiles = {0};
         final long[] progressByFile = new long[uriStrings.size()];
         final long[] uploadedByFile = new long[uriStrings.size()];
+        final long[] sentByFile = new long[uriStrings.size()];
         final boolean[] processedByFile = new boolean[uriStrings.size()];
         final long[] networkSent = {0L};
 
@@ -215,40 +228,43 @@ public final class CloudUploadService extends Service {
                 int idx = Math.min(uriStrings.size() - 1, oneBased - 1);
                 long fileSize = idx >= 0 ? Math.max(0L, sizes[idx]) : 0L;
                 long fileSent = data != null ? Math.max(0L, data.optLong("fileBytesSent", 0L)) : 0L;
-                if (idx >= 0 && "upload_progress".equals(type)) {
-                    progressByFile[idx] = Math.min(fileSize, fileSent);
-                    uploadedByFile[idx] = Math.min(fileSize, fileSent);
-                    networkSent[0] = 0L;
-                    for (long value : uploadedByFile) networkSent[0] += value;
+                if (idx >= 0 && ("upload_sending".equals(type) || "upload_progress".equals(type))) {
+                    long safeFileSent = Math.min(fileSize, fileSent);
+                    sentByFile[idx] = Math.max(sentByFile[idx], safeFileSent);
+                    progressByFile[idx] = Math.max(progressByFile[idx], safeFileSent);
+                    if ("upload_progress".equals(type)) {
+                        uploadedByFile[idx] = Math.max(uploadedByFile[idx], safeFileSent);
+                    }
                 } else if (idx >= 0 && ("file_uploaded".equals(type) || "file_duplicate".equals(type) || "file_skipped".equals(type) || "file_error".equals(type))) {
                     if (!processedByFile[idx]) {
                         processedByFile[idx] = true;
                         processedFiles[0]++;
                     }
+                    progressByFile[idx] = fileSize;
                     if ("file_uploaded".equals(type)) {
-                        progressByFile[idx] = fileSize;
+                        sentByFile[idx] = fileSize;
                         uploadedByFile[idx] = fileSize;
                     } else if ("file_duplicate".equals(type)) {
-                        progressByFile[idx] = fileSize;
-                        uploadedByFile[idx] = fileSize; // Already exists in the private Drive library.
+                        sentByFile[idx] = fileSize; // Already exists in the private Drive library.
                         duplicateFiles[0]++;
                     } else if ("file_skipped".equals(type)) {
                         skippedFiles[0]++;
                     } else if ("file_error".equals(type)) {
                         failedFiles[0]++;
                     }
-                    networkSent[0] = 0L;
-                    for (long value : uploadedByFile) networkSent[0] += value;
                 }
                 long processedBytes = 0L;
                 long uploadedBytes = 0L;
+                long sentBytes = 0L;
                 for (int i = 0; i < progressByFile.length; i++) {
                     processedBytes += progressByFile[i];
                     uploadedBytes += uploadedByFile[i];
+                    sentBytes += sentByFile[i];
                 }
+                networkSent[0] = sentBytes;
                 long now = System.currentTimeMillis();
                 long speedNow = 0L;
-                if ("upload_progress".equals(type)) {
+                if ("upload_sending".equals(type) || "upload_progress".equals(type)) {
                     long elapsed = Math.max(1L, now - lastSample[0]);
                     long delta = Math.max(0L, networkSent[0] - lastNetworkBytes[0]);
                     if (elapsed >= 350L && delta > 0L) {
@@ -268,7 +284,9 @@ public final class CloudUploadService extends Service {
                     state.put("totalFiles", uriStrings.size());
                     state.put("currentFileName", data != null ? data.optString("name", names[idx]) : names[idx]);
                     state.put("fileBytesSent", fileSent);
+                    state.put("fileBytesConfirmed", data != null ? data.optLong("fileBytesConfirmed", uploadedByFile[idx]) : uploadedByFile[idx]);
                     state.put("fileBytesTotal", fileSize);
+                    state.put("sentBytes", Math.min(batchTotalBytes, sentBytes));
                     state.put("processedBytes", Math.min(batchTotalBytes, processedBytes));
                     state.put("uploadedBytes", Math.min(batchTotalBytes, uploadedBytes));
                     state.put("totalBytes", batchTotalBytes);
@@ -340,6 +358,7 @@ public final class CloudUploadService extends Service {
             updateNotification("Cloud upload complete ✓", 100, false);
             stopAfterWork();
         } catch (Exception error) {
+            if (timedOut) return;
             String message = safeMessage(error);
             boolean needsAuth = message.contains("HTTP 401") || message.contains("HTTP 403")
                     || message.toLowerCase(Locale.ROOT).contains("expired") || message.toLowerCase(Locale.ROOT).contains("auth");
@@ -446,7 +465,7 @@ public final class CloudUploadService extends Service {
     }
 
     private String notificationText(JSONObject state) {
-        long sent = state.optLong("processedBytes", 0L);
+        long sent = state.optLong("sentBytes", state.optLong("processedBytes", 0L));
         long total = state.optLong("totalBytes", 0L);
         String file = state.optString("currentFileName", "Video");
         return state.optInt("percent", 0) + "% · " + formatBytes(sent) + " / " + formatBytes(total) + " · " + file;
@@ -500,6 +519,30 @@ public final class CloudUploadService extends Service {
         if (bytes >= 1024L * 1024L * 1024L) return String.format(Locale.US, "%.2f GB", bytes / 1073741824.0d);
         if (bytes >= 1024L * 1024L) return String.format(Locale.US, "%.1f MB", bytes / 1048576.0d);
         return String.format(Locale.US, "%.1f KB", bytes / 1024.0d);
+    }
+
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        timedOut = true;
+        JSONObject state = CloudUploadStateStore.readState(this);
+        try {
+            state.put("status", "paused_timeout");
+            state.put("message", "Android paused this long-running upload. Reopen BitAnime and tap Resume to continue from the last Drive-confirmed byte.");
+            state.put("updatedAt", System.currentTimeMillis());
+            state.put("speedBytesPerSecond", 0L);
+            state.put("etaSeconds", -1L);
+        } catch (Exception ignored) {}
+        CloudUploadStateStore.saveState(this, state);
+        broadcastState("upload_state", state);
+        updateNotification("Upload paused by Android · Reopen BitAnime to resume", state.optInt("percent", 0), false);
+        working = false;
+        releaseWakeLock();
+        if (worker != null) {
+            try { worker.shutdownNow(); } catch (Exception ignored) {}
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE);
+        else stopForeground(true);
+        stopSelf(startId);
     }
 
     @Override

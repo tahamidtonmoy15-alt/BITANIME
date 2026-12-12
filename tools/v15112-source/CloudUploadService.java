@@ -54,7 +54,10 @@ public final class CloudUploadService extends Service {
     public static void resumeIfPending(Context context){
         JSONObject state=CloudUploadStateStore.readState(context);
         String status=state.optString("status","");
-        if(!("uploading".equals(status)||"queued".equals(status)||"paused_timeout".equals(status)||"failed".equals(status)||"needs_auth".equals(status)))return;
+        if(!("uploading".equals(status)||"queued".equals(status)||"paused_timeout".equals(status)))return;
+        resumeSaved(context);
+    }
+    public static void resumeSaved(Context context){
         JSONArray queue=CloudUploadStateStore.readQueue(context);if(queue.length()==0)return;
         Intent i=new Intent(context,CloudUploadService.class);i.setAction(ACTION_START);
         if(Build.VERSION.SDK_INT>=26)ContextCompat.startForegroundService(context,i);else context.startService(i);
@@ -83,6 +86,7 @@ public final class CloudUploadService extends Service {
         fileSizes=new long[uris.size()];confirmedByFile=new long[uris.size()];sentByFile=new long[uris.size()];finishedByFile=new boolean[uris.size()];
         long total=0L;JSONArray names=new JSONArray();
         for(int n=0;n<uris.size();n++){fileSizes[n]=fileSize(uris.get(n));if(fileSizes[n]>0)total+=fileSizes[n];names.put(fileName(uris.get(n)));}
+        final long batchTotalBytes=total;
         JSONObject state=CloudUploadStateStore.readState(this);
         if(!"uploading".equals(state.optString("status")) && !"paused_timeout".equals(state.optString("status")) && !"failed".equals(state.optString("status")) && !"needs_auth".equals(state.optString("status"))){
             state=new JSONObject();
@@ -90,7 +94,7 @@ public final class CloudUploadService extends Service {
         }
         try{
             state.put("status","queued");state.put("message","Preparing "+uris.size()+" video(s) for private Google Drive upload…");
-            state.put("totalFiles",uris.size());state.put("totalBytes",total);state.put("fileNames",names);state.put("updatedAt",System.currentTimeMillis());
+            state.put("totalFiles",uris.size());state.put("totalBytes",batchTotalBytes);state.put("fileNames",names);state.put("updatedAt",System.currentTimeMillis());
         }catch(Exception ignored){}
         CloudUploadStateStore.saveState(this,state);broadcast("upload_state",state);
         acquireWakeLock();
@@ -105,7 +109,7 @@ public final class CloudUploadService extends Service {
                             (skippedFiles>0?("Upload finished; "+skippedFiles+" item(s) need attention."):"All selected videos uploaded and Cloud library synced."));
                     done.put("percent",failedFiles>0?done.optInt("percent",0):100);
                     done.put("failedFiles",failedFiles);done.put("duplicateFiles",duplicateFiles);done.put("skippedFiles",skippedFiles);
-                    done.put("processedBytes",done.optLong("processedBytes",0));done.put("totalBytes",total);
+                    done.put("processedBytes",done.optLong("processedBytes",0));done.put("totalBytes",batchTotalBytes);
                     done.put("etaSeconds",failedFiles>0?-1:0);done.put("speedBytesPerSecond",0);
                     done.put("completedAt",System.currentTimeMillis());done.put("updatedAt",System.currentTimeMillis());
                     JSONArray files=payload.optJSONArray("episodes");done.put("cloudEpisodeCount",files==null?0:files.length());
@@ -144,10 +148,13 @@ public final class CloudUploadService extends Service {
         if(idx>=0&&idx<totalFiles){
             sentByFile[idx]=Math.max(sentByFile[idx],Math.min(fileSizes[idx],fileSent));
             confirmedByFile[idx]=Math.max(confirmedByFile[idx],Math.min(fileSizes[idx],fileConfirmed));
-            if("item_done".equals(phase)||"duplicate".equals(phase)){
+            if("item_done".equals(phase)){
                 finishedByFile[idx]=true;
-                if("duplicate".equals(phase))duplicateFiles++;
                 confirmedByFile[idx]=fileSizes[idx];
+                sentByFile[idx]=fileSizes[idx];
+            }else if("duplicate".equals(phase)){
+                finishedByFile[idx]=true;
+                duplicateFiles++;
             }else if("item_error".equals(phase)){finishedByFile[idx]=true;failedFiles++;}
         }
         long sent=0,confirmed=0,processed=0;int complete=0;

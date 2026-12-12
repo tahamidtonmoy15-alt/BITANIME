@@ -1,20 +1,39 @@
-# BitAnime Pro v151.11 (Build 196) — Android Private Cloud Streaming & Offline Vault
+# BitAnime Pro v151.8 (Build 193)
 
-## App Metadata
+Android private-cloud streaming and offline video library.
+
+## App metadata
+
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `151.11`
-- **Version Code:** `196` (in-place update from v151.10 / Build 195)
-- **minSdk / compileSdk / targetSdk:** `23` / `35` / `35`
-- **Stack:** Java 17, Gradle 8.11.1, AndroidX WebKit, LibVLC `3.6.0`, Media3 ExoPlayer `1.4.1`, Google Play Services Auth `21.6.0`
-- **Source:** The single pinned repository archive `BitAnime_Pro_v151_7_GitHub_APK_Complete.zip`, followed by the documented v151.8–v151.11 build-time patches.
+- **Version Name:** `151.8`
+- **Version Code:** `193`
+- **minSdk / compileSdk / targetSdk:** `23 / 35 / 35`
+- **Build stack:** Java 17, Gradle 8.11.1, AndroidX, LibVLC, Media3 and Google Play Services Auth.
+- **Authoritative source archive:** `BitAnime_Pro_v151_7_GitHub_APK_Complete.zip` in the repository root.
 
-## What's New in v151.11
-- **Cloud Video Playback Fix:** The native video host was already parented inside the vertical layout at its XML default height of `0dp`. The layout callback previously resized it only when reparenting, leaving it at zero height on normal first playback. The callback now always applies the correct visible 16:9 portrait height (or fullscreen height) and keeps the player host at the top of the stack.
-- **Player Visibility:** The native host is explicitly visible while the native player is active and gone only when playback closes.
-- **Cloud Playback Validation:** The native Drive playback bridge now checks that the OAuth access token and selected Drive file ID are present before starting the stream, and returns a clearer error when either is missing.
-- **Preserved:** Existing OAuth scope, Authorization header for ExoPlayer, Google Drive private videos, upload data, player controls, downloads, and OTA identity.
+## Build 193 workflow
 
-## Build & OTA
-- `applicationId` remains `com.bitanime.pro`.
-- Version code increments to `196` for in-place updates over Build 195.
-- Release signing continues to use the existing protected GitHub Actions secrets; no keystore is stored in source.
+The supplied GitHub Actions workflow extracts the newest matching v151 source ZIP, sets the Android version to 151.8 / 193, registers a data-sync foreground service, adds upload-queue bridge methods, and injects the v151.8 runtime helpers into the app's HTML asset.
+
+The workflow's runtime changes include:
+
+- A windowed anime-grid helper named `updateVirtualGridWindow` that temporarily removes off-window poster-card DOM content and restores it as cards return near the viewport.
+- A local `window.BitAnimePro` tier helper persisted in `localStorage`.
+- A foreground-service notification wrapper for Cloud uploads.
+- Upload queue state / retry bridge method declarations.
+- `file://` path normalization for local-vault deletion.
+
+The source Drive manager already contains 8 MiB resumable upload chunks, checks Google's HTTP 308 `Range` acknowledgement, and stores the resumable session URL encrypted with Android Keystore-backed SharedPreferences.
+
+## Important implementation and verification notes
+
+The supplied workflow is the requested Build 193 recipe, but some of its queue and premium additions are scaffolding rather than complete features:
+
+- `resumePersistedQueueFromService` is inserted as an empty method, so the foreground service does not itself process a persisted upload queue.
+- `retryOrResumeUploads` and `clearCompletedOrFailedUploads` return `true` without performing queue operations. The queue-state JSON defaults to an empty task list.
+- The workflow does not wire a full upload worker to the foreground service. Upload continuation after the Activity/app process is terminated is therefore **not verified or guaranteed** by this change.
+- This workflow does not add the requested series `X/Y episodes downloaded` counter with live download speed / ETA.
+- `window.BitAnimePro` is a local tier flag that defaults to PRO; it is not connected to billing or a trusted entitlement service, and does not by itself implement feature locks.
+- The attached workflow checks the existing keystore with `keytool` and retries signing with `KEYSTORE_PASSWORD` as the key-password fallback. It does not contain a `VerifyBitAnimeKey` step or assert the expected certificate SHA-1. Verify the resulting APK certificate separately.
+
+No keystore is stored in the source archive. Release signing is intended to use the existing protected GitHub Actions Secrets.

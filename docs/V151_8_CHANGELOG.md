@@ -1,16 +1,36 @@
 # BitAnime Pro v151.8 — Build 193
 
-## Fixes
+## Version and build
 
-- **Hero banner restored:** Removed the v151.7 fixed 576×400 stage override and restored the earlier 16:9 Hero stage with official wide promotional artwork selection, including the ultra-wide official banner tier.
-- **Cloud poster tap fixed:** Poster-card click handling now explicitly consumes the click and opens the cached Anime Cloud Episodes sheet.
-- **Cloud poster and scroll performance:** Anime grouping and catalog matching are cached; group totals, season poster, latest episode, and search text are computed once per Cloud data change. The poster grid renders 24 cards at a time with IntersectionObserver-based loading. Filter chips are capped to a compact first set while the Cloud search covers all groups.
-- **General mobile scrolling:** The full anime-grid poster-healer scan is desktop-only; browsers with IntersectionObserver no longer also run the duplicate grid-sentinel scroll listener.
-- **Cloud upload responsiveness:** Native resumable 8 MiB upload transport is preserved; progress callbacks are coalesced to a maximum of one per 350 ms unless progress advances by at least 5 percentage points or upload finishes.
+- `versionName`: `151.8`
+- `versionCode`: `193`
+- `applicationId`: `com.bitanime.pro`
+- Build source: the existing root archive `BitAnime_Pro_v151_7_GitHub_APK_Complete.zip`.
 
-## Compatibility
+## Changes in the supplied Build 193 workflow
 
-- Application ID remains `com.bitanime.pro`.
-- `versionName` is `151.8`; `versionCode` is `193`.
-- Existing protected signing secrets and the original keystore are unchanged.
-- Cloud data, Drive integration, player, Downloads, and OTA update identity are preserved.
+- Adds Android foreground-service permissions and a `BitAnimeUploadService` notification wrapper using the `dataSync` foreground-service type.
+- Adds upload queue state / retry bridge declarations to the native Activity patch.
+- Adds `updateVirtualGridWindow` to window the anime grid by temporarily clearing poster-card DOM outside the viewport buffer and restoring it when cards return into view.
+- Adds a `window.BitAnimePro` local-storage tier helper with `isUnlocked()` and `setTier()`.
+- Normalizes `file://` paths in the native local-vault delete path.
+- Preserves the source Drive manager's existing 8 MiB resumable transfer logic, including Google's HTTP 308 acknowledged-range handling and encrypted per-episode upload-session storage.
+
+## Compatibility and signing
+
+- Keeps package identity at `com.bitanime.pro`.
+- Uses the existing GitHub Actions signing Secrets and the existing keystore; the workflow does not create or upload a new keystore.
+- The attached signing script tries `KEY_PASSWORD` first and falls back to `KEYSTORE_PASSWORD` if the key-password check fails.
+
+## Known gaps in the exact supplied workflow
+
+These are important limits of the attached YAML, not claims of completed functionality:
+
+- The generated `resumePersistedQueueFromService` method is empty. The foreground service calls it, but no queue-processing worker is implemented there.
+- `retryOrResumeUploads` and `clearCompletedOrFailedUploads` are placeholders that return `true`; no persistent per-task queue is written by those methods.
+- Therefore, process-death-safe background upload continuation and end-to-end retry / resume are not verified by this workflow.
+- No series-level `X/Y episodes downloaded` progress with live speed / ETA UI is added here.
+- The Pro tier helper is local-storage-only and defaults to PRO; it is not a trusted subscription check or a complete feature-lock implementation.
+- The YAML does not include a named `VerifyBitAnimeKey` step or an assertion against the expected release-certificate SHA-1.
+
+The build must still pass Android compilation, APK package/version checks, signing verification, and a device-level upload/download test before these capabilities can be marked fully verified.

@@ -118,6 +118,11 @@ jobs:
           grep -Fq 'versionCode 196' android/app/build.gradle
           grep -Fq 'versionName "151.11"' android/app/build.gradle
 
+          # Diagnostic: inspect authoritative v151.7 MainActivity anchors before applying native changes.
+          echo "=== v151.7 MainActivity fields and lifecycle anchors ==="
+          sed -n '70,190p' android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          grep -nE 'setupHybridPlayer|setupWebView|new BitAnimeDriveManager|requestGoogleDriveAccess|uploadDriveBatch|playDriveFileNow|onResume\\(|onDestroy\\(|syncGoogleDriveLibrary|__bitAnimeVaultCopyProgress|nativePlayerHost|setOffscreenPreRaster' android/app/src/main/java/com/bitanime/pro/MainActivity.java || true
+
           # Apply v151.12 Cloud transfer, persistence, deletion and premium download UI fixes.
           # Native integration first; transfer core performs the single version bump; web UI last.
           node --check tools/apply-v15112-native-cloud-operations.mjs

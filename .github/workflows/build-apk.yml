@@ -770,14 +770,6 @@ jobs:
           title_line = mt.group(1) + 'const title = (anime && anime.title) || (eps[0] && eps[0].animeTitle) || (activeOnlyEntries[0] && activeOnlyEntries[0][1] && activeOnlyEntries[0][1].fileName) || "Download in progress";'
           sheet = sheet[:mt.start()] + title_line + sheet[mt.end():]
 
-          total_re = re.compile(r'(?m)^([ \t]*)const totalEpisodes = knownTotal \|\| eps\.length;')
-          total_matches = list(total_re.finditer(sheet))
-          if len(total_matches) != 1:
-              raise SystemExit("Could not locate the total episode calculation inside the sheet.")
-          mt = total_matches[0]
-          fallback_rows = mt.group(1) + 'if (!anime || !Array.isArray(anime.seasons) || !anime.seasons.length) {\n' + mt.group(1) + '  activeOnlyEntries.forEach(([activeKey, progress]) => {\n' + mt.group(1) + '    const match = String(activeKey).match(/_s(\\d+)_ep(\\d+)$/);\n' + mt.group(1) + '    if (match) rows.push({kind:"active",epNum:Number(match[2]) || 1,seasonIdx:Number(match[1]) || 0,key:activeKey,progress});\n' + mt.group(1) + '  });\n' + mt.group(1) + '}\n'
-          sheet = sheet[:mt.start()] + fallback_rows + sheet[mt.start():]
-
           html = html[:sheet_start] + sheet + html[sheet_end:]
 
           # Export the existing sheet opener, so the progress poster can open the exact anime episode list.

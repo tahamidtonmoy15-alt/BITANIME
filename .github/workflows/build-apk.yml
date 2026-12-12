@@ -1,10 +1,10 @@
-name: Build BitAnime Pro v152.2 (Build 196)
+name: Build & Publish BitAnime Pro v152.1 Android APK + OTA Release
 
 on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: 'Publish the signed APK and OTA metadata as a GitHub Release'
+        description: 'Publish signed Release APK + latest.json to GitHub Releases'
         required: false
         default: 'false'
         type: choice
@@ -14,17 +14,14 @@ on:
   push:
     branches: [ main, master ]
     paths:
-      - 'BitAnime_Pro_v152_0_GitHub_APK_Complete.zip'
+      - 'BitAnime_Pro_v15*_GitHub_APK_Complete*.zip'
+      - 'android/**'
       - '.github/workflows/build-apk.yml'
     tags:
       - 'v*'
 
 permissions:
   contents: read
-
-concurrency:
-  group: bitanime-v152-2-build-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   build-apk:
@@ -43,6 +40,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Node.js 20 (for JS syntax verification)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -53,1020 +55,645 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract v152.0 ZIP (patched during CI to v152.2), repair bugs and prepare v152.2
+      - name: Extract source ZIP & apply BitAnime Pro v152.1 (Build 195) fixes
         id: verify_src
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="BitAnime_Pro_v152_0_GitHub_APK_Complete.zip"
-          if [ ! -s "$ZIP_FILE" ]; then
-            echo "::error::The required v152.0 source archive is missing from the repository root."
+          PINNED_ZIP="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v15*_GitHub_APK_Complete*.zip' | sort -V | tail -n1)"
+          if [ -n "$PINNED_ZIP" ] && [ -s "$PINNED_ZIP" ]; then
+            echo "Extracting authoritative archive: $PINNED_ZIP"
+            if unzip -Z1 "$PINNED_ZIP" | grep -Eq '(^|/)(signing/|[^/]+\.(keystore|jks|p12)$)'; then
+              echo "::error::Source archive must not contain private signing material."
+              exit 1
+            fi
+            rm -rf /tmp/bitanime-source android signing
+            mkdir -p /tmp/bitanime-source
+            unzip -q "$PINNED_ZIP" -d /tmp/bitanime-source
+            cp -a /tmp/bitanime-source/android ./android
+            if [ -d /tmp/bitanime-source/docs ]; then
+              mkdir -p ./docs
+              cp -a /tmp/bitanime-source/docs/. ./docs/
+            fi
+          fi
+
+          if [ -d "signing" ] || find android -type f \( -name '*.keystore' -o -name '*.jks' -o -name '*.p12' \) | grep -q .; then
+            echo "::error::Private keystore material found in repository source tree!"
             exit 1
           fi
-          unzip -tq "$ZIP_FILE"
-          if unzip -Z1 "$ZIP_FILE" | grep -Eiq '(^|/)(signing/|[^/]+\.(keystore|jks|p12)$)'; then
-            echo "::error::The source ZIP must not contain private signing material."
-            exit 1
-          fi
 
-          rm -rf /tmp/bitanime-v152-source android
-          mkdir -p /tmp/bitanime-v152-source
-          unzip -q "$ZIP_FILE" -d /tmp/bitanime-v152-source
-
-          BUILD_GRADLE="$(find /tmp/bitanime-v152-source -type f -path '*/android/app/build.gradle' -print -quit)"
-          if [ -z "$BUILD_GRADLE" ]; then
-            echo "::error::Could not find android/app/build.gradle inside the v152.0 source archive."
-            exit 1
-          fi
-          ANDROID_ROOT="${BUILD_GRADLE%/app/build.gradle}"
-          SOURCE_ROOT="${ANDROID_ROOT%/android}"
-          cp -a "$ANDROID_ROOT" ./android
-
-          if [ -d "$SOURCE_ROOT/docs" ]; then
-            mkdir -p docs
-            cp -a "$SOURCE_ROOT/docs/." ./docs/
-          fi
-
-          # The supplied source archive contains duplicate copies of three bridge
-          # methods. Remove only byte-for-byte identical duplicate definitions.
           python3 - <<'PY'
+          import re, subprocess, shutil
           from pathlib import Path
-          import re
-          import sys
 
-          source_path = Path("android/app/src/main/java/com/bitanime/pro/MainActivity.java")
-          source = source_path.read_text(encoding="utf-8")
-          method_names = (
-              "driveGetUploadQueueState",
-              "driveRetryOrResumeUploads",
-              "driveClearFinishedUploads",
-          )
+          # =====================================================================
+          # 1. VERSION BUMP -> v152.1 (Build 195)
+          # =====================================================================
+          gradle_p = Path("android/app/build.gradle")
+          g = gradle_p.read_text(encoding="utf-8")
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 195', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.1"', g, count=1)
+          gradle_p.write_text(g, encoding="utf-8")
 
-          def find_end(text, match):
-              i = match.end()  # opening brace is included in the regular expression
-              depth = 1
-              state = "code"
-              while i < len(text):
-                  ch = text[i]
-                  nxt = text[i + 1] if i + 1 < len(text) else ""
-                  if state == "code":
-                      if ch == "/" and nxt == "/":
-                          state = "line"
-                          i += 2
-                          continue
-                      if ch == "/" and nxt == "*":
-                          state = "block"
-                          i += 2
-                          continue
-                      if ch == '"':
-                          state = "string"
-                      elif ch == "'":
-                          state = "char"
-                      elif ch == "{":
-                          depth += 1
-                      elif ch == "}":
-                          depth -= 1
-                          if depth == 0:
-                              return i + 1
-                  elif state == "line":
-                      if ch == "\n":
-                          state = "code"
-                  elif state == "block":
-                      if ch == "*" and nxt == "/":
-                          state = "code"
-                          i += 2
-                          continue
-                  elif state in ("string", "char"):
-                      if ch == "\\":
-                          i += 2
-                          continue
-                      if (state == "string" and ch == '"') or (state == "char" and ch == "'"):
-                          state = "code"
-                  i += 1
-              raise RuntimeError("Could not find the end of a Java method body")
+          # =====================================================================
+          # 2. MAINACTIVITY.JAVA:
+          #    - String-safe brace-aware deduplication of repeated @JavascriptInterface methods
+          #    - Fix Android 15 / WebView M139+ Search Keyboard Black Bar (Builder + Insets.NONE)
+          # =====================================================================
+          ma_p = Path("android/app/src/main/java/com/bitanime/pro/MainActivity.java")
+          ma = ma_p.read_text(encoding="utf-8")
 
-          removals = []
-          for name in method_names:
-              pattern = re.compile(r"public\s+(?:String|boolean)\s+" + re.escape(name) + r"\s*\([^)]*\)\s*\{")
-              matches = list(pattern.finditer(source))
-              if len(matches) == 0:
-                  raise RuntimeError(f"Expected method definition not found: {name}")
-              blocks = [(m.start(), find_end(source, m), source[m.start():find_end(source, m)]) for m in matches]
-              if len(blocks) > 1:
-                  first = blocks[0][2].strip()
-                  for start, end, block in blocks[1:]:
-                      if block.strip() != first:
-                          print(f"Duplicate method has different implementation; refusing to guess: {name}")
-                          print("--- first definition ---")
-                          print(blocks[0][2])
-                          print("--- duplicate definition ---")
-                          print(block)
-                          raise RuntimeError(f"Non-identical duplicate definition: {name}")
-                      removals.append((start, end))
-                  print(f"Removed {len(blocks)-1} identical duplicate(s): {name}")
-              else:
-                  print(f"Single definition OK: {name}")
-
-          for start, end in sorted(removals, reverse=True):
-              source = source[:start] + source[end:]
-
-          for name in method_names:
-              pattern = re.compile(r"public\s+(?:String|boolean)\s+" + re.escape(name) + r"\s*\([^)]*\)\s*\{")
-              if len(list(pattern.finditer(source))) != 1:
-                  raise RuntimeError(f"Duplicate removal verification failed: {name}")
-
-          # Drop only the three orphaned annotations left behind after identical duplicate methods are removed.
-          lines = source.splitlines()
-          if len(lines) < 4 or lines[-2].strip() != "}" or lines[-1].strip() != "}":
-              raise RuntimeError("Unexpected MainActivity class closing structure; refusing to alter braces.")
-          preceding_close = max((i for i, line in enumerate(lines[:-2]) if line.strip() == "}"), default=-1)
-          dangling = lines[preceding_close + 1:-2] if preceding_close >= 0 else []
-          if [line.strip() for line in dangling if line.strip()] != ["@JavascriptInterface"] * 3:
-              print("--- Unexpected MainActivity tail ---")
-              print("\n".join(lines[-25:]))
-              raise RuntimeError("Expected exactly three orphaned @JavascriptInterface annotations; refusing to guess.")
-          if not all(line.strip() == "" or line.strip() == "@JavascriptInterface" for line in dangling):
-              raise RuntimeError("Unexpected source statements after the final bridge method.")
-          lines = lines[:preceding_close + 1] + lines[-2:]
-          source = "\n".join(lines) + "\n"
-          print("Removed exactly three orphaned @JavascriptInterface annotations; preserved both class closing braces.")
-          source_path.write_text(source, encoding="utf-8")
-          lines = source.splitlines()
-          print("--- MainActivity.java tail after duplicate cleanup ---")
-          for index in range(max(0, len(lines) - 90), len(lines)):
-              print(f"{index + 1}: {lines[index]}")
-          print("--- end MainActivity.java tail ---")
-          print("Verified: exactly one definition remains for each upload bridge method.")
-          PY
-
-          # Repair the authoritative ZIP's Cloud script, Hero/Search CSS and hero index tracking.
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          import subprocess
-          import tempfile
-
-          html_path = Path("android/app/src/main/assets/public/index.html")
-          if not html_path.is_file():
-              raise SystemExit(f"Missing authoritative ZIP HTML: {html_path}")
-          html = html_path.read_text(encoding="utf-8")
-
-          script_re = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.I | re.S)
-          script_matches = list(script_re.finditer(html))
-          cloud_matches = []
-          for match in script_matches:
-              id_match = re.search(r"\bid\s*=\s*['\"]([^'\"]+)['\"]", match.group(1), re.I)
-              if id_match and id_match.group(1) == "v151BitAnimeCloudAndEnhancements":
-                  cloud_matches.append(match)
-          if len(cloud_matches) != 1:
-              raise SystemExit(f"Expected exactly one v151BitAnimeCloudAndEnhancements script; found {len(cloud_matches)}")
-
-          cloud_match = cloud_matches[0]
-          cloud_body = cloud_match.group(2)
-          catch_re = re.compile(r"}[ \t]*catch[ \t]*\([ \t]*_[ \t]*\)[ \t]*\{[ \t]*\}", re.S)
-          candidates = []
-          for cm in catch_re.finditer(cloud_body):
-              prefix = cloud_body[:cm.start()]
-              extra = re.search(r"(?:[ \t]*\}[ \t]*(?:\r?\n[ \t]*)?){2}$", prefix)
-              if extra is None:
-                  extra = re.search(r"(?:[ \t]*\}[ \t]*){2}$", prefix)
-              if extra is not None:
-                  line_no = cloud_body.count("\n", 0, cm.start()) + 1
-                  candidates.append((abs(line_no - 1838), line_no, extra, cm))
-          if not candidates:
-              for cm in list(catch_re.finditer(cloud_body))[-3:]:
-                  line_no = cloud_body.count("\n", 0, cm.start()) + 1
-                  print(f"Cloud catch candidate at line {line_no}:")
-                  print(cloud_body[max(0, cm.start()-240):min(len(cloud_body), cm.end()+80)])
-              raise SystemExit("Could not safely identify the two extra braces immediately before the target Cloud catch.")
-          candidates.sort(key=lambda item: item[0])
-          _, target_line, extra, cm = candidates[0]
-          if len(candidates) > 1 and candidates[0][0] == candidates[1][0]:
-              raise SystemExit("Ambiguous Cloud catch location; refusing to remove braces by guess.")
-          # The final brace before catch closes the surrounding try; the nested else block needs its own brace first.
-          fixed_cloud = cloud_body[:extra.start()] + "}" + cloud_body[extra.end():]
-          html = html[:cloud_match.start(2)] + fixed_cloud + html[cloud_match.end(2):]
-          print(f"Removed the redundant Cloud brace pair and restored the nested else/try closure before catch (script line {target_line}).")
-
-          def find_matching_brace(css, opening):
-              depth = 1
-              quote = None
-              escaped = False
-              comment = False
-              i = opening + 1
-              while i < len(css):
-                  ch = css[i]
-                  nxt = css[i+1] if i+1 < len(css) else ""
-                  if comment:
-                      if ch == "*" and nxt == "/":
-                          comment = False
-                          i += 2
-                          continue
-                  elif quote:
-                      if escaped:
-                          escaped = False
-                      elif ch == "\\":
-                          escaped = True
-                      elif ch == quote:
-                          quote = None
-                  else:
-                      if ch == "/" and nxt == "*":
-                          comment = True
-                          i += 2
-                          continue
-                      if ch in ("'", '"'):
-                          quote = ch
-                      elif ch == "{":
-                          depth += 1
-                      elif ch == "}":
-                          depth -= 1
-                          if depth == 0:
-                              return i
-                  i += 1
-              raise RuntimeError("Unbalanced CSS block while removing legacy hero rules")
-
-          hero_selector_re = re.compile(r"#v99BgStage|#v99HeroImg|#v152HeroAmbientBg|\[data-hero-layout", re.I)
-          def strip_legacy_hero_rules(css):
-              out = []
-              removed = 0
-              pos = 0
-              while pos < len(css):
-                  start = pos
-                  quote = None
-                  escaped = False
-                  comment = False
-                  opening = -1
-                  i = pos
-                  while i < len(css):
-                      ch = css[i]
-                      nxt = css[i+1] if i+1 < len(css) else ""
-                      if comment:
-                          if ch == "*" and nxt == "/":
-                              comment = False
-                              i += 2
-                              continue
-                      elif quote:
-                          if escaped:
-                              escaped = False
-                          elif ch == "\\":
-                              escaped = True
-                          elif ch == quote:
-                              quote = None
-                      else:
-                          if ch == "/" and nxt == "*":
-                              comment = True
-                              i += 2
-                              continue
-                          if ch in ("'", '"'):
-                              quote = ch
-                          elif ch == "{":
-                              opening = i
-                              break
+          def find_java_method_span(src, start_idx):
+              brace_pos = src.find("{", start_idx)
+              if brace_pos < 0:
+                  return -1
+              depth = 0; i = brace_pos; n = len(src)
+              while i < n:
+                  c = src[i]
+                  if c == '"':
                       i += 1
-                  if opening < 0:
-                      out.append(css[start:])
-                      break
-                  closing = find_matching_brace(css, opening)
-                  prelude = css[start:opening]
-                  body = css[opening+1:closing]
-                  selector = prelude.strip()
-                  if re.match(r"@(?:media|supports|layer|container)\b", selector, re.I):
-                      nested, count = strip_legacy_hero_rules(body)
-                      out.append(prelude + "{" + nested + "}")
-                      removed += count
-                  elif hero_selector_re.search(selector):
-                      removed += 1
-                  else:
-                      out.append(css[start:closing+1])
-                  pos = closing + 1
-              return "".join(out), removed
+                      while i < n and src[i] != '"':
+                          if src[i] == '\\': i += 2; continue
+                          i += 1
+                      i += 1; continue
+                  if c == "'":
+                      i += 1
+                      while i < n and src[i] != "'":
+                          if src[i] == '\\': i += 2; continue
+                          i += 1
+                      i += 1; continue
+                  if c == '{': depth += 1
+                  elif c == '}':
+                      depth -= 1
+                      if depth == 0:
+                          return i + 1
+                  i += 1
+              return -1
 
-          legacy_style_re = re.compile(
-              r"(<style\b(?=[^>]*\bid=['\"]v1518MasterVisualAndUXFix['\"])[^>]*>)(.*?)(</style\s*>)",
-              re.I | re.S
-          )
-          legacy_styles = list(legacy_style_re.finditer(html))
-          stripped_rules = 0
-          for style_match in reversed(legacy_styles):
-              clean_css, removed = strip_legacy_hero_rules(style_match.group(2))
-              stripped_rules += removed
-              replacement = style_match.group(1) + clean_css + style_match.group(3)
-              html = html[:style_match.start()] + replacement + html[style_match.end():]
-          print(f"Removed {stripped_rules} legacy Hero CSS rules from v1518MasterVisualAndUXFix.")
+          for mname in ["driveGetUploadQueueState", "driveRetryOrResumeUploads", "driveClearFinishedUploads"]:
+              hdr_pat = re.compile(r'\n?[ \t]*@JavascriptInterface\s+public\s+[^\n]*\b' + mname + r'\s*\([^\)]*\)\s*\{')
+              spans = []
+              for hm in hdr_pat.finditer(ma):
+                  end_pos = find_java_method_span(ma, hm.start())
+                  if end_pos > hm.start():
+                      spans.append((hm.start(), end_pos))
+              if len(spans) > 1:
+                  for s_pos, e_pos in reversed(spans[1:]):
+                      ma = ma[:s_pos] + ma[e_pos:]
+                  print(f"Deduplicated {len(spans)-1} extra copy of MainActivity.{mname}()")
 
-          unified_css = r"""
-          <style id="v1521UnifiedHeroSearchFix">
-          #v99BgStage {
-            position: relative !important;
-            display: block !important;
-            width: 100% !important;
-            aspect-ratio: 16 / 9 !important;
-            height: auto !important;
-            max-height: 320px !important;
-            min-height: 0 !important;
-            overflow: hidden !important;
-            background: #0a0a0f !important;
-            isolation: isolate !important;
-          }
-          #v99BgStage #v152HeroAmbientBg {
-            position: absolute !important;
-            inset: 0 !important;
-            display: block !important;
-            width: 100% !important;
-            height: 100% !important;
-            object-fit: cover !important;
-            filter: blur(20px) brightness(0.45) !important;
-            transform: scale(1.08) !important;
-            pointer-events: none !important;
-            z-index: 0 !important;
-          }
-          #v99BgStage #v99HeroImg {
-            position: relative !important;
-            display: block !important;
-            width: 100% !important;
-            height: 100% !important;
-            max-width: 100% !important;
-            max-height: 100% !important;
-            object-fit: contain !important;
-            object-position: center center !important;
-            z-index: 1 !important;
-          }
-          #v99BgStage[data-hero-layout="A"] #v99HeroImg {
-            object-fit: contain !important;
-            object-position: center center !important;
-          }
-          #v99BgStage[data-hero-layout="B"] #v99HeroImg {
-            position: absolute !important;
-            left: 50% !important;
-            top: 50% !important;
-            width: auto !important;
-            height: 86% !important;
-            max-width: calc(100% - 20px) !important;
-            max-height: 86% !important;
-            aspect-ratio: 2 / 3 !important;
-            object-fit: cover !important;
-            object-position: center center !important;
-            border-radius: 12px !important;
-            transform: translate(-50%, -50%) !important;
-            z-index: 2 !important;
-          }
-          #heroCustomModal {
-            position: fixed !important;
-            z-index: 9990 !important;
-          }
-          #mobileSearchOverlay.v62-search-overlay {
-            position: fixed !important;
-            top: 0 !important;
-            left: 0 !important;
-            right: 0 !important;
-            bottom: 0 !important;
-            height: auto !important;
-            max-height: none !important;
-            z-index: 9960 !important;
-            background: #0a0a0f !important;
-            padding-bottom: 0 !important;
-          }
-          #mobileSearchInner {
-            height: 100% !important;
-            padding-bottom: 12px !important;
-          }
-          #mobileSearchScrollBody {
-            flex: 1 1 auto !important;
-            min-height: 0 !important;
-            padding-bottom: 24px !important;
-          }
-          #v152PopoverBackdrop.hidden {
-            pointer-events: none !important;
-          }
-          #v152PopoverBackdrop:not(.hidden) {
-            pointer-events: auto !important;
-          }
-          </style>
-          """
-
-          runtime_js = r"""
-          <script id="v1521BugFixRuntime">
-          (function () {
-            "use strict";
-            if (window.__v1521BugFixRuntimeInstalled) return;
-            window.__v1521BugFixRuntimeInstalled = true;
-
-            function readHeroIndex() {
-              try {
-                if (typeof currentHeroIdx !== "undefined") {
-                  var value = Number(currentHeroIdx);
-                  if (Number.isFinite(value)) return value;
-                }
-              } catch (_) {}
-              var fallback = Number(window.currentHeroIdx);
-              return Number.isFinite(fallback) ? fallback : 0;
-            }
-
-            function getSlides() {
-              try {
-                if (typeof HERO_SLIDES !== "undefined" && Array.isArray(HERO_SLIDES)) return HERO_SLIDES;
-              } catch (_) {}
-              return Array.isArray(window.HERO_SLIDES) ? window.HERO_SLIDES : [];
-            }
-
-            function asset(value) {
-              if (typeof value === "string") return value;
-              if (!value || typeof value !== "object") return "";
-              return value.url || value.src || value.href || "";
-            }
-
-            function firstAsset(object, keys) {
-              if (!object || typeof object !== "object") return "";
-              for (var i = 0; i < keys.length; i++) {
-                var result = asset(object[keys[i]]);
-                if (result) return result;
-              }
-              return "";
-            }
-
-            function syncHeroIndex() {
-              var slides = getSlides();
-              var index = readHeroIndex();
-              if (slides.length) {
-                index = ((Math.trunc(index) % slides.length) + slides.length) % slides.length;
-              } else {
-                index = Math.max(0, Math.trunc(index));
-              }
-              window.currentHeroIdx = index;
-              window.__getCurrentHeroIdx = function () { return readHeroIndex(); };
-              return index;
-            }
-
-            function refreshHeroLayout() {
-              var stage = document.getElementById("v99BgStage");
-              var image = document.getElementById("v99HeroImg");
-              if (!stage || !image) return;
-              var index = syncHeroIndex();
-              var slides = getSlides();
-              var slide = slides[index];
-              var mainSource = firstAsset(slide, ["image", "imageUrl", "src", "url", "backdrop", "banner", "cover", "poster"]);
-              var posterSource = firstAsset(slide, ["poster", "posterUrl", "poster_url", "cover", "thumbnail", "image", "src", "url"]);
-              var ambientSource = firstAsset(slide, ["backdrop", "background", "backgroundUrl", "banner", "image", "src", "url", "poster"]);
-              var ambient = document.getElementById("v152HeroAmbientBg");
-
-              if (stage.dataset.v1521SlideIndex !== String(index)) {
-                stage.dataset.v1521SlideIndex = String(index);
-                image.dataset.v1521PosterApplied = "";
-                image.dataset.v1521MainSource = mainSource || image.currentSrc || image.src || "";
-                if (image.dataset.v1521MainSource) image.src = image.dataset.v1521MainSource;
-              }
-              if (!ambient && stage) {
-                ambient = document.createElement("img");
-                ambient.id = "v152HeroAmbientBg";
-                ambient.alt = "";
-                ambient.setAttribute("aria-hidden", "true");
-                stage.insertBefore(ambient, stage.firstChild);
-              }
-              if (ambient) {
-                var blurSource = ambientSource || mainSource || image.dataset.v1521MainSource || image.currentSrc || image.src;
-                if (blurSource && (ambient.src || "") !== blurSource) ambient.src = blurSource;
-                if (ambient.tagName.toLowerCase() !== "img" && blurSource) {
-                  ambient.style.backgroundImage = "url('" + String(blurSource).replace(/'/g, "%27") + "')";
-                }
-              }
-
-              function applyRatio() {
-                var width = image.naturalWidth || 0;
-                var height = image.naturalHeight || 0;
-                if (!width || !height) return;
-                var ratio = width / height;
-                var layout = ratio > 1.48 && ratio < 2.10 ? "A" : "B";
-                stage.setAttribute("data-hero-layout", layout);
-                if (layout === "B" && posterSource && image.dataset.v1521PosterApplied !== "1") {
-                  image.dataset.v1521PosterApplied = "1";
-                  if (image.src !== posterSource) image.src = posterSource;
-                }
-              }
-
-              if (image.complete && image.naturalWidth) applyRatio();
-              else image.addEventListener("load", applyRatio, { once: true });
-            }
-
-            function wrapHeroFunction(name) {
-              var original = window[name];
-              if (typeof original !== "function" || original.__v1521Wrapped) return;
-              var wrapped = function () {
-                var result = original.apply(this, arguments);
-                syncHeroIndex();
-                refreshHeroLayout();
-                return result;
-              };
-              wrapped.__v1521Wrapped = true;
-              window[name] = wrapped;
-            }
-
-            function advanceRandomHero() {
-              var advance = window.__v1489AdvanceRandomSlide;
-              if (typeof advance === "function") {
-                advance();
-                syncHeroIndex();
-                refreshHeroLayout();
-                return;
-              }
-              var slides = getSlides();
-              if (!slides.length) return;
-              var current = syncHeroIndex();
-              var next = current;
-              if (slides.length > 1) {
-                while (next === current) next = Math.floor(Math.random() * slides.length);
-              }
-              if (typeof window.goHero === "function") {
-                window.goHero(next);
-              } else if (typeof window.renderHeroSpotlight === "function") {
-                try { currentHeroIdx = next; } catch (_) {}
-                window.currentHeroIdx = next;
-                window.renderHeroSpotlight();
-              }
-              syncHeroIndex();
-              refreshHeroLayout();
-            }
-
-            window.__getCurrentHeroIdx = function () { return readHeroIndex(); };
-            syncHeroIndex();
-            wrapHeroFunction("renderHeroSpotlight");
-            wrapHeroFunction("goHero");
-            wrapHeroFunction("__v1489AdvanceRandomSlide");
-
-            document.addEventListener("click", function (event) {
-              var target = event.target && event.target.closest
-                ? event.target.closest('[data-hero-mode="RANDOM"], #heroModalShuffleRandomBtn, #surpriseMeBtn')
-                : null;
-              if (!target) return;
-              event.preventDefault();
-              event.stopImmediatePropagation();
-              advanceRandomHero();
-            }, true);
-
-            function observePopoverBackdrop() {
-              var backdrop = document.getElementById("v152PopoverBackdrop");
-              if (!backdrop || backdrop.dataset.v1521PointerSync === "1") return;
-              backdrop.dataset.v1521PointerSync = "1";
-              var syncPointer = function () {
-                backdrop.style.pointerEvents = backdrop.classList.contains("hidden") ? "none" : "auto";
-              };
-              syncPointer();
-              new MutationObserver(syncPointer).observe(backdrop, { attributes: true, attributeFilter: ["class"] });
-            }
-
-            function init() {
-              wrapHeroFunction("renderHeroSpotlight");
-              wrapHeroFunction("goHero");
-              wrapHeroFunction("__v1489AdvanceRandomSlide");
-              refreshHeroLayout();
-              observePopoverBackdrop();
-            }
-
-            if (document.readyState === "loading") {
-              document.addEventListener("DOMContentLoaded", init, { once: true });
-            } else {
-              init();
-            }
-            window.addEventListener("load", refreshHeroLayout);
-            window.addEventListener("resize", refreshHeroLayout, { passive: true });
-          })();
-          </script>
-          """
-
-          if 'id="v1521UnifiedHeroSearchFix"' not in html:
-              if re.search(r"</head\s*>", html, re.I):
-                  html = re.sub(r"</head\s*>", lambda m: unified_css + "\n" + m.group(0), html, count=1, flags=re.I)
-              else:
-                  raise SystemExit("Could not find </head> to install the unified Hero/Search CSS.")
-          if 'id="v1521BugFixRuntime"' not in html:
-              if re.search(r"</body\s*>", html, re.I):
-                  html = re.sub(r"</body\s*>", lambda m: runtime_js + "\n" + m.group(0), html, count=1, flags=re.I)
-              else:
-                  raise SystemExit("Could not find </body> to install the Hero/Random runtime fixes.")
-
-          html_path.write_text(html, encoding="utf-8")
-          print("Installed unified 16:9 Hero stage, active-slide poster/layout sync, modal z-index, mobile Search overlay and Popover pointer-event fixes.")
-
-          required_ids = (
-              "v99BgStage", "v99HeroImg", "heroCustomModal",
-              "mobileSearchOverlay", "mobileSearchInner", "mobileSearchScrollBody",
-              "v152PopoverBackdrop", "heroModalShuffleRandomBtn", "surpriseMeBtn"
-          )
-          missing = [item for item in required_ids if item not in html]
-          if missing:
-              raise SystemExit("Expected UI hooks missing from the authoritative ZIP HTML: " + ", ".join(missing))
-
-          labels = ("Connect Drive", "Upload Videos", "Sync Library", "Weekly", "Downloads", "My List", "Start Watching", "Trailer", "Bookmark")
-          for label in labels:
-              print(f"UI text check [{label}]: {'present' if label.lower() in html.lower() else 'not literal in HTML (may be generated dynamically)'}")
-
-          # Parse every inline JavaScript block; JSON/templates and externally-loaded scripts are not JS source.
-          check_count = 0
-          for index, match in enumerate(script_re.finditer(html), start=1):
-              attrs, body = match.group(1), match.group(2)
-              if re.search(r"\bsrc\s*=", attrs, re.I):
-                  continue
-              type_match = re.search(r"\btype\s*=\s*['\"]([^'\"]+)['\"]", attrs, re.I)
-              script_type = type_match.group(1).lower().strip() if type_match else ""
-              if script_type and script_type not in ("module", "text/javascript", "application/javascript", "application/ecmascript", "text/ecmascript"):
-                  continue
-              suffix = ".mjs" if script_type == "module" else ".js"
-              with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=suffix, delete=False) as temp:
-                  temp.write(body)
-                  temp_path = temp.name
-              result = subprocess.run(["node", "--check", temp_path], text=True, capture_output=True)
-              Path(temp_path).unlink(missing_ok=True)
-              if result.returncode != 0:
-                  print(f"Inline script #{index} failed node --check:")
-                  print(result.stdout)
-                  print(result.stderr)
-                  script_lines = body.splitlines()
-                  error_line = 1838 if index == 15 else 1
-                  error_match = re.search(r":(\\d+)(?::\\d+)?", result.stderr)
-                  if error_match:
-                      error_line = int(error_match.group(1))
-                  lo = max(0, error_line - 14)
-                  hi = min(len(script_lines), error_line + 13)
-                  print(f"--- Inline script #{index}, lines {lo+1}-{hi} ---")
-                  for source_line in range(lo, hi):
-                      print(f"{source_line+1}: {script_lines[source_line]}")
-                  print("--- end inline script context ---")
-                  raise SystemExit(f"JavaScript syntax verification failed for inline script #{index}.")
-              check_count += 1
-          if check_count == 0:
-              raise SystemExit("No inline JavaScript blocks were checked.")
-          print(f"PASS: node --check passed for all {check_count} inline JavaScript blocks.")
-          PY
-
-          # Bump only the Android app version in the extracted authoritative ZIP source.
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          p = Path("android/app/build.gradle")
-          text = p.read_text(encoding="utf-8")
-          old_code = re.search(r'(?m)^[ \t]*versionCode[ \t]+(\d+)', text)
-          old_name = re.search(r'(?m)^[ \t]*versionName[ \t]+"([^"]+)"', text)
-          print("Found source metadata:", old_name.group(1) if old_name else "<missing>", old_code.group(1) if old_code else "<missing>")
-          if not old_code or not old_name or old_code.group(1) != "194" or old_name.group(1) != "152.0":
-              print("--- build.gradle version lines ---")
-              for line in text.splitlines():
-                  if "versionCode" in line or "versionName" in line:
-                      print(line)
-              raise SystemExit("The ZIP app version was not the expected v152.0 / Build 194; refusing an unsafe version bump.")
-          text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>196', text, count=1)
-          text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.2\g<2>', text, count=1)
-          p.write_text(text, encoding="utf-8")
-          print("Updated extracted ZIP source to versionName 152.2 / versionCode 196.")
-          PY
-
-          # Apply v152.2 UX and download/player fixes to the extracted ZIP source only.
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          import subprocess
-          import tempfile
-
-          path = Path("android/app/src/main/assets/public/index.html")
-          if not path.is_file():
-              raise SystemExit("Authoritative ZIP HTML is missing.")
-          html = path.read_text(encoding="utf-8")
-
-          # Expose and synchronize the real Hero controller index.
-          slide_anchor = "const slide = HERO_SLIDES[currentHeroIdx];"
-          if slide_anchor not in html:
-              raise SystemExit("Hero syncSlide() source anchor was not found.")
-          if "window.__v1522GetHeroIndex" not in html:
-              html = html.replace(slide_anchor,slide_anchor + "\n        window.currentHeroIdx = currentHeroIdx;\n        window.__v1522GetHeroIndex = function() { return currentHeroIdx; };",1)
-          render_anchor = "function renderHeroSpotlight() {"
-          if render_anchor not in html:
-              raise SystemExit("renderHeroSpotlight() source anchor was not found.")
-          render_pos = html.find(render_anchor)
-          if "window.__v1522GetHeroIndex" not in html[render_pos:render_pos+350]:
-              html = html.replace(render_anchor,render_anchor + "\n      window.currentHeroIdx = currentHeroIdx;\n      window.__v1522GetHeroIndex = function() { return currentHeroIdx; };",1)
-
-          # Work inside the exact Download Episodes Sheet function, allowing source whitespace differences.
-          sheet_start = html.find("function renderDownloadEpisodesSheet(")
-          sheet_end = html.find("function openDownloadEpisodesSheet(",sheet_start)
-          if sheet_start < 0 or sheet_end < 0:
-              raise SystemExit("Could not locate the Download Episodes Sheet function boundaries.")
-          sheet = html[sheet_start:sheet_end]
-
-          guard_re = re.compile(r'(?m)^([ \t]*)if\s*\(\s*!\s*eps\.length\s*\)\s*\{\s*closeDownloadEpisodesSheet\(\);\s*return;\s*\}')
-          guard_matches = list(guard_re.finditer(sheet))
-          if len(guard_matches) != 1:
-              candidates = [line for line in sheet.splitlines() if "eps.length" in line or "closeDownloadEpisodesSheet" in line]
-              print("Download sheet guard candidates:")
-              print("\n".join(candidates[:20]))
-              raise SystemExit("Expected one active-only download guard inside renderDownloadEpisodesSheet; found " + str(len(guard_matches)))
-          guard = guard_matches[0]
-          indent = guard.group(1)
-          guard_replacement = indent + 'const activeOnlyEntries = Object.entries(window.__v15112ActiveVaultDownloads || {}).filter(([key, value]) => String(key).startsWith(String(animeId) + "_s") && Number(value && value.pct) < 100);\n' + indent + 'if (!eps.length && !activeOnlyEntries.length) { closeDownloadEpisodesSheet(); return; }'
-          sheet = sheet[:guard.start()] + guard_replacement + sheet[guard.end():]
-
-          title_re = re.compile(r'(?m)^([ \t]*)const title = anime\?\.title \|\| eps\[0\]\.animeTitle;\s*$')
-          title_matches = list(title_re.finditer(sheet))
-          if len(title_matches) != 1:
-              raise SystemExit("Could not uniquely locate the Download Episodes Sheet title fallback.")
-          mt = title_matches[0]
-          title_line = mt.group(1) + 'const title = (anime && anime.title) || (eps[0] && eps[0].animeTitle) || (activeOnlyEntries[0] && activeOnlyEntries[0][1] && activeOnlyEntries[0][1].fileName) || "Download in progress";'
-          sheet = sheet[:mt.start()] + title_line + sheet[mt.end():]
-
-          html = html[:sheet_start] + sheet + html[sheet_end:]
-
-          # Export the existing sheet opener, so the progress poster can open the exact anime episode list.
-          open_export_anchor = "      async function deleteAllDownloadsForAnime(animeId) {"
-          if html.count(open_export_anchor) != 1:
-              raise SystemExit("Could not locate the Downloads sheet opener export location.")
-          html = html.replace(open_export_anchor,"      window.__v1522OpenDownloadEpisodesSheet = openDownloadEpisodesSheet;\n\n" + open_export_anchor,1)
-
-          # Live progress must refresh the active poster card at every native callback.
-          copy_start = html.find("window.__bitAnimeVaultCopyProgress = function")
-          if copy_start < 0:
-              raise SystemExit("Native vault progress callback not found.")
-          copy_end = html.find("el.style.display = \"flex\";",copy_start)
-          if copy_end < 0:
-              raise SystemExit("Vault progress display update anchor not found.")
-          if "__v1522RefreshActiveDownloads" not in html[copy_start:copy_end]:
-              html = html[:copy_end] + 'if (typeof window.__v1522RefreshActiveDownloads === "function") window.__v1522RefreshActiveDownloads();\n        ' + html[copy_end:]
-
-          active_ui = r"""
-          <script id="v1522ActiveDownloadCards">
-          (function() {
-            "use strict";
-            if (window.__v1522ActiveCardsInstalled) return;
-            window.__v1522ActiveCardsInstalled = true;
-            function esc(value) {
-              if (typeof _hxEscape === "function") return _hxEscape(String(value == null ? "" : value));
-              return String(value == null ? "" : value).replace(/[&<>"']/g,function(ch) {
-                return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
-              });
-            }
-            function bytes(value) {
-              var n = Math.max(0,Number(value)||0);
-              if (typeof formatVaultSize === "function") return formatVaultSize(n);
-              if (n >= 1073741824) return (n/1073741824).toFixed(2) + " GB";
-              if (n >= 1048576) return (n/1048576).toFixed(1) + " MB";
-              return (n/1024).toFixed(1) + " KB";
-            }
-            function collect() {
-              var map = window.__v15112ActiveVaultDownloads || {};
-              return Object.keys(map).map(function(key) {
-                var state = map[key] || {};
-                var match = String(key).match(/^(.*)_s(\d+)_ep(\d+)$/);
-                if (!match || Number(state.pct) >= 100) return null;
-                var animeId = match[1];
-                var season = (Number(match[2])||0) + 1;
-                var episode = Number(match[3])||1;
-                var anime = null;
-                try {
-                  if (typeof animeList !== "undefined" && Array.isArray(animeList)) {
-                    anime = animeList.find(function(item) { return String(item.id) === animeId; }) || null;
-                  }
-                } catch (_) {}
-                var poster = "";
-                try { if (anime && typeof getPosterUrl === "function") poster = getPosterUrl(anime) || ""; } catch (_) {}
-                var title = anime && anime.title ? anime.title : String(state.fileName || "Video").replace(/\s*-\s*S\d+E\d+.*$/i,"");
-                var speed = Number(state.speedBytesPerSecond)||0;
-                var eta = Number(state.etaSeconds);
-                return {
-                  animeId:animeId,season:season,episode:episode,title:title,poster:poster,
-                  percent:Math.max(0,Math.min(99,Number(state.pct)||0)),
-                  amount:bytes(state.copiedBytes) + " / " + bytes(state.totalBytes),
-                  speed:speed > 0 ? bytes(speed) + "/s" : "—",
-                  eta:eta >= 0 ? (Math.floor(eta/60) + "m " + (eta%60) + "s left") : "Calculating…",
-                  time:Number(state.updatedAt)||0
-                };
-              }).filter(Boolean).sort(function(a,b) { return b.time-a.time; });
-            }
-            function refresh() {
-              var list = document.getElementById("v150DownloadsList");
-              if (!list || !list.parentNode) return;
-              var items = collect();
-              var panel = document.getElementById("v1522ActiveDownloadPanel");
-              if (!items.length) { if (panel) panel.remove(); return; }
-              if (!panel) {
-                panel = document.createElement("section");
-                panel.id = "v1522ActiveDownloadPanel";
-                panel.setAttribute("aria-label","Downloading now");
-                list.parentNode.insertBefore(panel,list);
-              }
-              panel.innerHTML = '<div class="flex items-center justify-between gap-2 mb-2"><p class="text-[10px] font-extrabold tracking-[.16em] text-rose-300">DOWNLOADING NOW (' + items.length + ')</p><span class="text-[9px] text-slate-500">Tap poster for episode</span></div>';
-              items.forEach(function(item) {
-                var card = document.createElement("button");
-                card.type = "button";
-                card.className = "w-full flex items-center gap-3 rounded-2xl border border-emerald-400/25 bg-white/[.035] p-2.5 mb-2 text-left active:scale-[.99] transition";
-                card.setAttribute("data-v1522-open-progress",item.animeId);
-                var poster = item.poster
-                  ? '<img src="' + esc(item.poster) + '" alt="" loading="lazy" decoding="async" class="w-14 h-[76px] rounded-xl object-cover shrink-0 border border-white/10">'
-                  : '<span class="w-14 h-[76px] rounded-xl bg-white/10 shrink-0 flex items-center justify-center text-emerald-300">↓</span>';
-                card.innerHTML = poster +
-                  '<span class="min-w-0 flex-1"><span class="block truncate text-[12px] font-bold text-white">' + esc(item.title) + '</span>' +
-                  '<span class="block mt-1 text-[10px] font-mono text-slate-300">Season ' + item.season + ' · EP ' + String(item.episode).padStart(2,"0") + ' · ' + item.percent + '%</span>' +
-                  '<span class="block mt-1 h-1.5 rounded-full overflow-hidden bg-white/10"><span class="block h-full rounded-full bg-emerald-400" style="width:' + item.percent + '%"></span></span>' +
-                  '<span class="block mt-1 text-[9px] font-mono text-slate-500 truncate">' + esc(item.amount) + ' · ' + esc(item.speed) + ' · ' + esc(item.eta) + '</span></span>' +
-                  '<span class="text-[10px] font-semibold text-emerald-300 shrink-0">Open ›</span>';
-                panel.appendChild(card);
-              });
-              if (list.querySelector(".col-span-full") && list.children.length === 1) list.querySelector(".col-span-full").remove();
-            }
-            window.__v1522RefreshActiveDownloads = refresh;
-            refresh();
-            document.addEventListener("click",function(event) {
-              var card = event.target && event.target.closest ? event.target.closest("[data-v1522-open-progress]") : null;
-              if (!card) return;
-              var animeId = card.getAttribute("data-v1522-open-progress");
-              var tab = document.querySelector('[data-nav="DOWNLOADS"]');
-              if (tab) tab.click();
-              window.setTimeout(function() {
-                if (typeof window.__v1522OpenDownloadEpisodesSheet === "function") window.__v1522OpenDownloadEpisodesSheet(animeId);
-              },120);
-            });
-          })();
-          </script>
-          """
-          if 'id="v1522ActiveDownloadCards"' not in html:
-              html = re.sub(r"</body\s*>",lambda m:active_ui + "\n" + m.group(0),html,count=1,flags=re.I)
-
-          # Install player source-change warmup before stopping the old playback.
-          play_start = html.find("async function playEpisode(")
-          if play_start < 0:
-              raise SystemExit("playEpisode() source entry not found.")
-          play_end = html.find("const keepMiniMode = isMiniPlayerMode;",play_start)
-          if play_end < 0:
-              raise SystemExit("playEpisode() transition insertion point not found.")
-          segment = html[play_start:play_end]
-          if "__v1522BeginPlayerTransition" not in segment:
-              if "if (!anime) return;" not in segment:
-                  raise SystemExit("playEpisode() null-anime guard not found.")
-              segment = segment.replace(
-                "if (!anime) return;",
-                'if (!anime) return;\n      if (typeof window.__v1522BeginPlayerTransition === "function") {\n        var transitionPoster = "";\n        try { transitionPoster = typeof getPosterUrl === "function" ? getPosterUrl(anime) : (anime.poster || anime.posterUrl || ""); } catch (_) {}\n        window.__v1522BeginPlayerTransition(anime, seasonIdx, epNum, transitionPoster);\n      }',
-                1
+          if "return WindowInsetsCompat.CONSUMED;" in ma:
+              ma = ma.replace(
+                  "return WindowInsetsCompat.CONSUMED;",
+                  "int handledTypes = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime();\n"
+                  "                return new WindowInsetsCompat.Builder(windowInsets).setInsets(handledTypes, Insets.NONE).build();",
+                  1
               )
-              html = html[:play_start] + segment + html[play_end:]
+              print("Patched MainActivity.java WindowInsetsCompat -> Builder + Insets.NONE")
+          ma_p.write_text(ma, encoding="utf-8")
 
-          hero_css = r"""
-          <style id="v1522FullBleedHeroAndInteractionFixes">
-          #heroSpotlight { width:100vw !important; max-width:100vw !important; margin-left:calc(50% - 50vw) !important; margin-right:calc(50% - 50vw) !important; }
-          #heroSpotlight .hx-hero { position:relative !important; width:100% !important; min-height:78svh !important; min-height:78dvh !important; height:auto !important; overflow:hidden !important; isolation:isolate !important; }
-          #heroSpotlight .hx-backdrop-stage { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; }
-          #heroSpotlight .hx-backdrop-layer { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; background-size:cover !important; background-repeat:no-repeat !important; background-position:center 24% !important; filter:brightness(.78) contrast(1.05) saturate(1.08) !important; transform:none !important; animation:none !important; }
-          #heroSpotlight .hx-backdrop-layer.is-cover-fallback { filter:brightness(.74) contrast(1.04) saturate(1.08) !important; }
-          #heroSpotlight .v49-mobile-poster-card, #heroSpotlight .v49-desktop-poster-card, #heroSpotlight .v90-hero-desktop-poster { display:none !important; }
-          #heroSpotlight .hx-inner { width:100% !important; max-width:1280px !important; padding-left:18px !important; padding-right:18px !important; padding-top:clamp(300px,46svh,520px) !important; padding-bottom:24px !important; margin:0 auto !important; }
-          #heroSpotlight .v49-hero-stage, #heroSpotlight .v49-hero-main-col, #heroSpotlight .hx-content { width:100% !important; max-width:100% !important; }
-          #heroSpotlight .hx-scrim-left { background:linear-gradient(90deg,rgba(4,5,8,.70),rgba(4,5,8,.18) 62%,rgba(4,5,8,.25)) !important; }
-          #heroSpotlight .hx-scrim-bottom { background:linear-gradient(180deg,rgba(4,5,8,.02) 0%,rgba(4,5,8,.10) 42%,rgba(4,5,8,.78) 74%,#06090f 100%) !important; }
-          @media (min-width:768px) { #heroSpotlight .hx-hero { min-height:clamp(560px,78dvh,820px) !important; } #heroSpotlight .hx-inner { padding-top:clamp(320px,48dvh,540px) !important; } }
+          # =====================================================================
+          # 3. VIEW_BITANIME_HYBRID_PLAYER.XML: keep_content_on_player_reset="true"
+          # =====================================================================
+          xml_p = Path("android/app/src/main/res/layout/view_bitanime_hybrid_player.xml")
+          xml_s = xml_p.read_text(encoding="utf-8")
+          if 'app:keep_content_on_player_reset="true"' not in xml_s:
+              xml_s = xml_s.replace(
+                  'app:surface_type="texture_view"',
+                  'app:surface_type="texture_view"\n            app:keep_content_on_player_reset="true"',
+                  1
+              )
+              xml_p.write_text(xml_s, encoding="utf-8")
+              print("Patched view_bitanime_hybrid_player.xml with keep_content_on_player_reset=true")
 
-          #v1478FloatUploadPill, #v73VaultCopyBanner { display:none !important; }
-          #v1522ActiveDownloadPanel { display:block !important; margin:0 0 14px !important; }
-          #v1522ActiveDownloadPanel [data-v1522-open-progress] { min-height:88px !important; }
-          #v1522ActiveDownloadPanel img { width:56px !important; height:76px !important; object-fit:cover !important; }
+          # =====================================================================
+          # 4. BITANIMEHYBRIDPLAYER.JAVA:
+          #    - Fast DefaultLoadControl (1s playback start, 2s rebuffer)
+          #    - Skip redundant applyViewMode() when already in target mode (zero layout jump)
+          #    - Reuse ExoPlayer instance on HW episode switch (zero 2-3s black flash)
+          #    - Show "--:--" until duration ready
+          # =====================================================================
+          hp_p = Path("android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java")
+          hp = hp_p.read_text(encoding="utf-8")
 
-          #v99ConfirmSheet.v99-confirm-backdrop { position:fixed !important; inset:0 !important; z-index:2147483000 !important; align-items:flex-end !important; justify-content:center !important; padding:12px 12px max(16px,env(safe-area-inset-bottom)) !important; pointer-events:none !important; background:rgba(0,0,0,.78) !important; }
-          #v99ConfirmSheet.v99-confirm-backdrop.is-open { pointer-events:auto !important; }
-          #v99ConfirmSheet .v99-confirm-panel { width:min(100%,440px) !important; max-width:440px !important; max-height:calc(100dvh - 32px) !important; overflow-y:auto !important; border-radius:22px !important; padding:18px !important; }
-          #v99ConfirmSheet .v99-confirm-panel [data-v99-no], #v99ConfirmSheet .v99-confirm-panel [data-v99-yes] { display:inline-flex !important; align-items:center !important; justify-content:center !important; width:100% !important; min-width:0 !important; min-height:46px !important; padding:9px 10px !important; border-radius:999px !important; white-space:normal !important; line-height:1.2 !important; font-size:12px !important; }
+          if "import androidx.media3.exoplayer.DefaultLoadControl;" not in hp:
+              hp = hp.replace(
+                  "import androidx.media3.exoplayer.ExoPlayer;",
+                  "import androidx.media3.exoplayer.DefaultLoadControl;\nimport androidx.media3.exoplayer.ExoPlayer;",
+                  1
+              )
 
-          body.v1522-keyboard-open .liquid-glass-dock-shell, body.v1522-keyboard-open #ytMiniPlayerBar { display:none !important; }
-          #liquidGlassDock { grid-template-columns:repeat(5,minmax(0,1fr)) !important; }
-          #liquidGlassDock #liquidActivePill { width:calc((100% - 10px)/5) !important; top:5px !important; bottom:5px !important; border-radius:14px !important; transform:translate3d(var(--pill-px,0px),0,0) scale(var(--pill-sx,1),var(--pill-sy,1)) !important; }
-          #liquidGlassDock .nav-tab, #liquidGlassDock .nav-tab.is-active-tab { width:100% !important; min-width:0 !important; min-height:46px !important; height:46px !important; border-radius:14px !important; transform:none !important; padding-left:2px !important; padding-right:2px !important; }
-          #newsHubModal > div, #weeklyPickerModal > div { max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px) !important; overflow-y:auto !important; overscroll-behavior:contain !important; }
+          hp = hp.replace(
+              "if (timeLeftView != null) timeLeftView.setText(formatTime(requestedStartPos));",
+              "if (timeLeftView != null) timeLeftView.setText(requestedStartPos > 0 ? formatTime(requestedStartPos) : \"--:--\");\n"
+              "        if (timeRightView != null) timeRightView.setText(\"--:--\");",
+              1
+          )
+          hp = hp.replace(
+              "applyViewMode(keepFs ? VIEW_FULLSCREEN : VIEW_PORTRAIT);",
+              "int targetViewMode = keepFs ? VIEW_FULLSCREEN : VIEW_PORTRAIT;\n"
+              "        if (viewMode != targetViewMode) applyViewMode(targetViewMode);",
+              1
+          )
+          hp = hp.replace(
+              "        final boolean keepFs = startFullscreen || (viewMode == VIEW_FULLSCREEN);\n        releaseEngines(false);",
+              "        final boolean keepFs = startFullscreen || (viewMode == VIEW_FULLSCREEN);\n"
+              "        final boolean willReuseExo = (exoPlayer != null && MODE_HW.equals(activeDecoder) && (customHttpHeaders == null || customHttpHeaders.isEmpty()));\n"
+              "        if (!willReuseExo) { releaseEngines(false); }",
+              1
+          )
+          hp = hp.replace(
+              "    private void startEngine(String mode, long startPosMs) {\n        handler.removeCallbacks(blackScreenWatchdog);\n        releaseEngines();",
+              "    private void startEngine(String mode, long startPosMs) {\n"
+              "        handler.removeCallbacks(blackScreenWatchdog);\n"
+              "        boolean reuseExistingExo = (MODE_HW.equals(mode) && exoPlayer != null && (customHttpHeaders == null || customHttpHeaders.isEmpty()));\n"
+              "        if (!reuseExistingExo) { releaseEngines(); }",
+              1
+          )
 
-          #ytVideoStage { position:relative !important; background:#000 !important; overflow:hidden !important; }
-          #v1522PlayerWarmup { position:absolute !important; inset:0 !important; z-index:80 !important; display:none; align-items:center !important; justify-content:center !important; flex-direction:column !important; gap:12px !important; background:#05070b !important; pointer-events:none !important; }
-          #ytVideoStage.v1522-warming #v1522PlayerWarmup { display:flex !important; }
-          #v1522PlayerWarmup img { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; object-fit:contain !important; background:#05070b !important; opacity:.92 !important; }
-          #v1522PlayerWarmup .v1522-warmup-shade { position:absolute !important; inset:0 !important; background:linear-gradient(180deg,rgba(0,0,0,.12),rgba(0,0,0,.58)) !important; }
-          #v1522PlayerWarmup .v1522-warmup-label { position:relative !important; z-index:2 !important; padding:9px 16px !important; border-radius:999px !important; border:1px solid rgba(255,255,255,.18) !important; background:rgba(7,10,16,.82) !important; color:#fff !important; font-size:12px !important; font-weight:700 !important; }
+          if "buildFastLoadControl()" not in hp:
+              old_exo_init = """            if (customHttpHeaders != null && !customHttpHeaders.isEmpty()) {
+                DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                    .setAllowCrossProtocolRedirects(true)
+                    .setConnectTimeoutMs(20000)
+                    .setReadTimeoutMs(30000)
+                    .setDefaultRequestProperties(customHttpHeaders);
+                DefaultDataSource.Factory dsFactory = new DefaultDataSource.Factory(activity, httpFactory);
+                exoPlayer = new ExoPlayer.Builder(activity)
+                    .setMediaSourceFactory(new DefaultMediaSourceFactory(dsFactory))
+                    .build();
+            } else {
+                exoPlayer = new ExoPlayer.Builder(activity).build();
+            }
+            exoPlayerView.setPlayer(exoPlayer);"""
+
+              new_exo_init = """            boolean reusedExo = (exoPlayer != null && (customHttpHeaders == null || customHttpHeaders.isEmpty()));
+            if (!reusedExo) {
+                DefaultLoadControl fastLoad = buildFastLoadControl();
+                if (customHttpHeaders != null && !customHttpHeaders.isEmpty()) {
+                    DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                        .setAllowCrossProtocolRedirects(true)
+                        .setConnectTimeoutMs(20000)
+                        .setReadTimeoutMs(30000)
+                        .setDefaultRequestProperties(customHttpHeaders);
+                    DefaultDataSource.Factory dsFactory = new DefaultDataSource.Factory(activity, httpFactory);
+                    exoPlayer = new ExoPlayer.Builder(activity)
+                        .setLoadControl(fastLoad)
+                        .setMediaSourceFactory(new DefaultMediaSourceFactory(dsFactory))
+                        .build();
+                } else {
+                    exoPlayer = new ExoPlayer.Builder(activity)
+                        .setLoadControl(fastLoad)
+                        .build();
+                }
+                exoPlayerView.setKeepContentOnPlayerReset(true);
+                exoPlayerView.setPlayer(exoPlayer);
+            } else {
+                exoPlayerView.setKeepContentOnPlayerReset(true);
+            }"""
+              if old_exo_init in hp:
+                  hp = hp.replace(old_exo_init, new_exo_init, 1)
+                  hp = hp.replace(
+                      "            exoPlayer.addListener(new Player.Listener() {",
+                      "            if (!reusedExo) exoPlayer.addListener(new Player.Listener() {",
+                      1
+                  )
+              hp = hp.replace(
+                  "    private void startExoPlayerEngine(long startPosMs) {",
+                  "    private DefaultLoadControl buildFastLoadControl() {\n"
+                  "        return new DefaultLoadControl.Builder()\n"
+                  "            .setBufferDurationsMs(15000, 30000, 1000, 2000)\n"
+                  "            .build();\n"
+                  "    }\n\n"
+                  "    private void startExoPlayerEngine(long startPosMs) {",
+                  1
+              )
+          hp_p.write_text(hp, encoding="utf-8")
+          print("Patched BitAnimeHybridPlayer.java (fast LoadControl + ExoPlayer reuse + zero-glitch switch)")
+
+          # =====================================================================
+          # 5. BITANIMEDRIVEMANAGER.JAVA: Enhanced Season/Episode filename parser
+          # =====================================================================
+          dm_p = Path("android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java")
+          dm = dm_p.read_text(encoding="utf-8")
+          dm = dm.replace(
+              '.replaceAll("^(\\\\s*\\\\[[^\\\\]]+\\\\]\\\\s*)+", "")',
+              '.replaceAll("\\\\[[^\\\\]]+\\\\]", " ")',
+              1
+          )
+          dm_p.write_text(dm, encoding="utf-8")
+
+          # =====================================================================
+          # 6. INDEX.HTML: FIX ALL REMAINING UI, HERO, CLOUD, DOWNLOAD, SEARCH & DOCK BUGS
+          # =====================================================================
+          html_p = Path("android/app/src/main/assets/public/index.html")
+          html = html_p.read_text(encoding="utf-8")
+
+          # 6a. Version bump to v152.1 (Build 195)
+          html = html.replace("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.1 — Premium Anime Library")
+          html = html.replace('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.1"')
+          html = html.replace("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.1 · Build 195")
+          html = html.replace(">v152.0</span>", ">v152.1</span>")
+          html = html.replace(">v152.0 (194)</span>", ">v152.1 (195)</span>")
+          html = html.replace("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.1 (195)")
+          html = html.replace("v152.0 • Website &amp; Android APK Ready", "v152.1 • Website &amp; Android APK Ready")
+          html = html.replace('"v152.0 (Web)"', '"v152.1 (Web)"')
+
+          # 6b. CRITICAL FIX: Remove the 2 stray closing braces in <script id="v151BitAnimeCloudAndEnhancements">
+          bad_cloud_tail = (
+              '          if (b && typeof b.driveGetUploadQueueState === "function") {\n'
+              '            const qRaw = b.driveGetUploadQueueState();\n'
+              '            if (qRaw) renderUploadQueueSnapshot(JSON.parse(qRaw));\n'
+              '          } else {\n'
+              '            const cachedSnap = JSON.parse(localStorage.getItem("bitanime_v1518_upload_snapshot") || "null");\n'
+              '            if (cachedSnap && Array.isArray(cachedSnap.tasks) && cachedSnap.tasks.length) renderUploadQueueSnapshot(cachedSnap);\n'
+              '            }\n'
+              '          }\n'
+              '        } catch (_) {}'
+          )
+          fixed_cloud_tail = (
+              '          if (b && typeof b.driveGetUploadQueueState === "function") {\n'
+              '            const qRaw = b.driveGetUploadQueueState();\n'
+              '            if (qRaw) renderUploadQueueSnapshot(JSON.parse(qRaw));\n'
+              '          } else {\n'
+              '            const cachedSnap = JSON.parse(localStorage.getItem("bitanime_v1518_upload_snapshot") || "null");\n'
+              '            if (cachedSnap && Array.isArray(cachedSnap.tasks) && cachedSnap.tasks.length) renderUploadQueueSnapshot(cachedSnap);\n'
+              '          }\n'
+              '        } catch (_) {}'
+          )
+          if bad_cloud_tail in html:
+              html = html.replace(bad_cloud_tail, fixed_cloud_tail, 1)
+              print("FIXED critical stray braces SyntaxError in v151BitAnimeCloudAndEnhancements!")
+
+          # 6c. EPISODE-SCOPED DOWNLOAD BUTTON FIX (Never show EP 8's 30% on EP 4!)
+          old_dl_btn_update = (
+              '          const dlLbl = document.getElementById("v150BelowDownloadLabel");\n'
+              '          if (dlLbl && p.animeId && String(p.animeId) === String(currentDetailAnimeId) && p.state === "downloading") {\n'
+              '            dlLbl.textContent = [`${pct}%`, spdStr, etaStr].filter(Boolean).join(" · ");\n'
+              '          }'
+          )
+          new_dl_btn_update = (
+              '          const dlLbl = document.getElementById("v150BelowDownloadLabel");\n'
+              '          const curAObj = Array.isArray(animeList) ? animeList.find(x => String(x.id) === String(currentDetailAnimeId)) : null;\n'
+              '          const curSIdx = Math.max(0, Number(currentPlayingContext?.seasonIdx ?? curAObj?.activeSeasonIndex ?? 0));\n'
+              '          const curEpN = Math.max(1, Number(currentPlayingContext?.epNum || window._selectedEpNum || 1));\n'
+              '          const isSameEp = Boolean(p.animeId && String(p.animeId) === String(currentDetailAnimeId) && Number(p.seasonIdx) === curSIdx && Number(p.epNum) === curEpN);\n'
+              '          if (dlLbl && isSameEp && p.state === "downloading") {\n'
+              '            dlLbl.textContent = [`Downloading ${pct}%`, spdStr].filter(Boolean).join(" · ");\n'
+              '          }'
+          )
+          if old_dl_btn_update in html:
+              html = html.replace(old_dl_btn_update, new_dl_btn_update, 1)
+              print("Fixed episode-scoped download button progress (no cross-episode leak!)")
+
+          # 6d. SYNC window.currentHeroIdx whenever currentHeroIdx changes (fixes Random Hero!)
+          html = html.replace(
+              "function renderHeroSpotlight() {",
+              "function renderHeroSpotlight() {\n      window.currentHeroIdx = currentHeroIdx;",
+              1
+          )
+          html = html.replace(
+              "const slide = HERO_SLIDES[((currentHeroIdx % HERO_SLIDES.length) + HERO_SLIDES.length) % HERO_SLIDES.length];",
+              "window.currentHeroIdx = currentHeroIdx;\n              const slide = HERO_SLIDES[((currentHeroIdx % HERO_SLIDES.length) + HERO_SLIDES.length) % HERO_SLIDES.length];",
+              1
+          )
+
+          # 6e. UNIFIED DOWNLOADS TAB: Hide duplicate top banner & hide "No Downloaded Episodes Yet" when downloading!
+          html = html.replace(
+              'if (!entries.length) {',
+              'if (!entries.length && (!window.BitAnimeDownloadStore || window.BitAnimeDownloadStore.size === 0)) {',
+              1
+          )
+          html = html.replace(
+              'if (sumEl) {\n          sumEl.textContent = `${grouped.size} anime · ${entries.length} episode${entries.length === 1 ? "" : "s"} · ${sizeStr} · Offline Storage`;\n        }',
+              'if (sumEl) {\n'
+              '          const actDlCnt = window.BitAnimeDownloadStore ? window.BitAnimeDownloadStore.size : 0;\n'
+              '          sumEl.textContent = actDlCnt > 0\n'
+              '            ? `${actDlCnt} downloading · ${entries.length} downloaded · ${sizeStr}`\n'
+              '            : `${grouped.size} anime · ${entries.length} episode${entries.length === 1 ? "" : "s"} · ${sizeStr} · Offline Storage`;\n'
+              '        }',
+              1
+          )
+
+          # 6f. FIX 5 Entries -> 5 Parts truncation
+          html = html.replace(" Entries</span>", " Parts</span>").replace(" Entries`", " Parts`")
+
+          # 6g. INJECT AUTHORITATIVE v152.1 MASTER CSS & RUNTIME
+          v1521_master = """
+          <style id="v1521AuthoritativeFixCss">
+            /* 1. FULL-BLEED 16:9 HERO BANNER (KILLS NARROW LAYOUT B PORTRAIT BOX!) */
+            html.v99 #v99BgStage,
+            html.v99 #v99BgStage[data-hero-layout="A"],
+            html.v99 #v99BgStage[data-hero-layout="B"] {
+              position: relative !important;
+              display: block !important;
+              width: 100% !important;
+              max-width: 100% !important;
+              aspect-ratio: 16 / 9 !important;
+              height: auto !important;
+              min-height: 202px !important;
+              max-height: 360px !important;
+              padding: 0 !important;
+              margin: 0 !important;
+              overflow: hidden !important;
+              background: #0a0a0f !important;
+            }
+            html.v99 #v99BgStage #v99HeroImg,
+            html.v99 #v99BgStage[data-hero-layout="A"] #v99HeroImg,
+            html.v99 #v99BgStage[data-hero-layout="B"] #v99HeroImg,
+            html.v99 #v99BgStage[data-art-fit="portrait-safe"] #v99HeroImg {
+              position: absolute !important;
+              inset: 0 !important;
+              width: 100% !important;
+              height: 100% !important;
+              max-width: none !important;
+              aspect-ratio: auto !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              border: 0 !important;
+              border-radius: 0 !important;
+              box-shadow: none !important;
+              object-fit: cover !important;
+              object-position: center 22% !important;
+              transform: none !important;
+              filter: brightness(0.98) contrast(1.03) saturate(1.06) !important;
+            }
+            html.v99 #v99BgStage #v152HeroAmbientBg,
+            html.v99 #v99BgStage .v99-poster-backdrop {
+              display: none !important;
+            }
+
+            /* 2. DELETE CONFIRMATION MODALS — Z-INDEX 10050 (ABOVE ALL SHEETS) + 100% SOLID CARD + 44PX ICON BUTTONS */
+            .v99-confirm-backdrop,
+            #v99ConfirmSheet,
+            #v1517CloudDeleteModal,
+            #v1518ProUnlockModal {
+              position: fixed !important;
+              inset: 0 !important;
+              z-index: 10050 !important;
+              background: rgba(4, 6, 10, 0.88) !important;
+              align-items: center !important;
+              justify-content: center !important;
+              padding: 18px !important;
+            }
+            .v99-confirm-panel,
+            #v1517CloudDeleteModal > div,
+            #v1518ProUnlockModal > div {
+              background: #12151E !important;
+              background-color: #12151E !important;
+              opacity: 1 !important;
+              border: 1px solid rgba(255, 255, 255, 0.14) !important;
+              border-radius: 22px !important;
+              padding: 20px !important;
+              box-shadow: 0 28px 64px rgba(0, 0, 0, 0.94) !important;
+            }
+            #v1517CloudDeleteModal button,
+            .v99-confirm-panel button {
+              min-height: 44px !important;
+              border-radius: 12px !important;
+              font-size: 13px !important;
+              font-weight: 700 !important;
+              display: inline-flex !important;
+              align-items: center !important;
+              justify-content: center !important;
+              gap: 6px !important;
+              padding: 0 14px !important;
+            }
+            #v1517DelCancelBtn,
+            .v99-confirm-panel [data-v99-no] {
+              background: #1E2433 !important;
+              border: 1px solid rgba(255, 255, 255, 0.14) !important;
+              color: #F1F5F9 !important;
+            }
+            #v1517DelConfirmBtn,
+            .v99-confirm-panel [data-v99-yes] {
+              background: #E11D48 !important;
+              border: 1px solid rgba(255, 255, 255, 0.18) !important;
+              color: #FFFFFF !important;
+              box-shadow: 0 8px 20px -6px rgba(225, 29, 72, 0.65) !important;
+            }
+            #heroCustomModal { z-index: 9990 !important; }
+            #v152PopoverBackdrop.hidden { display: none !important; pointer-events: none !important; }
+
+            /* 3. SEARCH OVERLAY: ZERO BLACK BAR ABOVE KEYBOARD */
+            #mobileSearchOverlay,
+            #mobileSearchOverlay.v62-search-overlay {
+              position: fixed !important;
+              inset: 0 !important;
+              width: 100% !important;
+              height: 100% !important;
+              max-height: none !important;
+              z-index: 9960 !important;
+              background: #0A0A0F !important;
+              padding: 0 !important;
+              margin: 0 !important;
+            }
+            #mobileSearchOverlay.hidden { display: none !important; }
+            #mobileSearchInner { height: 100% !important; min-height: 0 !important; padding-bottom: 0 !important; }
+            #mobileSearchScrollBody { flex: 1 1 auto !important; min-height: 0 !important; padding-bottom: 16px !important; }
+
+            /* 4. DYNAMIC CONTENT-FIT 6-TAB BOTTOM DOCK PILL (ZERO OVERFLOW ON 'DOWNLOADS'!) */
+            html.v99 .liquid-glass-dock-shell.v150-unified-dock-shell,
+            .liquid-glass-dock-shell.v150-unified-dock-shell {
+              left: 8px !important;
+              right: 8px !important;
+              transform: none !important;
+              width: auto !important;
+              max-width: 440px !important;
+              margin: 0 auto !important;
+            }
+            html.v99 .liquid-glass-dock.v150-unified-dock,
+            .liquid-glass-dock.v150-unified-dock {
+              display: flex !important;
+              align-items: center !important;
+              justify-content: space-between !important;
+              padding: 4px 5px !important;
+              gap: 1px !important;
+            }
+            html.v99 .v150-unified-dock .liquid-active-pill,
+            .v150-unified-dock .liquid-active-pill {
+              display: none !important;
+            }
+            html.v99 .v150-unified-dock .nav-tab,
+            .v150-unified-dock .nav-tab {
+              position: relative !important;
+              flex: 0 1 auto !important;
+              width: auto !important;
+              min-width: 46px !important;
+              height: 46px !important;
+              padding: 4px 7px !important;
+              border-radius: 9999px !important;
+              white-space: nowrap !important;
+              overflow: visible !important;
+              transition: background-color 180ms ease, padding 180ms ease !important;
+            }
+            html.v99 .v150-unified-dock .nav-tab.is-active-tab,
+            .v150-unified-dock .nav-tab.is-active-tab {
+              padding: 4px 11px !important;
+              background: rgba(255, 255, 255, 0.13) !important;
+              border: 1px solid rgba(255, 255, 255, 0.18) !important;
+              border-radius: 9999px !important;
+            }
+            html.v99 .v150-unified-dock .nav-tab .nav-tab-label,
+            .v150-unified-dock .nav-tab .nav-tab-label {
+              font-size: 9.5px !important;
+              letter-spacing: -0.01em !important;
+              white-space: nowrap !important;
+            }
+            html.v99 .v150-unified-dock .nav-tab .nav-tab-badge,
+            .v150-unified-dock .nav-tab .nav-tab-badge {
+              top: -3px !important;
+              right: -7px !important;
+              min-width: 15px !important;
+              height: 15px !important;
+              font-size: 8.5px !important;
+              z-index: 4 !important;
+            }
+
+            /* 5. DOWNLOADS TAB CLEANUP (HIDE DUPLICATE TOP PROGRESS BAR) */
+            #v1518ActiveDownloadBanner { display: none !important; }
+
+            /* 6. DAILY RELEASES 2-ROW CLEAN HEADER */
+            #topNotifPopover > div:first-child {
+              display: flex !important;
+              flex-direction: column !important;
+              align-items: stretch !important;
+              gap: 10px !important;
+            }
+            #topNotifPopover > div:first-child > div:last-child {
+              display: flex !important;
+              align-items: center !important;
+              gap: 6px !important;
+              flex-wrap: nowrap !important;
+            }
+            #topNotifPopover > div:first-child button {
+              white-space: nowrap !important;
+              height: 30px !important;
+              padding: 0 11px !important;
+              display: inline-flex !important;
+              align-items: center !important;
+              justify-content: center !important;
+            }
+
+            /* 7. BELOW-PLAYER CONTROLS: NO 'Aud' CUTOFF + MINI-PLAYER CLEARANCE */
+            #detailSheet.v72-native-inline .v60-player-actions-bar,
+            #detailSheet.v72-native-inline #v1479BelowControlsRow {
+              display: none !important;
+            }
+            .v60-player-actions-bar {
+              overflow-x: auto !important;
+              padding-right: 16px !important;
+              flex-wrap: nowrap !important;
+            }
+            .v60-player-actions-bar > * {
+              flex-shrink: 0 !important;
+              white-space: nowrap !important;
+            }
+            body.has-mini-player main {
+              padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px)) !important;
+            }
           </style>
-          """
-          if 'id="v1522FullBleedHeroAndInteractionFixes"' not in html:
-              html = re.sub(r"</head\s*>",lambda m:hero_css + "\n" + m.group(0),html,count=1,flags=re.I)
 
-          runtime_js = r"""
-          <script id="v1522KeyboardAndPlayerRuntime">
-          (function() {
+          <script id="v1521AuthoritativeFixRuntime">
+          (function bootBitAnimeV1521() {
             "use strict";
-            if (window.__v1522RuntimeInstalled) return;
-            window.__v1522RuntimeInstalled = true;
-            var baselineHeight = Math.max(window.innerHeight || 0,document.documentElement.clientHeight || 0);
-            function syncKeyboard() {
-              var viewport = window.visualViewport;
-              var currentHeight = viewport ? viewport.height : (window.innerHeight || 0);
-              baselineHeight = Math.max(baselineHeight,document.documentElement.clientHeight || 0,window.innerHeight || 0);
-              document.body.classList.toggle("v1522-keyboard-open",(window.innerWidth||0) <= 900 && (baselineHeight-currentHeight) > 125);
-            }
-            if (window.visualViewport) {
-              window.visualViewport.addEventListener("resize",syncKeyboard,{passive:true});
-              window.visualViewport.addEventListener("scroll",syncKeyboard,{passive:true});
-            }
-            window.addEventListener("resize",syncKeyboard,{passive:true});
-            document.addEventListener("focusin",function(event) {
-              var target = event.target;
-              if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) window.setTimeout(syncKeyboard,100);
-            });
-            document.addEventListener("focusout",function() { window.setTimeout(syncKeyboard,180); });
-            syncKeyboard();
 
-            function makeWarmup() {
-              var stage = document.getElementById("ytVideoStage");
-              if (!stage) return null;
-              var layer = document.getElementById("v1522PlayerWarmup");
-              if (!layer) {
-                layer = document.createElement("div");
-                layer.id = "v1522PlayerWarmup";
-                layer.innerHTML = '<img alt="" aria-hidden="true"><div class="v1522-warmup-shade"></div><div class="v1522-warmup-label">Loading episode…</div>';
-                stage.appendChild(layer);
-              }
-              return layer;
-            }
-            function hideWarmup() {
-              var stage = document.getElementById("ytVideoStage");
-              if (stage) stage.classList.remove("v1522-warming");
-            }
-            window.__v1522BeginPlayerTransition = function(anime,seasonIdx,epNum,posterUrl) {
-              var stage = document.getElementById("ytVideoStage");
-              var layer = makeWarmup();
-              if (!stage || !layer) return;
-              var img = layer.querySelector("img");
-              var poster = String(posterUrl || (anime && (anime.poster || anime.posterUrl || anime.cover)) || "");
-              if (img) { if (poster) img.src = poster; else img.removeAttribute("src"); }
-              var label = layer.querySelector(".v1522-warmup-label");
-              if (label) label.textContent = (anime && anime.title ? anime.title + " · " : "") + "Season " + (Number(seasonIdx||0)+1) + " · EP " + String(epNum||1).padStart(2,"0");
-              stage.classList.add("v1522-warming");
-              window.clearTimeout(window.__v1522WarmupFailsafe);
-              window.__v1522WarmupFailsafe = window.setTimeout(hideWarmup,25000);
-            };
-            var video = document.getElementById("inAppVideo");
-            if (video) {
-              video.addEventListener("loadeddata",hideWarmup);
-              video.addEventListener("canplay",hideWarmup);
-              video.addEventListener("playing",hideWarmup);
-              video.addEventListener("error",function() {
-                var label = document.querySelector("#v1522PlayerWarmup .v1522-warmup-label");
-                if (label) label.textContent = "Video could not be loaded";
-                window.setTimeout(hideWarmup,1400);
+            // 1. Reparent ALL confirmation modals directly under <body> so they always open ABOVE sheets!
+            function ensureModalsOnTop() {
+              ["v99ConfirmSheet", "v1517CloudDeleteModal", "v1518ProUnlockModal", "heroCustomModal"].forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.parentElement !== document.body) document.body.appendChild(el);
               });
             }
-            var stage = document.getElementById("ytVideoStage");
-            if (stage && typeof MutationObserver === "function") {
-              new MutationObserver(function() {
-                if (stage.classList.contains("is-native-vlc-active")) hideWarmup();
-              }).observe(stage,{attributes:true,attributeFilter:["class"]});
+            ensureModalsOnTop();
+            new MutationObserver(ensureModalsOnTop).observe(document.body, { childList: true });
+
+            // 2. Neutralize v152.0 narrow Layout B portrait card & enforce full-bleed 16:9 Hero
+            const stageEl = document.getElementById("v99BgStage");
+            if (stageEl) stageEl.dataset.heroLayout = "A";
+            new MutationObserver(() => {
+              const st = document.getElementById("v99BgStage");
+              if (st && st.dataset.heroLayout === "B") st.dataset.heroLayout = "A";
+              const img = document.getElementById("v99HeroImg");
+              if (img && img.dataset.v152UltraBack && img.src !== img.dataset.v152UltraBack) {
+                img.src = img.dataset.v152UltraBack;
+              }
+            }).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["data-hero-layout"] });
+
+            // 3. Remove --v152-vv-h inline override so Search overlay fills 100% cleanly above keyboard
+            document.documentElement.style.removeProperty("--v152-vv-h");
+            if (window.visualViewport) {
+              window.visualViewport.addEventListener("resize", () => {
+                document.documentElement.style.removeProperty("--v152-vv-h");
+              });
             }
+
+            // 4. Add crisp SVG icons to Cancel & Delete Permanently buttons
+            const delConfirmBtn = document.getElementById("v1517DelConfirmBtn");
+            if (delConfirmBtn && !delConfirmBtn.querySelector("svg")) {
+              delConfirmBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg><span>Delete Permanently</span>';
+            }
+            const delCancelBtn = document.getElementById("v1517DelCancelBtn");
+            if (delCancelBtn && !delCancelBtn.querySelector("svg")) {
+              delCancelBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Cancel</span>';
+            }
+
+            // 5. Remove empty placeholder box in Downloads tab when any download is active
+            const _origDlProgV1521 = window.__onBitAnimeDriveDownloadProgress;
+            window.__onBitAnimeDriveDownloadProgress = function(ev) {
+              if (typeof _origDlProgV1521 === "function") _origDlProgV1521(ev);
+              try {
+                const listEl = document.getElementById("v150DownloadsList");
+                const emptyCard = listEl?.querySelector(".col-span-full");
+                if (emptyCard && window.BitAnimeDownloadStore && window.BitAnimeDownloadStore.size > 0) {
+                  emptyCard.remove();
+                }
+              } catch (_) {}
+            };
+
+            // 6. Track Mini-Player visibility on body class for Hero/bottom clearance
+            setInterval(() => {
+              const mini = document.getElementById("ytMiniPlayerBar");
+              const miniOpen = Boolean(mini && !mini.classList.contains("hidden") && mini.offsetHeight > 20);
+              document.body.classList.toggle("has-mini-player", miniOpen);
+            }, 600);
           })();
           </script>
-          """
-          if 'id="v1522KeyboardAndPlayerRuntime"' not in html:
-              html = re.sub(r"</body\s*>",lambda m:runtime_js + "\n" + m.group(0),html,count=1,flags=re.I)
+          </body>"""
 
-          path.write_text(html,encoding="utf-8")
-          script_re = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>",re.I|re.S)
-          checked = 0
-          for index,match in enumerate(script_re.finditer(html),start=1):
-              attrs,body = match.group(1),match.group(2)
-              if re.search(r"\bsrc\s*=",attrs,re.I):
-                  continue
-              type_match = re.search(r"\btype\s*=\s*['\"]([^'\"]+)['\"]",attrs,re.I)
-              script_type = type_match.group(1).lower().strip() if type_match else ""
-              if script_type and script_type not in ("module","text/javascript","application/javascript","application/ecmascript","text/ecmascript"):
-                  continue
-              suffix = ".mjs" if script_type == "module" else ".js"
-              with tempfile.NamedTemporaryFile("w",encoding="utf-8",suffix=suffix,delete=False) as temp:
-                  temp.write(body)
-                  temp_path = temp.name
-              result = subprocess.run(["node","--check",temp_path],text=True,capture_output=True)
-              Path(temp_path).unlink(missing_ok=True)
-              if result.returncode:
-                  print("Inline script #" + str(index) + " failed:")
-                  print(result.stderr)
-                  raise SystemExit("v152.2 inline JavaScript syntax check failed.")
-              checked += 1
-          print("PASS: v152.2 final syntax check passed for " + str(checked) + " inline scripts.")
+          if "v1521AuthoritativeFixCss" not in html:
+              html = html.replace("</body>", v1521_master, 1)
+
+          html_p.write_text(html, encoding="utf-8")
+
+          # =====================================================================
+          # 7. MANDATORY PRE-COMPILE JS SYNTAX GATE (node --check on ALL <script> blocks!)
+          # =====================================================================
+          if shutil.which("node"):
+              scripts = list(re.finditer(r'<script\b[^>]*>(.*?)</script>', html, re.S))
+              for idx, sm in enumerate(scripts):
+                  body = sm.group(1)
+                  if not body.strip():
+                      continue
+                  tmp = Path(f"/tmp/bitanime_script_{idx}.js")
+                  tmp.write_text(body, encoding="utf-8")
+                  res = subprocess.run(["node", "--check", str(tmp)], capture_output=True, text=True)
+                  if res.returncode != 0:
+                      raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
+              print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.1 (Build 195)!")
           PY
 
-          if find android -type f \( -iname '*.keystore' -o -iname '*.jks' -o -iname '*.p12' \) -print -quit | grep -q .; then
-            echo "::error::Private signing material was found in the extracted Android source."
-            exit 1
-          fi
+          test -s android/app/build.gradle
+          grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
+          grep -Fq 'v1521AuthoritativeFixCss' android/app/src/main/assets/public/index.html
+          grep -Fq 'keep_content_on_player_reset' android/app/src/main/res/layout/view_bitanime_hybrid_player.xml
+          VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
+          VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
 
-          GRADLE_FILE="android/app/build.gradle"
-          test -s "$GRADLE_FILE"
-          grep -Eq 'applicationId[[:space:]]+"com\.bitanime\.pro"' "$GRADLE_FILE"
-
-          VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' "$GRADLE_FILE" | head -n1 | awk '{print $2}')"
-          VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' "$GRADLE_FILE" | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          if [ "$VERSION_CODE" != "196" ] || [ "$VERSION_NAME" != "152.2" ]; then
-            echo "::error::Unexpected app version in source archive: versionName=$VERSION_NAME versionCode=$VERSION_CODE"
-            exit 1
-          fi
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "Verified package com.bitanime.pro v$VERSION_NAME (Build $VERSION_CODE) from the uploaded v152.0 ZIP (patched during CI to v152.2)."
-
-      - name: Build, sign and verify APKs
+      - name: Build & verify Debug APK, Signed Release APK, and real OTA latest.json
         id: build
         shell: bash
         env:
@@ -1080,104 +707,154 @@ jobs:
           mkdir -p dist-apks dist-ota
           VERSION_NAME="${{ steps.verify_src.outputs.version_name }}"
           VERSION_CODE="${{ steps.verify_src.outputs.version_code }}"
-          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
+          # 1. Build & verify Debug APK
           gradle -p android assembleDebug --no-daemon --stacktrace
           DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$DEBUG_APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$DEBUG_APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -F "package: name='com.bitanime.pro' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
-          cp "$DEBUG_APK" "dist-apks/BitAnime-Pro-v$VERSION_NAME-Debug.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -F "package: name='com.bitanime.pro' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'"
+          cp "$DEBUG_APK" "dist-apks/BitAnime-Pro-v${VERSION_NAME}-Debug.apk"
 
+          # 2. Build & verify Signed Release APK with verified private key check & fallback
+          IS_TAG_RELEASE=false
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]] || [[ "${{ github.event.inputs.publish_release }}" == "true" ]]; then
+            IS_TAG_RELEASE=true
+          fi
+
+          HAS_RELEASE=false
+          SIGNING_READY=false
           KEYSTORE_PASSWORD="$(printf '%s' "${KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
           KEY_ALIAS="$(printf '%s' "${KEY_ALIAS:-}" | tr -d '\r\n')"
           KEY_PASSWORD="$(printf '%s' "${KEY_PASSWORD:-}" | tr -d '\r\n')"
-          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
-            echo "::error::Existing GitHub signing secrets are missing or incomplete. The signed APK required for OTA compatibility cannot be produced."
-            exit 1
-          fi
-
-          mkdir -p signing
-          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null \
-            || ! test -s signing/bitanime-release.keystore \
-            || ! keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::The existing release keystore could not be opened with the configured store password and alias."
-            exit 1
-          fi
-          chmod 600 signing/bitanime-release.keystore
-
-          SIGNING_READY=false
-          if [ -n "$KEY_PASSWORD" ] && keytool -importkeystore -srckeystore signing/bitanime-release.keystore -srcalias "$KEY_ALIAS" -srcstorepass "$KEYSTORE_PASSWORD" -srckeypass "$KEY_PASSWORD" -destkeystore /tmp/keycheck.p12 -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" >/dev/null 2>&1; then
-            rm -f /tmp/keycheck.p12
-            SIGNING_READY=true
-          elif keytool -importkeystore -srckeystore signing/bitanime-release.keystore -srcalias "$KEY_ALIAS" -srcstorepass "$KEYSTORE_PASSWORD" -srckeypass "$KEYSTORE_PASSWORD" -destkeystore /tmp/keycheck.p12 -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" >/dev/null 2>&1; then
-            rm -f /tmp/keycheck.p12
-            export KEY_PASSWORD="$KEYSTORE_PASSWORD"
-            SIGNING_READY=true
-          fi
-          if [ "$SIGNING_READY" != "true" ]; then
-            echo "::error::The existing release key password could not be validated; refusing to produce an incompatible APK."
-            exit 1
-          fi
           export KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
 
-          if ! gradle -p android assembleRelease --no-daemon --stacktrace; then
-            export KEY_PASSWORD="$KEYSTORE_PASSWORD"
-            rm -f android/app/build/outputs/apk/release/app-release.apk
-            gradle -p android assembleRelease --no-daemon --stacktrace
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ]; then
+            mkdir -p signing
+            if printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null \
+              && test -s signing/bitanime-release.keystore \
+              && keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+              chmod 600 signing/bitanime-release.keystore
+
+              cat > /tmp/VerifyBitAnimeKey.java <<'JAVA'
+          import java.io.FileInputStream;
+          import java.security.Key;
+          import java.security.KeyStore;
+          public final class VerifyBitAnimeKey {
+              public static void main(String[] args) {
+                  String file = System.getenv("BITANIME_KEYSTORE_FILE");
+                  String storePassword = System.getenv("BITANIME_KEYSTORE_PASSWORD");
+                  String alias = System.getenv("BITANIME_KEY_ALIAS");
+                  String keyPassword = System.getenv("BITANIME_KEY_PASSWORD_CANDIDATE");
+                  for (String type : new String[] {"JKS", "PKCS12"}) {
+                      try {
+                          KeyStore store = KeyStore.getInstance(type);
+                          try (FileInputStream in = new FileInputStream(file)) { store.load(in, storePassword.toCharArray()); }
+                          Key key = store.getKey(alias, keyPassword.toCharArray());
+                          if (key != null) { System.out.println("Private key decryption verified."); return; }
+                      } catch (Exception ignored) {}
+                  }
+                  System.exit(1);
+              }
+          }
+          JAVA
+              javac -d /tmp /tmp/VerifyBitAnimeKey.java
+
+              verify_private_key_password() {
+                BITANIME_KEYSTORE_FILE="signing/bitanime-release.keystore" \
+                BITANIME_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" \
+                BITANIME_KEY_ALIAS="$KEY_ALIAS" \
+                BITANIME_KEY_PASSWORD_CANDIDATE="$1" \
+                  java -cp /tmp VerifyBitAnimeKey >/dev/null 2>&1
+              }
+
+              if [ -n "${KEY_PASSWORD:-}" ] && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ] \
+                && keytool -importkeystore -srckeystore signing/bitanime-release.keystore -srcalias "$KEY_ALIAS" -srcstorepass "$KEYSTORE_PASSWORD" -srckeypass "$KEY_PASSWORD" -destkeystore /tmp/keycheck.p12 -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" >/dev/null 2>&1 \
+                && verify_private_key_password "$KEY_PASSWORD"; then
+                rm -f /tmp/keycheck.p12
+                SIGNING_READY=true
+              elif [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ] \
+                && keytool -importkeystore -srckeystore signing/bitanime-release.keystore -srcalias "$KEY_ALIAS" -srcstorepass "$KEYSTORE_PASSWORD" -srckeypass "$KEYSTORE_PASSWORD" -destkeystore /tmp/keycheck.p12 -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" >/dev/null 2>&1 \
+                && verify_private_key_password "$KEYSTORE_PASSWORD"; then
+                rm -f /tmp/keycheck.p12
+                export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+                SIGNING_READY=true
+              else
+                rm -f /tmp/keycheck.p12 signing/bitanime-release.keystore
+                echo "::warning::Release key password verification failed."
+              fi
+            fi
           fi
 
-          RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
-          test -s "$RELEASE_APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RELEASE_APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
+          if [ "$SIGNING_READY" = "true" ]; then
+            if ! gradle -p android assembleRelease --no-daemon --stacktrace; then
+              if [ "${KEY_PASSWORD:-}" != "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ]; then
+                export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+                rm -f android/app/build/outputs/apk/release/app-release.apk
+                gradle -p android assembleRelease --no-daemon --stacktrace
+              else
+                exit 1
+              fi
+            fi
+            RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
+            test -s "$RELEASE_APK"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RELEASE_APK"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'"
 
-          ASSET_NAME="BitAnime-Pro-v$VERSION_NAME-Release-Signed.apk"
-          cp "$RELEASE_APK" "dist-apks/$ASSET_NAME"
-          cp "$RELEASE_APK" "dist-ota/$ASSET_NAME"
+            ASSET_NAME="BitAnime-Pro-v${VERSION_NAME}-Release-Signed.apk"
+            cp "$RELEASE_APK" "dist-apks/${ASSET_NAME}"
+            cp "$RELEASE_APK" "dist-ota/${ASSET_NAME}"
 
-          APK_SHA256="$(sha256sum "dist-ota/$ASSET_NAME" | awk '{print $1}')"
-          APK_BYTES="$(stat -c%s "dist-ota/$ASSET_NAME")"
-          PUBLISHED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-          TAG_NAME="v$VERSION_NAME"
-          APK_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG_NAME/$ASSET_NAME"
+            APK_SHA256="$(sha256sum "dist-ota/${ASSET_NAME}" | awk '{print $1}')"
+            APK_BYTES="$(stat -c%s "dist-ota/${ASSET_NAME}")"
+            PUBLISHED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+            TAG_NAME="v${VERSION_NAME}"
+            APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${ASSET_NAME}"
 
-          cat > dist-ota/latest.json <<EOF
+            cat > dist-ota/latest.json <<EOF
           {
-            "versionName": "$VERSION_NAME",
-            "versionCode": $VERSION_CODE,
-            "apkAssetName": "$ASSET_NAME",
-            "apkUrl": "$APK_URL",
-            "apkSizeBytes": $APK_BYTES,
-            "sha256": "$APK_SHA256",
-            "releaseNotes": ["BitAnime Pro v$VERSION_NAME (Build $VERSION_CODE)"],
+            "versionName": "${VERSION_NAME}",
+            "versionCode": ${VERSION_CODE},
+            "apkAssetName": "${ASSET_NAME}",
+            "apkUrl": "${APK_URL}",
+            "apkSizeBytes": ${APK_BYTES},
+            "sha256": "${APK_SHA256}",
+            "releaseNotes": [
+              "BitAnime Pro v152.1 (Build 195): Fixed Cloud JS SyntaxError & MainActivity duplicate bridge methods, full-bleed 16:9 Hero Banner, episode-scoped download progress, z-index 10050 solid delete modals, Android 15 Search keyboard inset fix, seamless ExoPlayer reuse & dynamic content-fit bottom dock"
+            ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
-            "publishedAt": "$PUBLISHED_AT"
+            "publishedAt": "${PUBLISHED_AT}"
           }
           EOF
-          (cd dist-ota && sha256sum "$ASSET_NAME" latest.json > SHA256SUMS.txt)
+            (cd dist-ota && sha256sum "${ASSET_NAME}" latest.json > SHA256SUMS.txt)
+            HAS_RELEASE=true
+            rm -f signing/bitanime-release.keystore
+            rmdir signing 2>/dev/null || true
+          elif [ "$IS_TAG_RELEASE" = "true" ]; then
+            echo "::error::Cannot publish an OTA Release without a verified Release signing keystore."
+            exit 1
+          fi
+
+          echo "has_release_apk=${HAS_RELEASE}" >> "$GITHUB_OUTPUT"
           sha256sum dist-apks/*.apk > dist-apks/SHA256SUMS.txt
           cat dist-apks/SHA256SUMS.txt
 
-          rm -f signing/bitanime-release.keystore
-          rmdir signing 2>/dev/null || true
-          echo "has_release_apk=true" >> "$GITHUB_OUTPUT"
-
-      - name: Upload verified APKs as downloadable CI artifacts
+      - name: Upload CI Build Artifacts (Debug + Signed Release)
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.2-Build196-APKs
+          name: BitAnime-Pro-v${{ steps.build.outputs.version_name }}-APKs
           path: dist-apks/*
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload OTA release bundle
+      - name: Upload OTA Release Staging Bundle
         if: steps.build.outputs.has_release_apk == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.2-Build196-OTA
+          name: BitAnime-Pro-v${{ steps.build.outputs.version_name }}-OTA-Bundle
           path: dist-ota/*
           if-no-files-found: error
           retention-days: 14
@@ -1186,35 +863,36 @@ jobs:
     needs: build-apk
     if: >-
       needs.build-apk.outputs.has_release_apk == 'true' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true')
+      (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Download verified OTA bundle
+      - name: Download verified OTA Release Bundle
         uses: actions/download-artifact@v4
         with:
-          name: BitAnime-Pro-v152.2-Build196-OTA
+          name: BitAnime-Pro-v${{ needs.build-apk.outputs.version_name }}-OTA-Bundle
           path: dist-ota
-      - name: Verify SHA-256 before publishing
+      - name: Verify SHA-256 before publishing GitHub Release
         shell: bash
         run: |
           set -euo pipefail
           (cd dist-ota && sha256sum -c SHA256SUMS.txt)
-      - name: Publish GitHub Release with signed APK and OTA metadata
+      - name: Publish GitHub Release (Signed APK + latest.json + SHA256SUMS)
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
           set -euo pipefail
-          TAG="v152.2"
-          NOTES_FILE="docs/V152_2_CHANGELOG.md"
+          TAG="v${{ needs.build-apk.outputs.version_name }}"
+          NOTES_FILE="docs/V152_1_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
-          elif [ -f "$NOTES_FILE" ]; then
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.2 (Build 195)" --notes-file "$NOTES_FILE"
           else
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.2 (Build 195)" --generate-notes
+            if [ -f "$NOTES_FILE" ]; then
+              gh release create "$TAG" dist-ota/* --title "BitAnime Pro v${{ needs.build-apk.outputs.version_name }} (Build ${{ needs.build-apk.outputs.version_code }})" --notes-file "$NOTES_FILE"
+            else
+              gh release create "$TAG" dist-ota/* --title "BitAnime Pro v${{ needs.build-apk.outputs.version_name }} (Build ${{ needs.build-apk.outputs.version_code }})" --generate-notes
+            fi
           fi

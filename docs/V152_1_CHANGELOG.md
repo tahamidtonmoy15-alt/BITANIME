@@ -1,21 +1,42 @@
 # BitAnime Pro v152.1 (Build 195)
 
-## Fixes
-- Fixed the extra closing braces in the Cloud/Drive enhancement script that prevented the Cloud script from parsing.
-- Removed duplicate JavaScript bridge method definitions for upload queue state, upload retry/resume and clearing finished uploads.
-- Synchronized the current Hero index across spotlight rendering, slide navigation and Random advance operations.
-- Unified the Hero stage to a mobile-friendly 16:9 layout with blurred ambient background and active-slide portrait poster support.
-- Raised Hero Custom Modal stacking order and bound Random HD / New Random 10 / Pick Random actions through a single guarded handler.
-- Fixed the mobile Search overlay viewport sizing and stacking order to remove the bottom black void.
-- Made the hidden Popover backdrop ignore pointer events and limited pointer interception to the visible state.
-- Added a CI check that runs `node --check` against every inline JavaScript block in the packaged HTML.
+## Fixes included
 
-## Build
-- Application ID: `com.bitanime.pro`
-- Version Name: `152.1`
-- Version Code: `195`
-- Source archive: `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip`
-- Existing release signing key and GitHub Secrets retained unchanged.
+### Cloud and native JavaScript bridge
+- Remove the two stray closing braces from `v151BitAnimeCloudAndEnhancements` so the Cloud/Drive block can parse and its controls can initialize.
+- Deduplicate `driveGetUploadQueueState`, `driveRetryOrResumeUploads` and `driveClearFinishedUploads` in `MainActivity.java`.
 
-## Verification scope
-GitHub Actions validates source extraction, JavaScript syntax, Android compilation, APK signature and package/version metadata. Real-device interactions and playback remain to be tested on the device.
+### Hero and Random
+- Enforce a full-width 16:9 Hero stage and full-bleed artwork.
+- Neutralize the narrow Layout B portrait-card treatment.
+- Synchronize `window.currentHeroIdx` with the current Hero slide so Random navigation uses the correct artwork.
+
+### Downloads
+- Scope the detail-page progress label to the current anime, season and episode so one episode's percentage is not shown on another.
+- Keep the Downloads page from showing its empty-state card while an active download exists.
+- Show the active download count in the summary and hide the duplicate top progress banner.
+
+### Delete confirmations and controls
+- Move confirmation modals to the top-level document layer with `z-index: 10050`.
+- Use an opaque `#12151E` dialog panel and consistent button sizing.
+- Add clear Cancel and Delete Permanently icons with touch-friendly controls.
+
+### Android 15 Search keyboard
+- Update the WebView insets handling for system bars, display cutout and IME.
+- Keep the Search overlay full-height and remove the stale visual-viewport height override when the keyboard viewport changes.
+
+### Player transitions
+- Enable `keep_content_on_player_reset` for the player view.
+- Reuse an eligible existing ExoPlayer instance for hardware-decoder episode switches.
+- Apply a faster default buffer policy, avoid redundant view-mode changes, and show a duration placeholder until the duration becomes available.
+
+### Navigation and screen layout
+- Use a content-fit bottom navigation dock with a dynamic active tab shape.
+- Reformat the Daily Releases header into a two-row layout.
+- Prevent below-player actions from being clipped and preserve mini-player spacing.
+
+### Validation
+- Run `node --check` against inline JavaScript script blocks before Gradle compilation.
+- Verify `applicationId=com.bitanime.pro`, `versionName=152.1`, `versionCode=195`, the signing certificate and APK checksums.
+
+CI validation is not a substitute for real-device testing of Cloud connection, uploads, playback, download/delete actions, keyboard behavior and navigation.

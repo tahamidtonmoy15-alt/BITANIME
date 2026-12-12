@@ -1,4 +1,4 @@
-name: Build BitAnime Pro v152.0 (Build 194)
+name: Build BitAnime Pro v152.1 (Build 195)
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bitanime-v152-build-${{ github.ref }}
+  group: bitanime-v152-1-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -53,7 +53,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract and validate the v152.0 source archive
+      - name: Extract v152.0 ZIP (patched during CI to v152.1), repair bugs and prepare v152.1
         id: verify_src
         shell: bash
         run: |
@@ -199,6 +199,508 @@ jobs:
           print("Verified: exactly one definition remains for each upload bridge method.")
           PY
 
+          # Repair the authoritative ZIP's Cloud script, Hero/Search CSS and hero index tracking.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+
+          html_path = Path("android/app/src/main/assets/public/index.html")
+          if not html_path.is_file():
+              raise SystemExit(f"Missing authoritative ZIP HTML: {html_path}")
+          html = html_path.read_text(encoding="utf-8")
+
+          script_re = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.I | re.S)
+          script_matches = list(script_re.finditer(html))
+          cloud_matches = []
+          for match in script_matches:
+              id_match = re.search(r"\bid\s*=\s*['\"]([^'\"]+)['\"]", match.group(1), re.I)
+              if id_match and id_match.group(1) == "v151BitAnimeCloudAndEnhancements":
+                  cloud_matches.append(match)
+          if len(cloud_matches) != 1:
+              raise SystemExit(f"Expected exactly one v151BitAnimeCloudAndEnhancements script; found {len(cloud_matches)}")
+
+          cloud_match = cloud_matches[0]
+          cloud_body = cloud_match.group(2)
+          catch_re = re.compile(r"}[ \t]*catch[ \t]*\([ \t]*_[ \t]*\)[ \t]*\{[ \t]*\}", re.S)
+          candidates = []
+          for cm in catch_re.finditer(cloud_body):
+              prefix = cloud_body[:cm.start()]
+              extra = re.search(r"(?:[ \t]*\}[ \t]*(?:\r?\n[ \t]*)?){2}$", prefix)
+              if extra is None:
+                  extra = re.search(r"(?:[ \t]*\}[ \t]*){2}$", prefix)
+              if extra is not None:
+                  line_no = cloud_body.count("\n", 0, cm.start()) + 1
+                  candidates.append((abs(line_no - 1838), line_no, extra, cm))
+          if not candidates:
+              for cm in list(catch_re.finditer(cloud_body))[-3:]:
+                  line_no = cloud_body.count("\n", 0, cm.start()) + 1
+                  print(f"Cloud catch candidate at line {line_no}:")
+                  print(cloud_body[max(0, cm.start()-240):min(len(cloud_body), cm.end()+80)])
+              raise SystemExit("Could not safely identify the two extra braces immediately before the target Cloud catch.")
+          candidates.sort(key=lambda item: item[0])
+          _, target_line, extra, cm = candidates[0]
+          if len(candidates) > 1 and candidates[0][0] == candidates[1][0]:
+              raise SystemExit("Ambiguous Cloud catch location; refusing to remove braces by guess.")
+          fixed_cloud = cloud_body[:extra.start()] + cloud_body[extra.end():]
+          html = html[:cloud_match.start(2)] + fixed_cloud + html[cloud_match.end(2):]
+          print(f"Removed exactly two stray closing braces before Cloud catch (script line {target_line}).")
+
+          def find_matching_brace(css, opening):
+              depth = 1
+              quote = None
+              escaped = False
+              comment = False
+              i = opening + 1
+              while i < len(css):
+                  ch = css[i]
+                  nxt = css[i+1] if i+1 < len(css) else ""
+                  if comment:
+                      if ch == "*" and nxt == "/":
+                          comment = False
+                          i += 2
+                          continue
+                  elif quote:
+                      if escaped:
+                          escaped = False
+                      elif ch == "\\":
+                          escaped = True
+                      elif ch == quote:
+                          quote = None
+                  else:
+                      if ch == "/" and nxt == "*":
+                          comment = True
+                          i += 2
+                          continue
+                      if ch in ("'", '"'):
+                          quote = ch
+                      elif ch == "{":
+                          depth += 1
+                      elif ch == "}":
+                          depth -= 1
+                          if depth == 0:
+                              return i
+                  i += 1
+              raise RuntimeError("Unbalanced CSS block while removing legacy hero rules")
+
+          hero_selector_re = re.compile(r"#v99BgStage|#v99HeroImg|#v152HeroAmbientBg|\[data-hero-layout", re.I)
+          def strip_legacy_hero_rules(css):
+              out = []
+              removed = 0
+              pos = 0
+              while pos < len(css):
+                  start = pos
+                  quote = None
+                  escaped = False
+                  comment = False
+                  opening = -1
+                  i = pos
+                  while i < len(css):
+                      ch = css[i]
+                      nxt = css[i+1] if i+1 < len(css) else ""
+                      if comment:
+                          if ch == "*" and nxt == "/":
+                              comment = False
+                              i += 2
+                              continue
+                      elif quote:
+                          if escaped:
+                              escaped = False
+                          elif ch == "\\":
+                              escaped = True
+                          elif ch == quote:
+                              quote = None
+                      else:
+                          if ch == "/" and nxt == "*":
+                              comment = True
+                              i += 2
+                              continue
+                          if ch in ("'", '"'):
+                              quote = ch
+                          elif ch == "{":
+                              opening = i
+                              break
+                      i += 1
+                  if opening < 0:
+                      out.append(css[start:])
+                      break
+                  closing = find_matching_brace(css, opening)
+                  prelude = css[start:opening]
+                  body = css[opening+1:closing]
+                  selector = prelude.strip()
+                  if re.match(r"@(?:media|supports|layer|container)\b", selector, re.I):
+                      nested, count = strip_legacy_hero_rules(body)
+                      out.append(prelude + "{" + nested + "}")
+                      removed += count
+                  elif hero_selector_re.search(selector):
+                      removed += 1
+                  else:
+                      out.append(css[start:closing+1])
+                  pos = closing + 1
+              return "".join(out), removed
+
+          legacy_style_re = re.compile(
+              r"(<style\b(?=[^>]*\bid=['\"]v1518MasterVisualAndUXFix['\"])[^>]*>)(.*?)(</style\s*>)",
+              re.I | re.S
+          )
+          legacy_styles = list(legacy_style_re.finditer(html))
+          stripped_rules = 0
+          for style_match in reversed(legacy_styles):
+              clean_css, removed = strip_legacy_hero_rules(style_match.group(2))
+              stripped_rules += removed
+              replacement = style_match.group(1) + clean_css + style_match.group(3)
+              html = html[:style_match.start()] + replacement + html[style_match.end():]
+          print(f"Removed {stripped_rules} legacy Hero CSS rules from v1518MasterVisualAndUXFix.")
+
+          unified_css = r"""
+          <style id="v1521UnifiedHeroSearchFix">
+          #v99BgStage {
+            position: relative !important;
+            display: block !important;
+            width: 100% !important;
+            aspect-ratio: 16 / 9 !important;
+            height: auto !important;
+            max-height: 320px !important;
+            min-height: 0 !important;
+            overflow: hidden !important;
+            background: #0a0a0f !important;
+            isolation: isolate !important;
+          }
+          #v99BgStage #v152HeroAmbientBg {
+            position: absolute !important;
+            inset: 0 !important;
+            display: block !important;
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            filter: blur(20px) brightness(0.45) !important;
+            transform: scale(1.08) !important;
+            pointer-events: none !important;
+            z-index: 0 !important;
+          }
+          #v99BgStage #v99HeroImg {
+            position: relative !important;
+            display: block !important;
+            width: 100% !important;
+            height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            object-fit: contain !important;
+            object-position: center center !important;
+            z-index: 1 !important;
+          }
+          #v99BgStage[data-hero-layout="A"] #v99HeroImg {
+            object-fit: contain !important;
+            object-position: center center !important;
+          }
+          #v99BgStage[data-hero-layout="B"] #v99HeroImg {
+            position: absolute !important;
+            left: 50% !important;
+            top: 50% !important;
+            width: auto !important;
+            height: 86% !important;
+            max-width: calc(100% - 20px) !important;
+            max-height: 86% !important;
+            aspect-ratio: 2 / 3 !important;
+            object-fit: cover !important;
+            object-position: center center !important;
+            border-radius: 12px !important;
+            transform: translate(-50%, -50%) !important;
+            z-index: 2 !important;
+          }
+          #heroCustomModal {
+            position: fixed !important;
+            z-index: 9990 !important;
+          }
+          #mobileSearchOverlay.v62-search-overlay {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            height: auto !important;
+            max-height: none !important;
+            z-index: 9960 !important;
+            background: #0a0a0f !important;
+            padding-bottom: 0 !important;
+          }
+          #mobileSearchInner {
+            height: 100% !important;
+            padding-bottom: 12px !important;
+          }
+          #mobileSearchScrollBody {
+            flex: 1 1 auto !important;
+            min-height: 0 !important;
+            padding-bottom: 24px !important;
+          }
+          #v152PopoverBackdrop.hidden {
+            pointer-events: none !important;
+          }
+          #v152PopoverBackdrop:not(.hidden) {
+            pointer-events: auto !important;
+          }
+          </style>
+          """
+
+          runtime_js = r"""
+          <script id="v1521BugFixRuntime">
+          (function () {
+            "use strict";
+            if (window.__v1521BugFixRuntimeInstalled) return;
+            window.__v1521BugFixRuntimeInstalled = true;
+
+            function readHeroIndex() {
+              try {
+                if (typeof currentHeroIdx !== "undefined") {
+                  var value = Number(currentHeroIdx);
+                  if (Number.isFinite(value)) return value;
+                }
+              } catch (_) {}
+              var fallback = Number(window.currentHeroIdx);
+              return Number.isFinite(fallback) ? fallback : 0;
+            }
+
+            function getSlides() {
+              try {
+                if (typeof HERO_SLIDES !== "undefined" && Array.isArray(HERO_SLIDES)) return HERO_SLIDES;
+              } catch (_) {}
+              return Array.isArray(window.HERO_SLIDES) ? window.HERO_SLIDES : [];
+            }
+
+            function asset(value) {
+              if (typeof value === "string") return value;
+              if (!value || typeof value !== "object") return "";
+              return value.url || value.src || value.href || "";
+            }
+
+            function firstAsset(object, keys) {
+              if (!object || typeof object !== "object") return "";
+              for (var i = 0; i < keys.length; i++) {
+                var result = asset(object[keys[i]]);
+                if (result) return result;
+              }
+              return "";
+            }
+
+            function syncHeroIndex() {
+              var slides = getSlides();
+              var index = readHeroIndex();
+              if (slides.length) {
+                index = ((Math.trunc(index) % slides.length) + slides.length) % slides.length;
+              } else {
+                index = Math.max(0, Math.trunc(index));
+              }
+              window.currentHeroIdx = index;
+              window.__getCurrentHeroIdx = function () { return readHeroIndex(); };
+              return index;
+            }
+
+            function refreshHeroLayout() {
+              var stage = document.getElementById("v99BgStage");
+              var image = document.getElementById("v99HeroImg");
+              if (!stage || !image) return;
+              var index = syncHeroIndex();
+              var slides = getSlides();
+              var slide = slides[index];
+              var mainSource = firstAsset(slide, ["image", "imageUrl", "src", "url", "backdrop", "banner", "cover", "poster"]);
+              var posterSource = firstAsset(slide, ["poster", "posterUrl", "poster_url", "cover", "thumbnail", "image", "src", "url"]);
+              var ambientSource = firstAsset(slide, ["backdrop", "background", "backgroundUrl", "banner", "image", "src", "url", "poster"]);
+              var ambient = document.getElementById("v152HeroAmbientBg");
+
+              if (stage.dataset.v1521SlideIndex !== String(index)) {
+                stage.dataset.v1521SlideIndex = String(index);
+                image.dataset.v1521PosterApplied = "";
+                image.dataset.v1521MainSource = mainSource || image.currentSrc || image.src || "";
+                if (image.dataset.v1521MainSource) image.src = image.dataset.v1521MainSource;
+              }
+              if (!ambient && stage) {
+                ambient = document.createElement("img");
+                ambient.id = "v152HeroAmbientBg";
+                ambient.alt = "";
+                ambient.setAttribute("aria-hidden", "true");
+                stage.insertBefore(ambient, stage.firstChild);
+              }
+              if (ambient) {
+                var blurSource = ambientSource || mainSource || image.dataset.v1521MainSource || image.currentSrc || image.src;
+                if (blurSource && (ambient.src || "") !== blurSource) ambient.src = blurSource;
+                if (ambient.tagName.toLowerCase() !== "img" && blurSource) {
+                  ambient.style.backgroundImage = "url('" + String(blurSource).replace(/'/g, "%27") + "')";
+                }
+              }
+
+              function applyRatio() {
+                var width = image.naturalWidth || 0;
+                var height = image.naturalHeight || 0;
+                if (!width || !height) return;
+                var ratio = width / height;
+                var layout = ratio > 1.48 && ratio < 2.10 ? "A" : "B";
+                stage.setAttribute("data-hero-layout", layout);
+                if (layout === "B" && posterSource && image.dataset.v1521PosterApplied !== "1") {
+                  image.dataset.v1521PosterApplied = "1";
+                  if (image.src !== posterSource) image.src = posterSource;
+                }
+              }
+
+              if (image.complete && image.naturalWidth) applyRatio();
+              else image.addEventListener("load", applyRatio, { once: true });
+            }
+
+            function wrapHeroFunction(name) {
+              var original = window[name];
+              if (typeof original !== "function" || original.__v1521Wrapped) return;
+              var wrapped = function () {
+                var result = original.apply(this, arguments);
+                syncHeroIndex();
+                refreshHeroLayout();
+                return result;
+              };
+              wrapped.__v1521Wrapped = true;
+              window[name] = wrapped;
+            }
+
+            function advanceRandomHero() {
+              var advance = window.__v1489AdvanceRandomSlide;
+              if (typeof advance === "function") {
+                advance();
+                syncHeroIndex();
+                refreshHeroLayout();
+                return;
+              }
+              var slides = getSlides();
+              if (!slides.length) return;
+              var current = syncHeroIndex();
+              var next = current;
+              if (slides.length > 1) {
+                while (next === current) next = Math.floor(Math.random() * slides.length);
+              }
+              if (typeof window.goHero === "function") {
+                window.goHero(next);
+              } else if (typeof window.renderHeroSpotlight === "function") {
+                try { currentHeroIdx = next; } catch (_) {}
+                window.currentHeroIdx = next;
+                window.renderHeroSpotlight();
+              }
+              syncHeroIndex();
+              refreshHeroLayout();
+            }
+
+            window.__getCurrentHeroIdx = function () { return readHeroIndex(); };
+            syncHeroIndex();
+            wrapHeroFunction("renderHeroSpotlight");
+            wrapHeroFunction("goHero");
+            wrapHeroFunction("__v1489AdvanceRandomSlide");
+
+            document.addEventListener("click", function (event) {
+              var target = event.target && event.target.closest
+                ? event.target.closest('[data-hero-mode="RANDOM"], #heroModalShuffleRandomBtn, #surpriseMeBtn')
+                : null;
+              if (!target) return;
+              event.preventDefault();
+              event.stopImmediatePropagation();
+              advanceRandomHero();
+            }, true);
+
+            function observePopoverBackdrop() {
+              var backdrop = document.getElementById("v152PopoverBackdrop");
+              if (!backdrop || backdrop.dataset.v1521PointerSync === "1") return;
+              backdrop.dataset.v1521PointerSync = "1";
+              var syncPointer = function () {
+                backdrop.style.pointerEvents = backdrop.classList.contains("hidden") ? "none" : "auto";
+              };
+              syncPointer();
+              new MutationObserver(syncPointer).observe(backdrop, { attributes: true, attributeFilter: ["class"] });
+            }
+
+            function init() {
+              wrapHeroFunction("renderHeroSpotlight");
+              wrapHeroFunction("goHero");
+              wrapHeroFunction("__v1489AdvanceRandomSlide");
+              refreshHeroLayout();
+              observePopoverBackdrop();
+            }
+
+            if (document.readyState === "loading") {
+              document.addEventListener("DOMContentLoaded", init, { once: true });
+            } else {
+              init();
+            }
+            window.addEventListener("load", refreshHeroLayout);
+            window.addEventListener("resize", refreshHeroLayout, { passive: true });
+          })();
+          </script>
+          """
+
+          if 'id="v1521UnifiedHeroSearchFix"' not in html:
+              if re.search(r"</head\s*>", html, re.I):
+                  html = re.sub(r"</head\s*>", lambda m: unified_css + "\n" + m.group(0), html, count=1, flags=re.I)
+              else:
+                  raise SystemExit("Could not find </head> to install the unified Hero/Search CSS.")
+          if 'id="v1521BugFixRuntime"' not in html:
+              if re.search(r"</body\s*>", html, re.I):
+                  html = re.sub(r"</body\s*>", lambda m: runtime_js + "\n" + m.group(0), html, count=1, flags=re.I)
+              else:
+                  raise SystemExit("Could not find </body> to install the Hero/Random runtime fixes.")
+
+          html_path.write_text(html, encoding="utf-8")
+          print("Installed unified 16:9 Hero stage, active-slide poster/layout sync, modal z-index, mobile Search overlay and Popover pointer-event fixes.")
+
+          required_ids = (
+              "v99BgStage", "v99HeroImg", "heroCustomModal",
+              "mobileSearchOverlay", "mobileSearchInner", "mobileSearchScrollBody",
+              "v152PopoverBackdrop", "heroModalShuffleRandomBtn", "surpriseMeBtn"
+          )
+          missing = [item for item in required_ids if item not in html]
+          if missing:
+              raise SystemExit("Expected UI hooks missing from the authoritative ZIP HTML: " + ", ".join(missing))
+
+          labels = ("Connect Drive", "Upload Videos", "Sync Library", "Weekly", "Downloads", "My List", "Start Watching", "Trailer", "Bookmark")
+          for label in labels:
+              print(f"UI text check [{label}]: {'present' if label.lower() in html.lower() else 'not literal in HTML (may be generated dynamically)'}")
+
+          # Parse every inline JavaScript block; JSON/templates and externally-loaded scripts are not JS source.
+          check_count = 0
+          for index, match in enumerate(script_re.finditer(html), start=1):
+              attrs, body = match.group(1), match.group(2)
+              if re.search(r"\bsrc\s*=", attrs, re.I):
+                  continue
+              type_match = re.search(r"\btype\s*=\s*['\"]([^'\"]+)['\"]", attrs, re.I)
+              script_type = type_match.group(1).lower().strip() if type_match else ""
+              if script_type and script_type not in ("module", "text/javascript", "application/javascript", "application/ecmascript", "text/ecmascript"):
+                  continue
+              suffix = ".mjs" if script_type == "module" else ".js"
+              with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=suffix, delete=False) as temp:
+                  temp.write(body)
+                  temp_path = temp.name
+              result = subprocess.run(["node", "--check", temp_path], text=True, capture_output=True)
+              Path(temp_path).unlink(missing_ok=True)
+              if result.returncode != 0:
+                  print(f"Inline script #{index} failed node --check:")
+                  print(result.stdout)
+                  print(result.stderr)
+                  raise SystemExit(f"JavaScript syntax verification failed for inline script #{index}.")
+              check_count += 1
+          if check_count == 0:
+              raise SystemExit("No inline JavaScript blocks were checked.")
+          print(f"PASS: node --check passed for all {check_count} inline JavaScript blocks.")
+          PY
+
+          # Bump only the Android app version in the extracted authoritative ZIP source.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          text = p.read_text(encoding="utf-8")
+          old_code = re.search(r'(?m)^\\s*versionCode\\s+(\\d+)', text)
+          old_name = re.search(r'(?m)^\\s*versionName\\s+"([^"]+)"', text)
+          if not old_code or not old_name or old_code.group(1) != "194" or old_name.group(1) != "152.0":
+              raise SystemExit("The ZIP app version was not the expected v152.0 / Build 194; refusing an unsafe version bump.")
+          text = re.sub(r'(?m)^(\\s*versionCode\\s+)\\d+', r'\\g<1>195', text, count=1)
+          text = re.sub(r'(?m)^(\\s*versionName\\s+")[^"]+(")', r'\\g<1>152.1\\g<2>', text, count=1)
+          p.write_text(text, encoding="utf-8")
+          print("Updated extracted ZIP source to versionName 152.1 / versionCode 195.")
+          PY
+
           if find android -type f \( -iname '*.keystore' -o -iname '*.jks' -o -iname '*.p12' \) -print -quit | grep -q .; then
             echo "::error::Private signing material was found in the extracted Android source."
             exit 1
@@ -210,13 +712,13 @@ jobs:
 
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' "$GRADLE_FILE" | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' "$GRADLE_FILE" | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          if [ "$VERSION_CODE" != "194" ] || [ "$VERSION_NAME" != "152.0" ]; then
+          if [ "$VERSION_CODE" != "195" ] || [ "$VERSION_NAME" != "152.1" ]; then
             echo "::error::Unexpected app version in source archive: versionName=$VERSION_NAME versionCode=$VERSION_CODE"
             exit 1
           fi
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "Verified package com.bitanime.pro v$VERSION_NAME (Build $VERSION_CODE) from the uploaded v152.0 ZIP."
+          echo "Verified package com.bitanime.pro v$VERSION_NAME (Build $VERSION_CODE) from the uploaded v152.0 ZIP (patched during CI to v152.1)."
 
       - name: Build, sign and verify APKs
         id: build
@@ -320,7 +822,7 @@ jobs:
       - name: Upload verified APKs as downloadable CI artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.0-Build194-APKs
+          name: BitAnime-Pro-v152.1-Build195-APKs
           path: dist-apks/*
           if-no-files-found: error
           retention-days: 14
@@ -329,7 +831,7 @@ jobs:
         if: steps.build.outputs.has_release_apk == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.0-Build194-OTA
+          name: BitAnime-Pro-v152.1-Build195-OTA
           path: dist-ota/*
           if-no-files-found: error
           retention-days: 14
@@ -361,12 +863,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v152.0"
-          NOTES_FILE="docs/V152_0_CHANGELOG.md"
+          TAG="v152.1"
+          NOTES_FILE="docs/V152_1_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           elif [ -f "$NOTES_FILE" ]; then
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.0 (Build 194)" --notes-file "$NOTES_FILE"
+            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.1 (Build 195)" --notes-file "$NOTES_FILE"
           else
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.0 (Build 194)" --generate-notes
+            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.1 (Build 195)" --generate-notes
           fi

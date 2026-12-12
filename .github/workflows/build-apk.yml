@@ -175,6 +175,21 @@ jobs:
               if len(list(pattern.finditer(source))) != 1:
                   raise RuntimeError(f"Duplicate removal verification failed: {name}")
 
+          # Drop only the three orphaned annotations left behind after identical duplicate methods are removed.
+          lines = source.splitlines()
+          if len(lines) < 4 or lines[-2].strip() != "}" or lines[-1].strip() != "}":
+              raise RuntimeError("Unexpected MainActivity class closing structure; refusing to alter braces.")
+          preceding_close = max((i for i, line in enumerate(lines[:-2]) if line.strip() == "}"), default=-1)
+          dangling = lines[preceding_close + 1:-2] if preceding_close >= 0 else []
+          if [line.strip() for line in dangling if line.strip()] != ["@JavascriptInterface"] * 3:
+              print("--- Unexpected MainActivity tail ---")
+              print("\n".join(lines[-25:]))
+              raise RuntimeError("Expected exactly three orphaned @JavascriptInterface annotations; refusing to guess.")
+          if not all(line.strip() == "" or line.strip() == "@JavascriptInterface" for line in dangling):
+              raise RuntimeError("Unexpected source statements after the final bridge method.")
+          lines = lines[:preceding_close + 1] + lines[-2:]
+          source = "\n".join(lines) + "\n"
+          print("Removed exactly three orphaned @JavascriptInterface annotations; preserved both class closing braces.")
           source_path.write_text(source, encoding="utf-8")
           lines = source.splitlines()
           print("--- MainActivity.java tail after duplicate cleanup ---")

@@ -20169,6 +20169,20 @@ img, video { max-width: 100%; height: auto; }
   </style>
 
 
+<style id="v15112CloudUploadPremiumUI">
+  #v15112UploadPanel {
+    border:1px solid rgba(52,211,153,.24);
+    background:linear-gradient(145deg,rgba(16,185,129,.10),rgba(15,23,42,.74) 55%,rgba(8,12,20,.94));
+    box-shadow:0 12px 30px rgba(0,0,0,.20), inset 0 1px rgba(255,255,255,.035);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  }
+  #v15112UploadFill {background:linear-gradient(90deg,#34d399,#67e8f9);box-shadow:0 0 12px rgba(52,211,153,.35);}
+  .v15112-cloud-row {content-visibility:auto;contain-intrinsic-size:58px;contain:layout paint;}
+  .v15112-cloud-delete {min-width:54px;min-height:34px;border:1px solid rgba(251,113,133,.30);background:rgba(244,63,94,.10);color:#fda4af;border-radius:10px;font-size:9px;font-weight:800;letter-spacing:.04em}
+  .v15112-cloud-delete:disabled {opacity:.45}
+  .v15112-dl-status {font:800 9px 'JetBrains Mono',monospace;letter-spacing:.02em}
+  @media(max-width:767px){#v15112UploadPanel{backdrop-filter:none;-webkit-backdrop-filter:none}}
+</style>
 </head>
 <body class="min-h-screen pb-28 selection:bg-teal-400/30 selection:text-white">
 
@@ -20864,6 +20878,43 @@ img, video { max-width: 100%; height: auto; }
             <div id="v150DriveProgressTrack" class="hidden h-1.5 rounded-full bg-white/10 overflow-hidden">
               <div id="v150DriveProgressFill" class="h-full w-0 rounded-full bg-emerald-400 transition-[width] duration-200"></div>
             </div>
+            <section id="v15112UploadPanel" class="hidden mt-3 rounded-2xl p-3.5 space-y-3" aria-live="polite">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <p class="text-[10px] font-extrabold uppercase tracking-[.16em] text-emerald-300">Cloud transfer</p>
+                  <p id="v15112UploadMessage" class="mt-1 text-[11px] font-semibold text-white truncate">Preparing upload…</p>
+                  <p id="v15112UploadFile" class="mt-1 text-[10px] text-slate-400 truncate">Waiting for file</p>
+                </div>
+                <div class="text-right shrink-0">
+                  <p id="v15112UploadPercent" class="text-xl font-black tabular-nums text-emerald-300">0%</p>
+                  <p id="v15112UploadBatch" class="mt-0.5 text-[9px] text-slate-500">0 / 0 files</p>
+                </div>
+              </div>
+              <div class="h-2 rounded-full overflow-hidden bg-white/10">
+                <div id="v15112UploadFill" class="h-full rounded-full transition-[width] duration-200" style="width:0%"></div>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <div class="rounded-xl bg-black/20 border border-white/[.06] p-2">
+                  <p class="text-[8px] text-slate-500 uppercase tracking-wider">Sent</p>
+                  <p id="v15112UploadBytes" class="mt-1 text-[10px] font-bold text-white tabular-nums">0 MB / 0 MB</p>
+                </div>
+                <div class="rounded-xl bg-black/20 border border-white/[.06] p-2">
+                  <p class="text-[8px] text-slate-500 uppercase tracking-wider">Speed</p>
+                  <p id="v15112UploadSpeed" class="mt-1 text-[10px] font-bold text-white tabular-nums">—</p>
+                </div>
+                <div class="rounded-xl bg-black/20 border border-white/[.06] p-2">
+                  <p class="text-[8px] text-slate-500 uppercase tracking-wider">Remaining</p>
+                  <p id="v15112UploadEta" class="mt-1 text-[10px] font-bold text-white tabular-nums">—</p>
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <p id="v15112UploadConfirmed" class="text-[9px] text-slate-500">Drive confirmed: 0 MB</p>
+                <div class="flex items-center gap-2">
+                  <button id="v15112UploadRetry" type="button" class="hidden px-3 py-1.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-extrabold">RESUME / RETRY</button>
+                  <button id="v15112UploadDismiss" type="button" class="px-2.5 py-1.5 rounded-full bg-white/[.07] border border-white/10 text-[9px] font-semibold text-slate-400">Hide</button>
+                </div>
+              </div>
+            </section>
           </div>
           <div class="border-t border-white/10 pt-2.5 space-y-2">
             <div class="flex items-center justify-between gap-2">
@@ -49811,24 +49862,139 @@ img, video { max-width: 100%; height: auto; }
           && Number(file.episode) === Number(epNum)) || null;
       };
 
+      let _v15112CloudSorted = [];
+      let _v15112CloudRendered = 0;
+      const _V15112_CLOUD_PAGE_SIZE = 28;
+
+      function _v15112AppendCloudRows(list) {
+        if (!list || _v15112CloudRendered >= _v15112CloudSorted.length) return;
+        const end = Math.min(_v15112CloudSorted.length, _v15112CloudRendered + _V15112_CLOUD_PAGE_SIZE);
+        const chunk = _v15112CloudSorted.slice(_v15112CloudRendered, end).map(file => {
+          const id = _hxEscape(file.id || "");
+          const title = _hxEscape(file.animeTitle || file.name || "Anime");
+          const season = String(file.season || 1).padStart(2, "0");
+          const episode = String(file.episode || 1).padStart(2, "0");
+          const name = _hxEscape(file.name || "Video");
+          return `
+            <div class="v15112-cloud-row flex items-center gap-2 rounded-xl bg-white/[0.045] border border-white/[0.07] px-2.5 py-2">
+              <button type="button" data-cloud-file-id="${id}" class="min-w-0 flex-1 flex items-center justify-between gap-2 text-left">
+                <span class="min-w-0 flex-1">
+                  <span class="block text-[11px] font-semibold text-slate-100 truncate">${title}</span>
+                  <span class="block text-[9.5px] text-slate-400 mt-0.5 truncate">S${season} · EP ${episode} · ${name}</span>
+                </span>
+                <span class="text-[10px] font-bold text-emerald-300 shrink-0">PLAY ↗</span>
+              </button>
+              <button type="button" data-cloud-delete-id="${id}" class="v15112-cloud-delete shrink-0" aria-label="Permanently delete ${name}">DELETE</button>
+            </div>`;
+        }).join("");
+        if (chunk) list.insertAdjacentHTML("beforeend", chunk);
+        _v15112CloudRendered = end;
+      }
+
       function renderDriveCloudLibrary() {
         const list = document.getElementById("v150DriveLibraryList");
         const count = document.getElementById("v150DriveLibraryCount");
         if (count) count.textContent = `${cloudFiles.length} video${cloudFiles.length === 1 ? "" : "s"}`;
         if (!list) return;
         if (!cloudFiles.length) {
+          _v15112CloudSorted = [];
+          _v15112CloudRendered = 0;
           list.innerHTML = '<p class="text-[10px] text-slate-500 py-2">Your synced Drive episodes will appear here.</p>';
           return;
         }
-        const sorted = [...cloudFiles].sort((a, b) => String(a.animeTitle).localeCompare(String(b.animeTitle)) || Number(a.season) - Number(b.season) || Number(a.episode) - Number(b.episode));
-        list.innerHTML = sorted.map(file => `
-          <button type="button" data-cloud-file-id="${_hxEscape(file.id || "")}" class="w-full flex items-center justify-between gap-3 rounded-xl bg-white/[0.045] hover:bg-white/[0.08] border border-white/[0.07] px-3 py-2 text-left transition">
-            <span class="min-w-0 flex-1"><span class="block text-[11px] font-semibold text-slate-100 truncate">${_hxEscape(file.animeTitle || file.name || "Anime")}</span><span class="block text-[9.5px] text-slate-400 mt-0.5">S${String(file.season || 1).padStart(2, "0")} · EP ${String(file.episode || 1).padStart(2, "0")} · ${_hxEscape(file.name || "Video")}</span></span>
-            <span class="text-[10px] font-bold text-emerald-300 shrink-0">PLAY ↗</span>
-          </button>`).join("");
+        _v15112CloudSorted = [...cloudFiles].sort((a,b) =>
+          String(a.animeTitle).localeCompare(String(b.animeTitle))
+          || Number(a.season)-Number(b.season) || Number(a.episode)-Number(b.episode));
+        _v15112CloudRendered = 0;
+        list.innerHTML = "";
+        if (list.dataset.v15112ScrollBound !== "1") {
+          list.addEventListener("scroll", () => {
+            if (list.scrollTop + list.clientHeight >= list.scrollHeight - 150) _v15112AppendCloudRows(list);
+          }, {passive:true});
+          list.dataset.v15112ScrollBound = "1";
+        }
+        _v15112AppendCloudRows(list);
       }
 
-      window.__bitAnimeDriveEvent = function(event) {
+      async function requestPermanentCloudDelete(fileId, button) {
+        const id = String(fileId || "").trim();
+        if (!id || !window.BitAnimeAndroid || typeof window.BitAnimeAndroid.deleteGoogleDriveFile !== "function") {
+          if (typeof showToast === "function") showToast("Permanent Cloud deletion is available in the Android app.");
+          return;
+        }
+        const item = cloudFiles.find(file => String(file.id) === id);
+        if (!item) return;
+        const title = item.name || (item.animeTitle + " S" + item.season + "E" + item.episode);
+        const ok = window.BitAnimeV99?.confirmAction
+          ? await window.BitAnimeV99.confirmAction(
+              "Permanently delete from Cloud?",
+              "This permanently removes " + title + " from your Google Drive. It cannot be undone.",
+              "Delete permanently"
+            )
+          : confirm("Permanently delete " + title + " from Google Drive?");
+        if (!ok) return;
+        if (button) { button.disabled = true; button.textContent = "WAIT…"; }
+        try {
+          window.BitAnimeAndroid.deleteGoogleDriveFile(id);
+          if (typeof showToast === "function") showToast("Delete request sent to Google Drive…");
+        } catch (error) {
+          if (button) { button.disabled = false; button.textContent = "DELETE"; }
+          if (typeof showToast === "function") showToast("Could not start Cloud delete: " + (error?.message || "Unknown error"));
+        }
+      }
+
+      function _v15112FormatBytes(bytes) {
+        const n = Math.max(0, Number(bytes) || 0);
+        if (typeof formatVaultSize === "function") return formatVaultSize(n);
+        if (n >= 1073741824) return (n / 1073741824).toFixed(2) + " GB";
+        if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+        return (n / 1024).toFixed(1) + " KB";
+      }
+
+      function _v15112FormatRate(bytesPerSecond) {
+        const n = Math.max(0, Number(bytesPerSecond) || 0);
+        return n > 0 ? _v15112FormatBytes(n) + "/s" : "—";
+      }
+
+      function _v15112RenderUploadState(data, message) {
+        const panel = document.getElementById("v15112UploadPanel");
+        if (!panel || !data) return;
+        panel.classList.remove("hidden");
+        const status = String(data.status || "uploading");
+        const total = Math.max(0, Number(data.totalBytes) || 0);
+        const sent = Math.max(0, Number(data.sentBytes) || Number(data.uploadedBytes) || 0);
+        const confirmed = Math.max(0, Number(data.uploadedBytes) || 0);
+        const percent = Math.max(0, Math.min(100, Number(data.percent) || 0));
+        const fileName = String(data.currentFileName || "Preparing selected videos…");
+        const current = Math.max(0, Number(data.currentIndex) || 0);
+        const fileTotal = Math.max(0, Number(data.totalFiles) || 0);
+        const speed = Math.max(0, Number(data.speedBytesPerSecond) || 0);
+        const eta = Number(data.etaSeconds);
+        const setText = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+        setText("v15112UploadMessage", String(message || data.message || "Cloud upload"));
+        setText("v15112UploadFile", fileName);
+        setText("v15112UploadPercent", percent + "%");
+        setText("v15112UploadBatch", Math.min(current, fileTotal) + " / " + fileTotal + " files · " + (Number(data.processedFiles)||0) + " processed");
+        setText("v15112UploadBytes", _v15112FormatBytes(sent) + " / " + _v15112FormatBytes(total));
+        setText("v15112UploadSpeed", _v15112FormatRate(speed));
+        setText("v15112UploadEta", Number.isFinite(eta) && eta >= 0 ? (typeof formatClockShort === "function" ? formatClockShort(eta) : eta + "s") : "Calculating…");
+        setText("v15112UploadConfirmed", "Drive confirmed: " + _v15112FormatBytes(confirmed)
+          + (Number(data.duplicateFiles) ? " · " + data.duplicateFiles + " already in Cloud" : "")
+          + (Number(data.skippedFiles) ? " · " + data.skippedFiles + " skipped" : "")
+          + (Number(data.failedFiles) ? " · " + data.failedFiles + " failed" : ""));
+        const fill = document.getElementById("v15112UploadFill");
+        if (fill) fill.style.width = percent + "%";
+        const retry = document.getElementById("v15112UploadRetry");
+        if (retry) {
+          const canResume = ["failed","needs_auth","paused_timeout","completed_with_errors"].includes(status);
+          retry.classList.toggle("hidden", !canResume);
+          retry.textContent = status === "needs_auth" ? "RECONNECT & RESUME" : "RESUME / RETRY";
+        }
+        panel.dataset.status = status;
+        if (status === "completed") setText("v15112UploadMessage", "Upload complete ✓ " + fileTotal + " files processed");
+      }
+
+      window.__bitAnimeDriveEvent = function(event) {      window.__bitAnimeDriveEvent = function(event) {
         if (!event || typeof event !== "object") return;
         const type = String(event.type || "");
         const status = document.getElementById("v150DriveStatus");
@@ -49837,7 +50003,20 @@ img, video { max-width: 100%; height: auto; }
         const pctLabel = document.getElementById("v150DriveProgressLabel");
         const message = String(event.message || "");
         if (status && message) status.textContent = message;
-        if (type === "connected") {
+        if (type === "upload_state" || type === "upload_progress" || type === "upload_complete") {
+          _v15112RenderUploadState(event.data || {}, message);
+          if (type === "upload_complete" && typeof showToast === "function") showToast(message || "Cloud upload batch finished.");
+        } else if (type === "cloud_file_deleted") {
+          const deletedId = String(event.data?.id || "");
+          cloudFiles = cloudFiles.filter(file => String(file.id) !== deletedId);
+          saveCloudFiles();
+          renderDriveCloudLibrary();
+          renderDownloadsSection();
+          if (typeof showToast === "function") showToast(message || "Video permanently deleted from Google Drive ✓");
+        } else if (type === "cloud_delete_error") {
+          if (typeof showToast === "function") showToast(message || "Cloud delete failed. Your video was not removed.");
+          renderDriveCloudLibrary();
+        } else if (type === "connected") {
           cloudDriveLinked = true;
           try { localStorage.setItem(CLOUD_LINKED_KEY, "1"); } catch (_) {}
           if (typeof showToast === "function") showToast("Google Drive connected ✓");
@@ -50297,7 +50476,14 @@ img, video { max-width: 100%; height: auto; }
         }
         window.BitAnimeAndroid.syncGoogleDriveLibrary();
       });
-      document.getElementById("v150DriveLibraryList")?.addEventListener("click", (e) => {
+      document.getElementById("v150DriveLibraryList")?.addEventListener("click", async (e) => {
+        const delButton = e.target.closest("[data-cloud-delete-id]");
+        if (delButton) {
+          e.preventDefault();
+          e.stopPropagation();
+          await requestPermanentCloudDelete(delButton.getAttribute("data-cloud-delete-id"), delButton);
+          return;
+        }
         const button = e.target.closest("[data-cloud-file-id]");
         if (!button) return;
         const id = button.getAttribute("data-cloud-file-id");
@@ -50315,6 +50501,17 @@ img, video { max-width: 100%; height: auto; }
         setTimeout(() => playEpisode(anime, sIdx, Number(item.episode || 1), null), 140);
       });
       renderDriveCloudLibrary();
+      document.getElementById("v15112UploadRetry")?.addEventListener("click", () => {
+        if (!window.BitAnimeAndroid || typeof window.BitAnimeAndroid.resumeCloudUpload !== "function") {
+          if (typeof showToast === "function") showToast("Resume is available in the Android app.");
+          return;
+        }
+        window.BitAnimeAndroid.resumeCloudUpload();
+      });
+      document.getElementById("v15112UploadDismiss")?.addEventListener("click", () => {
+        document.getElementById("v15112UploadPanel")?.classList.add("hidden");
+      });
+
       document.getElementById("v150ClearDownloadsBtn")?.addEventListener("click", async () => {
         const keys = Object.keys(downloadsMap);
         if (!keys.length) return;

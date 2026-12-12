@@ -725,73 +725,131 @@ jobs:
           fi
 
           HAS_RELEASE=false
-          KEYSTORE_PASSWORD="$(printf '%s' "$${KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
+          KEYSTORE_PASSWORD_ORIGINAL="$(printf '%s' "$${KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
+          KEY_PASSWORD_ORIGINAL="$(printf '%s' "$${KEY_PASSWORD:-}" | tr -d '\r\n')"
           KEY_ALIAS="$(printf '%s' "$${KEY_ALIAS:-}" | tr -d '\r\n')"
-          KEY_PASSWORD="$(printf '%s' "$${KEY_PASSWORD:-}" | tr -d '\r\n')"
-          if [ -z "$${KEYSTORE_BASE64:-}" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+          if [ -z "$${KEYSTORE_BASE64:-}" ] || [ -z "$KEY_ALIAS" ] || { [ -z "$KEYSTORE_PASSWORD_ORIGINAL" ] && [ -z "$KEY_PASSWORD_ORIGINAL" ]; }; then
             echo "::error::Existing GitHub signing secrets are missing or incomplete. A signed Release APK cannot be produced."
             exit 1
           fi
 
-          # Decode and validate the existing protected keystore. Do not create or replace signing material.
+          # Decode only the existing protected keystore from its GitHub Secret.
           mkdir -p signing
-          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null \
-            || ! test -s signing/bitanime-release.keystore \
-            || ! keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::The existing Release keystore could not be opened with the configured store password and alias."
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null; then
+            echo "::error::The existing keystore Secret is not valid Base64."
+            exit 1
+          fi
+          if [ ! -s signing/bitanime-release.keystore ]; then
+            echo "::error::The existing keystore Secret decoded to an empty file."
             exit 1
           fi
           chmod 600 signing/bitanime-release.keystore
 
-          # Validate with keytool itself; do not reject a valid password based on character encoding.
-          SIGNING_READY=false
-          if [ -n "$KEY_PASSWORD" ] && keytool -importkeystore \
-            -srckeystore signing/bitanime-release.keystore \
-            -srcalias "$KEY_ALIAS" \
-            -srcstorepass "$KEYSTORE_PASSWORD" \
-            -srckeypass "$KEY_PASSWORD" \
-            -destkeystore /tmp/bitanime-keycheck.p12 \
-            -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" \
-            >/dev/null 2>&1; then
-            rm -f /tmp/bitanime-keycheck.p12
-            SIGNING_READY=true
-            echo "Release private-key password validated using KEY_PASSWORD."
-          else
-            rm -f /tmp/bitanime-keycheck.p12
-            echo "::notice::KEY_PASSWORD did not unlock the existing key; trying the established KEYSTORE_PASSWORD fallback."
-          fi
+          # Read-only Java KeyStore checks: try both existing password Secrets in
+          # both store/key roles and both standard Android keystore formats.
+          # No keystore is generated, modified, or written back by this check.
+          cat > /tmp/VerifyBitAnimeKey.java <<'JAVA'
+          import java.io.FileInputStream;
+          import java.security.Key;
+          import java.security.KeyStore;
 
-          if [ "$SIGNING_READY" != "true" ] && keytool -importkeystore \
-            -srckeystore signing/bitanime-release.keystore \
-            -srcalias "$KEY_ALIAS" \
-            -srcstorepass "$KEYSTORE_PASSWORD" \
-            -srckeypass "$KEYSTORE_PASSWORD" \
-            -destkeystore /tmp/bitanime-keycheck.p12 \
-            -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" \
-            >/dev/null 2>&1; then
-            rm -f /tmp/bitanime-keycheck.p12
-            KEY_PASSWORD="$KEYSTORE_PASSWORD"
-            export KEY_PASSWORD
-            SIGNING_READY=true
-            echo "Release private-key password validated using KEYSTORE_PASSWORD fallback."
-          fi
+          public final class VerifyBitAnimeKey {
+              public static void main(String[] args) {
+                  String file = System.getenv("BITANIME_KEYSTORE_FILE");
+                  String alias = System.getenv("BITANIME_KEY_ALIAS");
+                  String[] passwords = {
+                      System.getenv("BITANIME_PASSWORD_CANDIDATE_0"),
+                      System.getenv("BITANIME_PASSWORD_CANDIDATE_1")
+                  };
+                  String[] labels = {"0", "1"};
+                  String[] types = {"PKCS12", "JKS"};
+                  boolean storeOpened = false;
+                  boolean aliasFound = false;
 
-          if [ "$SIGNING_READY" != "true" ]; then
-            rm -f /tmp/bitanime-keycheck.p12 signing/bitanime-release.keystore
-            echo "::error::Neither configured password nor the existing keystore-password fallback could unlock the Release key."
+                  for (String type : types) {
+                      for (int storeIndex = 0; storeIndex < passwords.length; storeIndex++) {
+                          String storePassword = passwords[storeIndex];
+                          if (storePassword == null || storePassword.isEmpty()) continue;
+                          try {
+                              KeyStore store = KeyStore.getInstance(type);
+                              try (FileInputStream in = new FileInputStream(file)) {
+                                  store.load(in, storePassword.toCharArray());
+                              }
+                              storeOpened = true;
+                              if (!store.containsAlias(alias)) continue;
+                              aliasFound = true;
+
+                              for (int keyIndex = 0; keyIndex < passwords.length; keyIndex++) {
+                                  String keyPassword = passwords[keyIndex];
+                                  if (keyPassword == null || keyPassword.isEmpty()) continue;
+                                  try {
+                                      Key key = store.getKey(alias, keyPassword.toCharArray());
+                                      if (key != null) {
+                                          System.out.println("MATCH " + labels[storeIndex] + " " + labels[keyIndex] + " " + type);
+                                          return;
+                                      }
+                                  } catch (Exception ignored) {}
+                              }
+                          } catch (Exception ignored) {}
+                      }
+                  }
+
+                  if (!storeOpened) {
+                      System.err.println("Neither existing password Secret opened the keystore as PKCS12 or JKS.");
+                  } else if (!aliasFound) {
+                      System.err.println("The keystore opened, but the configured signing alias was not present.");
+                  } else {
+                      System.err.println("The keystore and alias were found, but neither existing password Secret decrypted the private key.");
+                  }
+                  System.exit(1);
+              }
+          }
+          JAVA
+          javac -d /tmp /tmp/VerifyBitAnimeKey.java
+
+          BITANIME_KEYSTORE_FILE="signing/bitanime-release.keystore" \
+          BITANIME_KEY_ALIAS="$KEY_ALIAS" \
+          BITANIME_PASSWORD_CANDIDATE_0="$KEYSTORE_PASSWORD_ORIGINAL" \
+          BITANIME_PASSWORD_CANDIDATE_1="$KEY_PASSWORD_ORIGINAL" \
+            java -cp /tmp VerifyBitAnimeKey > /tmp/bitanime-key-match.txt
+          read -r MATCH_LABEL STORE_INDEX KEY_INDEX STORE_TYPE < /tmp/bitanime-key-match.txt
+          if [ "$MATCH_LABEL" != "MATCH" ]; then
+            echo "::error::Existing keystore password verification did not return a valid match."
             exit 1
           fi
-          export KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
 
-          # Preserve the known-good Gradle fallback retry from the previous signed Build.
+          case "$STORE_INDEX" in
+            0) KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD_ORIGINAL" ;;
+            1) KEYSTORE_PASSWORD="$KEY_PASSWORD_ORIGINAL" ;;
+            *) echo "::error::Invalid store-password match index."; exit 1 ;;
+          esac
+          case "$KEY_INDEX" in
+            0) KEY_PASSWORD="$KEYSTORE_PASSWORD_ORIGINAL" ;;
+            1) KEY_PASSWORD="$KEY_PASSWORD_ORIGINAL" ;;
+            *) echo "::error::Invalid private-key password match index."; exit 1 ;;
+          esac
+          export KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+          echo "Existing release keystore verified (format: $STORE_TYPE; store/key password candidate indexes: $STORE_INDEX/$KEY_INDEX)."
+
+          # Use the password pair proven by the read-only check. If Android Gradle
+          # still rejects the first key-password candidate, retry with the other
+          # already-existing Secret values, without changing GitHub Secrets.
           if ! gradle -p android assembleRelease --no-daemon --stacktrace; then
-            if [ "$KEY_PASSWORD" != "$KEYSTORE_PASSWORD" ]; then
-              echo "::notice::Retrying Release packaging with the verified KEYSTORE_PASSWORD fallback."
-              export KEY_PASSWORD="$KEYSTORE_PASSWORD"
-              rm -f android/app/build/outputs/apk/release/app-release.apk
-              gradle -p android assembleRelease --no-daemon --stacktrace
-            else
-              echo "::error::Release packaging failed using the verified existing key password."
+            GRADLE_SIGNED=false
+            for FALLBACK_KEY_PASSWORD in "$KEY_PASSWORD_ORIGINAL" "$KEYSTORE_PASSWORD_ORIGINAL" "$KEYSTORE_PASSWORD"; do
+              if [ -n "$FALLBACK_KEY_PASSWORD" ] && [ "$FALLBACK_KEY_PASSWORD" != "$KEY_PASSWORD" ]; then
+                echo "::notice::Retrying Release packaging with the alternate existing key-password candidate."
+                KEY_PASSWORD="$FALLBACK_KEY_PASSWORD"
+                export KEY_PASSWORD
+                rm -f android/app/build/outputs/apk/release/app-release.apk
+                if gradle -p android assembleRelease --no-daemon --stacktrace; then
+                  GRADLE_SIGNED=true
+                  break
+                fi
+              fi
+            done
+            if [ "$GRADLE_SIGNED" != "true" ]; then
+              echo "::error::Gradle could not sign the Release APK with any password pair validated from the existing Secrets."
               exit 1
             fi
           fi

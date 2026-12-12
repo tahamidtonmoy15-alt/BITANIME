@@ -11,29 +11,35 @@ Android private-cloud streaming and offline video library.
 - **Build stack:** Java 17, Gradle 8.11.1, AndroidX, LibVLC, Media3 and Google Play Services Auth.
 - **Authoritative source archive:** `BitAnime_Pro_v151_7_GitHub_APK_Complete.zip` in the repository root.
 
-## Build 193 workflow
+## Build 193 changes in the supplied workflow
 
-The supplied GitHub Actions workflow extracts the newest matching v151 source ZIP, sets the Android version to 151.8 / 193, registers a data-sync foreground service, adds upload-queue bridge methods, and injects the v151.8 runtime helpers into the app's HTML asset.
+- Restores the classic wide / full-bleed Hero Banner sizing by removing the constrained 576×400 hero stage rule and using wide artwork when the source dimensions qualify.
+- Adds a `BitAnimeUploadService` Android foreground-service notification wrapper and the Android `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, and `POST_NOTIFICATIONS` permissions.
+- Adds Android 13+ notification permission prompting and a native notification bridge with an Activity deep link.
+- Adds `closeAllBitAnimeOverlays()` to clear selected sheets/popovers and reset body overflow/touch-action state when switching tabs.
+- Prioritizes Cloud / Downloads / Pro sheets and notification/settings popovers in the JavaScript hardware-Back handler.
+- Adds swipe-down dismissal gestures for the Cloud anime and Download episode sheets.
+- Adds a minimize control intended to collapse the upload panel into a floating upload pill.
+- Adds an episode loading overlay with a time-based loading indicator and a buffered-duration indicator while the in-app video is buffering.
+- Preserves the source archive's existing native Drive integration and player, and applies the v151.8 audio-boost compatibility replacement.
+- Sets the Android package version to `151.8` / `193`.
 
-The workflow's runtime changes include:
+## Build and signing
 
-- A windowed anime-grid helper named `updateVirtualGridWindow` that temporarily removes off-window poster-card DOM content and restores it as cards return near the viewport.
-- A local `window.BitAnimePro` tier helper persisted in `localStorage`.
-- A foreground-service notification wrapper for Cloud uploads.
-- Upload queue state / retry bridge method declarations.
-- `file://` path normalization for local-vault deletion.
+The workflow extracts the existing matching source ZIP from the repository root, applies its build-time changes, builds Debug and Release APKs, checks package/version metadata, and verifies the resulting Release APK signature using `apksigner`. Release signing uses the existing protected GitHub Actions secrets and existing keystore; no keystore is kept in the source archive.
 
-The source Drive manager already contains 8 MiB resumable upload chunks, checks Google's HTTP 308 `Range` acknowledgement, and stores the resumable session URL encrypted with Android Keystore-backed SharedPreferences.
+## Verification boundaries
 
-## Important implementation and verification notes
+A successful CI build proves that the APK compiled, was packaged, and passed the checks present in the workflow. It does not prove every user-interface behavior on a physical phone.
 
-The supplied workflow is the requested Build 193 recipe, but some of its queue and premium additions are scaffolding rather than complete features:
+The exact attached workflow does **not** implement all features sometimes grouped under a “persistent upload queue / full premium downloads” requirement:
 
-- `resumePersistedQueueFromService` is inserted as an empty method, so the foreground service does not itself process a persisted upload queue.
-- `retryOrResumeUploads` and `clearCompletedOrFailedUploads` return `true` without performing queue operations. The queue-state JSON defaults to an empty task list.
-- The workflow does not wire a full upload worker to the foreground service. Upload continuation after the Activity/app process is terminated is therefore **not verified or guaranteed** by this change.
-- This workflow does not add the requested series `X/Y episodes downloaded` counter with live download speed / ETA.
-- `window.BitAnimePro` is a local tier flag that defaults to PRO; it is not connected to billing or a trusted entitlement service, and does not by itself implement feature locks.
-- The attached workflow checks the existing keystore with `keytool` and retries signing with `KEYSTORE_PASSWORD` as the key-password fallback. It does not contain a `VerifyBitAnimeKey` step or assert the expected certificate SHA-1. Verify the resulting APK certificate separately.
+- The foreground service is a notification/service wrapper and calls `BitAnimeDriveManager.resumePersistedQueueFromService()`; the workflow does not itself implement a complete persistent task queue, queue worker, or retry/resume bridge.
+- The workflow does not add a `SharedPreferences` task queue, per-task speed/ETA calculations, or verified process-death recovery for active uploads.
+- It does not add an `updateVirtualGridWindow()` windowed list-virtualization implementation.
+- It does not add the series-level `X/Y episodes downloaded` counter with live download speed and ETA.
+- It adds a native notification bridge, but not a complete Read/Unread notification drawer, “Mark all as read”, or swipe-to-delete inbox.
+- The episode loading indicator estimates progress from media loading/buffer events; it is not a verified network-byte download percentage.
+- The workflow does not add a named `VerifyBitAnimeKey` step or a hard-coded assertion against a particular SHA-1. The final APK certificate must be checked from the build log.
 
-No keystore is stored in the source archive. Release signing is intended to use the existing protected GitHub Actions Secrets.
+Treat these as unverified / incomplete until implementation and device-level testing demonstrate them. No claim of zero lag, guaranteed background transfer after process termination, or complete feature entitlement validation is made by CI alone.

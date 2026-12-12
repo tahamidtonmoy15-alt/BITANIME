@@ -758,6 +758,129 @@ jobs:
           if "v1523QuietUploadFixCss" not in html:
               html = html.replace("</body>", v1523_master, 1)
 
+          # 6h. EPISODE PICK RELIABILITY:
+          #     Scope taps to episode orbs and apply last-tap-wins playback sequencing.
+          ep_click_pat = re.compile(
+              r'        const pBtn = e\.target\.closest\("\[data-play-ep\]"\);\n'
+              r'        if \(pBtn\) \{\n'
+              r'          const ep = Number\(pBtn\.getAttribute\("data-play-ep"\)\);\n'
+              r'          if \(window\._epTickMode\) \{\n'
+              r'            toggleEpWatched\(ep\);\n'
+              r'          \} else \{\n'
+              r'            playEpisode\(a, a\.activeSeasonIndex, ep\);\n'
+              r'          \}\n'
+              r'          return;\n'
+              r'        \}'
+          )
+          ep_click_new = """        const pBtn = e.target.closest(".ep-orb[data-play-ep]");
+                  if (pBtn) {
+                    const ep = Math.floor(Number(pBtn.getAttribute("data-play-ep")));
+                    const selectedSeason = a.seasons && a.seasons[a.activeSeasonIndex];
+                    const maxEp = Math.max(1, Number(selectedSeason && selectedSeason.episodeCount) || 1);
+                    if (!selectedSeason || !Number.isInteger(ep) || ep < 1 || ep > maxEp) return;
+                    if (window._epTickMode) {
+                      toggleEpWatched(ep);
+                    } else {
+                      void playEpisode(a, a.activeSeasonIndex, ep).catch((error) => {
+                        console.warn("Episode selection failed:", error);
+                        if (typeof showToast === "function") showToast("Could not open this episode. Please tap again.");
+                      });
+                    }
+                    return;
+                  }"""
+          html, ep_click_count = ep_click_pat.subn(ep_click_new, html, count=1)
+          if ep_click_count != 1:
+              raise SystemExit("Episode click handler not found; aborting rather than shipping an unverified tap patch.")
+
+          # Prevent a slower previous IndexedDB lookup from replacing the episode
+          # the user selected most recently.
+          play_head_pat = re.compile(
+              r'    async function playEpisode\(anime, seasonIdx, epNum, directFile = null\) \{\n'
+              r'      if \(!anime\) return;\n'
+              r'      const keepMiniMode = isMiniPlayerMode;\n'
+              r'      stopInAppPlayer\(false\);\n\n'
+              r'      const season = anime\.seasons\[seasonIdx\] \|\| anime\.seasons\[0\];\n'
+              r'      const key = .+\n'
+              r'      const nativeRec = directFile \? null : getNativeUriRecord\(key\);\n'
+              r'      const vaultRec = \(directFile \|\| nativeRec\) \? null : await getVideoFromVault\(key\);\n'
+              r'      const cloudRec = \(directFile \|\| nativeRec \|\| vaultRec\) \? null : getCloudEpisode\(anime, seasonIdx, epNum\);'
+          )
+          play_head_new = """    window.__bitAnimePlaybackRequestSeq = Number(window.__bitAnimePlaybackRequestSeq) || 0;
+
+              async function playEpisode(anime, seasonIdx, epNum, directFile = null) {
+                if (!anime || !Array.isArray(anime.seasons) || !anime.seasons.length) return;
+                const playbackRequestId = ++window.__bitAnimePlaybackRequestSeq;
+                seasonIdx = Math.max(0, Math.min(anime.seasons.length - 1, Math.floor(Number(seasonIdx) || 0)));
+                const season = anime.seasons[seasonIdx];
+                if (!season) return;
+                const maxEpisode = Math.max(1, Number(season.episodeCount) || 1);
+                epNum = Math.max(1, Math.min(maxEpisode, Math.floor(Number(epNum) || 1)));
+
+                const keepMiniMode = isMiniPlayerMode;
+                stopInAppPlayer(false, true);
+
+                const key = String(anime.id) + "_s" + seasonIdx + "_ep" + epNum;
+                window._selectedEpNum = epNum;
+                currentPlayingContext = {
+                  animeId: anime.id,
+                  seasonIdx,
+                  epNum,
+                  isVault: false,
+                  record: null
+                };
+                if (currentDetailAnimeId === anime.id) refreshDetailModalUI();
+
+                const nativeRec = directFile ? null : getNativeUriRecord(key);
+                const vaultRec = (directFile || nativeRec) ? null : await getVideoFromVault(key);
+                if (playbackRequestId !== window.__bitAnimePlaybackRequestSeq) return;
+                const cloudRec = (directFile || nativeRec || vaultRec) ? null : getCloudEpisode(anime, seasonIdx, epNum);"""
+          html, play_head_count = play_head_pat.subn(play_head_new, html, count=1)
+          if play_head_count != 1:
+              raise SystemExit("playEpisode prologue not found; refusing to ship without the playback race guard.")
+
+          old_stop_head = "    function stopInAppPlayer(hideUI = true) {\n      stopAmbientGlow();"
+          new_stop_head = (
+              "    function stopInAppPlayer(hideUI = true, preservePlaybackRequest = false) {\n"
+              "      if (!preservePlaybackRequest) {\n"
+              "        window.__bitAnimePlaybackRequestSeq = (Number(window.__bitAnimePlaybackRequestSeq) || 0) + 1;\n"
+              "      }\n"
+              "      stopAmbientGlow();"
+          )
+          if old_stop_head not in html:
+              raise SystemExit("stopInAppPlayer prologue not found; refusing to ship without selection cancellation.")
+          html = html.replace(old_stop_head, new_stop_head, 1)
+
+          # Restore the persisted native upload snapshot into the Cloud panel on resume.
+          old_dismiss_listener = """      document.getElementById("v15112UploadDismiss")?.addEventListener("click", () => {
+                document.getElementById("v15112UploadPanel")?.classList.add("hidden");
+              });"""
+          new_dismiss_listener = """      document.getElementById("v15112UploadDismiss")?.addEventListener("click", () => {
+                document.getElementById("v15112UploadPanel")?.classList.add("hidden");
+              });
+
+              try {
+                const rawUploadState = window.BitAnimeAndroid && typeof window.BitAnimeAndroid.getCloudUploadState === "function"
+                  ? window.BitAnimeAndroid.getCloudUploadState() : "";
+                if (rawUploadState) {
+                  const savedUploadState = JSON.parse(rawUploadState);
+                  if (savedUploadState && ["queued", "uploading", "syncing", "paused_timeout", "needs_auth", "failed", "completed_with_errors"].includes(String(savedUploadState.status || ""))) {
+                    _v15112RenderUploadState(savedUploadState, savedUploadState.message || "Cloud upload");
+                  }
+                }
+              } catch (restoreUploadError) {
+                console.warn("Could not restore Cloud upload progress:", restoreUploadError);
+              }"""
+          if old_dismiss_listener not in html:
+              raise SystemExit("Cloud upload dismiss listener not found; cannot safely restore the live progress panel.")
+          html = html.replace(old_dismiss_listener, new_dismiss_listener, 1)
+
+          if 'const playbackRequestId = ++window.__bitAnimePlaybackRequestSeq;' not in html:
+              raise SystemExit("Playback sequence verification failed.")
+          if 'e.target.closest(".ep-orb[data-play-ep]")' not in html:
+              raise SystemExit("Scoped episode tap verification failed.")
+          if '_v15112RenderUploadState(savedUploadState, savedUploadState.message || "Cloud upload")' not in html:
+              raise SystemExit("Cloud progress restoration verification failed.")
+
           html_p.write_text(html, encoding="utf-8")
 
           # =====================================================================

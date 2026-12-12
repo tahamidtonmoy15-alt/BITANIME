@@ -87,6 +87,98 @@ jobs:
             cp -a "$SOURCE_ROOT/docs/." ./docs/
           fi
 
+          # The supplied source archive contains duplicate copies of three bridge
+          # methods. Remove only byte-for-byte identical duplicate definitions.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          source_path = Path("android/app/src/main/java/com/bitanime/pro/MainActivity.java")
+          source = source_path.read_text(encoding="utf-8")
+          method_names = (
+              "driveGetUploadQueueState",
+              "driveRetryOrResumeUploads",
+              "driveClearFinishedUploads",
+          )
+
+          def find_end(text, match):
+              i = match.end()  # opening brace is included in the regular expression
+              depth = 1
+              state = "code"
+              while i < len(text):
+                  ch = text[i]
+                  nxt = text[i + 1] if i + 1 < len(text) else ""
+                  if state == "code":
+                      if ch == "/" and nxt == "/":
+                          state = "line"
+                          i += 2
+                          continue
+                      if ch == "/" and nxt == "*":
+                          state = "block"
+                          i += 2
+                          continue
+                      if ch == '"':
+                          state = "string"
+                      elif ch == "'":
+                          state = "char"
+                      elif ch == "{":
+                          depth += 1
+                      elif ch == "}":
+                          depth -= 1
+                          if depth == 0:
+                              return i + 1
+                  elif state == "line":
+                      if ch == "\n":
+                          state = "code"
+                  elif state == "block":
+                      if ch == "*" and nxt == "/":
+                          state = "code"
+                          i += 2
+                          continue
+                  elif state in ("string", "char"):
+                      if ch == "\\":
+                          i += 2
+                          continue
+                      if (state == "string" and ch == '"') or (state == "char" and ch == "'"):
+                          state = "code"
+                  i += 1
+              raise RuntimeError("Could not find the end of a Java method body")
+
+          removals = []
+          for name in method_names:
+              pattern = re.compile(r"public\s+(?:String|boolean)\s+" + re.escape(name) + r"\s*\([^)]*\)\s*\{")
+              matches = list(pattern.finditer(source))
+              if len(matches) == 0:
+                  raise RuntimeError(f"Expected method definition not found: {name}")
+              blocks = [(m.start(), find_end(source, m), source[m.start():find_end(source, m)]) for m in matches]
+              if len(blocks) > 1:
+                  first = blocks[0][2].strip()
+                  for start, end, block in blocks[1:]:
+                      if block.strip() != first:
+                          print(f"Duplicate method has different implementation; refusing to guess: {name}")
+                          print("--- first definition ---")
+                          print(blocks[0][2])
+                          print("--- duplicate definition ---")
+                          print(block)
+                          raise RuntimeError(f"Non-identical duplicate definition: {name}")
+                      removals.append((start, end))
+                  print(f"Removed {len(blocks)-1} identical duplicate(s): {name}")
+              else:
+                  print(f"Single definition OK: {name}")
+
+          for start, end in sorted(removals, reverse=True):
+              source = source[:start] + source[end:]
+
+          for name in method_names:
+              pattern = re.compile(r"public\s+(?:String|boolean)\s+" + re.escape(name) + r"\s*\([^)]*\)\s*\{")
+              if len(list(pattern.finditer(source))) != 1:
+                  raise RuntimeError(f"Duplicate removal verification failed: {name}")
+
+          source_path.write_text(source, encoding="utf-8")
+          print("Verified: exactly one definition remains for each upload bridge method.")
+          PY
+
           if find android -type f \( -iname '*.keystore' -o -iname '*.jks' -o -iname '*.p12' \) -print -quit | grep -q .; then
             echo "::error::Private signing material was found in the extracted Android source."
             exit 1

@@ -1240,16 +1240,33 @@ jobs:
               1
           )
 
-          # TEMPORARY SOURCE-ZIP DIAGNOSTIC: inspect the authoritative MainActivity before applying an auth patch.
-          print("=== BITANIME AUTHORITATIVE MAINACTIVITY AUTH DIAGNOSTIC BEGIN ===")
-          ma_lines = ma.splitlines()
-          interesting = ("drive", "authorization", "identity", "authorize", "accesstoken", "access_token", "onresume", "signin", "signedin", "cloud")
-          for line_no, line in enumerate(ma_lines, 1):
-              low = line.lower()
-              if any(token in low for token in interesting):
-                  print(f"MA_AUTH_LINE {line_no}: {line[:280]}")
-          print("=== BITANIME AUTHORITATIVE MAINACTIVITY AUTH DIAGNOSTIC END ===")
-          raise SystemExit("Diagnostic-only run: no APK built; awaiting exact authoritative source anchors.")
+          # TEMPORARY SOURCE-ZIP DIAGNOSTIC: inspect exact Drive manager methods before patching.
+          def dump_java_method(source_label, source_text, method_name):
+              lines = source_text.splitlines()
+              for idx, line in enumerate(lines):
+                  if method_name in line and "(" in line and not line.lstrip().startswith("//"):
+                      start_at = idx
+                      brace_count = 0
+                      seen_open = False
+                      out = []
+                      for scan in range(idx, min(len(lines), idx + 120)):
+                          current_line = lines[scan]
+                          out.append(f"{source_label}:{scan + 1}: {current_line[:260]}")
+                          brace_count += current_line.count("{") - current_line.count("}")
+                          if "{" in current_line: seen_open = True
+                          if seen_open and brace_count <= 0: break
+                      print("\n".join(out))
+                      return
+              print(f"{source_label}: method not found: {method_name}")
+
+          print("=== AUTHORITATIVE BITANIME DRIVE MANAGER DIAGNOSTIC BEGIN ===")
+          for key in ("connectDrive", "initSignInClient", "attemptSilentReconnectAsync", "onHostActivityResumed", "getFreshAccessToken", "getStatusJson", "disconnectDrive", "getSignedInAccount", "resolveAndroidAccountStatic"):
+              print(f"--- DRIVE MANAGER METHOD {key} ---")
+              dump_java_method("DM", dm, key)
+          print("--- MAIN ACTIVITY onResume ---")
+          dump_java_method("MA", ma, "onResume()")
+          print("=== AUTHORITATIVE BITANIME DRIVE MANAGER DIAGNOSTIC END ===")
+          raise SystemExit("Diagnostic-only run: inspect authoritative ZIP auth code; no APK built.")
 
           dm_p.write_text(dm, encoding="utf-8")
 

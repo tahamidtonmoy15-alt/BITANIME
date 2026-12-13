@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.2 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.3 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.2 (Build 196) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v152.3 (Build 197) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,20 +87,19 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.2 (Build 196)
+          # 1. VERSION BUMP -> v152.3 (Build 197)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 196', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.2"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 197', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.3"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
           # 2. MAINACTIVITY.JAVA:
           #    - Deduplicate repeated @JavascriptInterface methods
           #    - Fix Android 15 Search Keyboard Black Bar (Builder + Insets.NONE)
-          #    - CRITICAL EPISODE-SWITCH FIX: Immediately call hybridPlayer.prepareForNewEpisode(title)
-          #      inside drivePlayEpisode() so EP 3 stops instantly before EP 2 starts!
+          #    - Stop previous episode immediately in drivePlayEpisode()
           # =====================================================================
           ma_p = Path("android/app/src/main/java/com/bitanime/pro/MainActivity.java")
           ma = ma_p.read_text(encoding="utf-8")
@@ -174,11 +173,10 @@ jobs:
           )
           if old_dpe in ma:
               ma = ma.replace(old_dpe, new_dpe, 1)
-              print("Patched MainActivity.drivePlayEpisode() to stop previous episode immediately!")
           ma_p.write_text(ma, encoding="utf-8")
 
           # =====================================================================
-          # 3. VIEW_BITANIME_HYBRID_PLAYER.XML: keep_content_on_player_reset="true"
+          # 3. VIEW_BITANIME_HYBRID_PLAYER.XML
           # =====================================================================
           xml_p = Path("android/app/src/main/res/layout/view_bitanime_hybrid_player.xml")
           xml_s = xml_p.read_text(encoding="utf-8")
@@ -191,12 +189,7 @@ jobs:
               xml_p.write_text(xml_s, encoding="utf-8")
 
           # =====================================================================
-          # 4. BITANIMEHYBRIDPLAYER.JAVA:
-          #    - prepareForNewEpisode(title): IMMEDIATELY stops BOTH ExoPlayer & LibVLC so
-          #      EP 3 NEVER keeps playing in background when user taps EP 2!
-          #    - Switches immediately to VIEW_PORTRAIT so detail layout never glitches for 2-3s!
-          #    - Clean releaseEngines(false) on every episode switch (eliminates SW/HW overlap & macroblock corruption!)
-          #    - Fast DefaultLoadControl (1s start, 2s rebuffer) + 12s Cloud watchdog
+          # 4. BITANIMEHYBRIDPLAYER.JAVA: Zero episode overlap + fast LoadControl
           # =====================================================================
           hp_p = Path("android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java")
           hp = hp_p.read_text(encoding="utf-8")
@@ -213,7 +206,6 @@ jobs:
                   "    public void prepareForNewEpisode(String nextTitle) {\n"
                   "        handler.removeCallbacks(blackScreenWatchdog);\n"
                   "        handler.removeCallbacks(progressTicker);\n"
-                  "        // Stop BOTH ExoPlayer & LibVLC immediately so previous episode audio/video NEVER bleeds!\n"
                   "        releaseEngines(false);\n"
                   "        lastKnownPos = 0L;\n"
                   "        lastKnownDur = 0L;\n"
@@ -251,7 +243,6 @@ jobs:
               "handler.postDelayed(blackScreenWatchdog, isNetStream ? 12000 : 2400);",
               1
           )
-
           if "buildFastLoadControl()" not in hp:
               hp = hp.replace(
                   "    private void startExoPlayerEngine(long startPosMs) {",
@@ -274,16 +265,22 @@ jobs:
                   1
               )
           hp_p.write_text(hp, encoding="utf-8")
-          print("Patched BitAnimeHybridPlayer.java (instant stop on switch + zero dual-playback!)")
 
           # =====================================================================
           # 5. BITANIMEDRIVEMANAGER.JAVA:
-          #    - Dedicated streamPrepPool + monotonic AtomicLong playRequestSeq so switching
-          #      EP 3 -> EP 2 discards stale EP 3 stream callbacks AND never waits behind downloads!
-          #    - Clean [1080p] bracket stripping in parseFilename
+          #    - ZERO-LAG BULK UPLOAD: 2 MiB chunks + REAL network ACK speed/ETA (fixes fake 36 MB/s ~4s left!)
+          #    - THROTTLED UI BROADCASTS (every 950ms max, zero SharedPreferences thrashing on UI thread!)
+          #    - Dedicated streamPrepPool + playRequestSeq guard
           # =====================================================================
           dm_p = Path("android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java")
           dm = dm_p.read_text(encoding="utf-8")
+
+          # Use 2 MiB resumable chunks (valid multiple of 256 KiB) so real network ACKs arrive every ~0.5-1.5s!
+          dm = dm.replace(
+              "private static final int CHUNK_SIZE_BYTES = 8 * 1024 * 1024;",
+              "private static final int CHUNK_SIZE_BYTES = 2 * 1024 * 1024;",
+              1
+          )
 
           if "import java.util.concurrent.atomic.AtomicLong;" not in dm:
               dm = dm.replace(
@@ -327,7 +324,94 @@ jobs:
                   "try { proxyPool.shutdownNow(); } catch (Exception ignored) {}\n        try { streamPrepPool.shutdownNow(); } catch (Exception ignored) {}",
                   1
               )
-              print("Patched BitAnimeDriveManager.java (dedicated streamPrepPool + playRequestSeq guard!)")
+
+          # Fix fake socket-buffer upload speed (36 MB/s ~4s left) + eliminate 380ms SharedPreferences UI lag!
+          old_chunk_write_block = """                long chunkStartMs = System.currentTimeMillis();
+                          int subOffset = 0;
+                          try (OutputStream os = new BufferedOutputStream(put.getOutputStream(), 256 * 1024)) {
+                              while (subOffset < chunkRead && !BG_CANCEL_ALL.get()) {
+                                  int step = Math.min(256 * 1024, chunkRead - subOffset);
+                                  os.write(chunkBuf, subOffset, step);
+                                  subOffset += step;
+                                  long nowMs = System.currentTimeMillis();
+                                  if ((nowMs - lastUiEmitMs) >= 380L) {
+                                      long elapsedMs = Math.max(1L, nowMs - chunkStartMs);
+                                      double instBps = (subOffset * 1000.0) / elapsedMs;
+                                      emaSpeedBps = emaSpeedBps <= 0.0 ? instBps : (0.35 * instBps + 0.65 * emaSpeedBps);
+                                      long curUp = offset + subOffset;
+                                      int pct = knownSize > 0 ? (int) Math.min(99L, Math.max(1L, (curUp * 100L) / knownSize)) : 50;
+                                      long rem = knownSize > curUp ? (knownSize - curUp) : 0L;
+                                      long eta = (emaSpeedBps > 1024.0 && rem > 0L) ? Math.round(rem / emaSpeedBps) : -1L;
+                                      final long fUp = curUp, fSpd = Math.round(emaSpeedBps), fEta = eta;
+                                      final int fPct = pct;
+                                      updateTaskFields(ctx, taskId, obj -> { obj.put("uploadedBytes", fUp); obj.put("percent", fPct); obj.put("speedBps", fSpd); obj.put("etaSeconds", fEta); obj.put("updatedAt", nowMs); });
+                                      String nTxt = fPct + "% · " + formatBytesStatic(fUp) + (knownSize > 0 ? " / " + formatBytesStatic(knownSize) : "") + (fSpd > 0 ? " · " + formatBytesStatic(fSpd) + "/s" : "");
+                                      BitAnimeUploadService.startOrUpdate(ctx, "Uploading " + ep.animeTitle + " " + ep.epTag, nTxt, fPct, false);
+                                      broadcastQueueSnapshot(ctx, "uploading", "Uploading " + itemIndex + "/" + itemTotal + ": " + ep.animeTitle + " " + ep.epTag);
+                                      lastUiEmitMs = nowMs;
+                                  }
+                              }
+                              os.flush();
+                          }
+                          if (BG_CANCEL_ALL.get()) { put.disconnect(); return false; }
+                          int code = put.getResponseCode();
+                          String rangeHeader = put.getHeaderField("Range");
+                          if (code == 200 || code == 201) { put.disconnect(); return true; }
+                          else if (code == 308) {
+                              put.disconnect();
+                              offset = parseRangeEnd(rangeHeader, endByte) + 1;
+                              final long fAck = offset;
+                              final int fPct = knownSize > 0 ? (int) Math.min(99L, Math.max(1L, (fAck * 100L) / knownSize)) : 50;
+                              updateTaskFields(ctx, taskId, obj -> { obj.put("uploadedBytes", fAck); obj.put("percent", fPct); obj.put("updatedAt", System.currentTimeMillis()); });
+                          }"""
+
+          new_chunk_write_block = """                long chunkStartMs = System.currentTimeMillis();
+                          int subOffset = 0;
+                          try (OutputStream os = new BufferedOutputStream(put.getOutputStream(), 131072)) {
+                              while (subOffset < chunkRead && !BG_CANCEL_ALL.get()) {
+                                  int step = Math.min(131072, chunkRead - subOffset);
+                                  os.write(chunkBuf, subOffset, step);
+                                  subOffset += step;
+                              }
+                              os.flush();
+                          }
+                          if (BG_CANCEL_ALL.get()) { put.disconnect(); return false; }
+                          int code = put.getResponseCode();
+                          String rangeHeader = put.getHeaderField("Range");
+                          long chunkEndMs = System.currentTimeMillis();
+                          long realChunkMs = Math.max(120L, chunkEndMs - chunkStartMs);
+                          // Real confirmed network throughput ONLY after Google Drive ACKs HTTP 200/201/308!
+                          double realInstBps = (chunkRead * 1000.0) / realChunkMs;
+                          emaSpeedBps = emaSpeedBps <= 0.0 ? realInstBps : (0.30 * realInstBps + 0.70 * emaSpeedBps);
+                          if (code == 200 || code == 201) {
+                              put.disconnect();
+                              return true;
+                          } else if (code == 308) {
+                              put.disconnect();
+                              offset = parseRangeEnd(rangeHeader, endByte) + 1;
+                              final long fAck = offset;
+                              final int fPct = knownSize > 0 ? (int) Math.min(99L, Math.max(1L, (fAck * 100L) / knownSize)) : 50;
+                              final long fSpd = Math.max(1024L, Math.round(emaSpeedBps));
+                              final long remBytes = knownSize > fAck ? (knownSize - fAck) : 0L;
+                              final long fEta = remBytes > 0L ? Math.max(1L, Math.round((double) remBytes / fSpd)) : 0L;
+                              updateTaskFields(ctx, taskId, obj -> {
+                                  obj.put("uploadedBytes", fAck);
+                                  obj.put("percent", fPct);
+                                  obj.put("speedBps", fSpd);
+                                  obj.put("etaSeconds", fEta);
+                                  obj.put("updatedAt", chunkEndMs);
+                              });
+                              if ((chunkEndMs - lastUiEmitMs) >= 950L) {
+                                  String nTxt = fPct + "% · " + formatBytesStatic(fAck) + (knownSize > 0 ? " / " + formatBytesStatic(knownSize) : "") + " · " + formatBytesStatic(fSpd) + "/s";
+                                  BitAnimeUploadService.startOrUpdate(ctx, "Uploading " + ep.animeTitle + " " + ep.epTag, nTxt, fPct, false);
+                                  broadcastQueueSnapshot(ctx, "uploading", "Uploading " + itemIndex + "/" + itemTotal + ": " + ep.animeTitle + " " + ep.epTag);
+                                  lastUiEmitMs = chunkEndMs;
+                              }
+                          }"""
+
+          if old_chunk_write_block in dm:
+              dm = dm.replace(old_chunk_write_block, new_chunk_write_block, 1)
+              print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
           dm = dm.replace(
               '.replaceAll("^(\\\\s*\\\\[[^\\\\]]+\\\\]\\\\s*)+", "")',
@@ -337,21 +421,28 @@ jobs:
           dm_p.write_text(dm, encoding="utf-8")
 
           # =====================================================================
-          # 6. INDEX.HTML: ALL USER-REQUESTED FIXES + ZERO-GLITCH STARTUP + 60FPS!
+          # 6. INDEX.HTML:
+          #    - KILL ALL FREEZE / LAG SOURCES (remove document.body subtree MutationObservers,
+          #      remove duplicate updateVirtualGridWindow scroll thrashing, debounce saveState 1500ms +
+          #      requestIdleCallback, cap auto-catalog at 320 titles & pause during uploads/scrolling!)
+          #    - RESTORE ORIGINAL LIQUID GLASS SLIDING PILL ANIMATION (with dynamic width fit on Downloads!)
+          #    - CLOUD GENRE / CATEGORY FILTER PILLS (All, Action, Romance, Fantasy, Drama, Comedy, Hindi Dub...)
+          #    - NEW CLOUD FEATURE: LONG-PRESS POSTER (600ms) -> SWITCH SEASON / POSTER WITHOUT DELETING VIDEO!
+          #    - FIX HERO BANNER COMPLETELY (kill conflicting Layout B JS, clean 16:9 full-bleed + smooth Random!)
           # =====================================================================
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump to v152.2 (Build 196)
+          # 6a. Version bump -> v152.3 (Build 197)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.2 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.2"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.2 · Build 196"),
-              (">v152.0</span>", ">v152.2</span>"),
-              (">v152.0 (194)</span>", ">v152.2 (196)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.2 (196)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v152.2 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v152.2 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.3 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.3"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.3 · Build 197"),
+              (">v152.0</span>", ">v152.3</span>"),
+              (">v152.0 (194)</span>", ">v152.3 (197)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.3 (197)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v152.3 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v152.3 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -379,11 +470,387 @@ jobs:
           )
           if bad_cloud_tail in html:
               html = html.replace(bad_cloud_tail, fixed_cloud_tail, 1)
-              print("FIXED critical stray braces SyntaxError in v151BitAnimeCloudAndEnhancements!")
 
-          # 6c. INJECT CRITICAL FIRST-PAINT CSS RIGHT IN <head> (Eliminates 00:04 3-icon dock flash & Hero startup glitch!)
-          critical_head_css = """  <style id="v1522CriticalFirstPaintCss">
-              /* Frame-1 6-tab dock & 16:9 Hero lock — prevents old 3-icon dock & Hero jump during HTML parse! */
+          # 6c. KILL MAJOR LAG SOURCE #1: Disable BOTH duplicate updateVirtualGridWindow scroll-thrashers!
+          html = html.replace(
+              "function updateVirtualGridWindow() {",
+              "function updateVirtualGridWindow() { return; /* Disabled: CSS content-visibility handles 60fps without DOM innerHTML thrashing */"
+          )
+
+          # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
+          html = html.replace(
+              'heroObs.observe(document.body, { childList: true, subtree: true });',
+              '/* v152.3: Disabled document.body subtree MutationObserver that caused severe app lag */'
+          )
+          html = html.replace(
+              'function applyDualHeroLayout() {',
+              'function applyDualHeroLayout() { return; /* Disabled v152.0 narrow Layout B that broke Hero Banner */'
+          )
+
+          # 6e. KILL MAJOR LAG SOURCE #3: Debounce saveState() (180ms -> 1600ms + requestIdleCallback) so Auto-Catalog never freezes UI!
+          html = html.replace(
+              '      _v87SaveTimer = setTimeout(flushSaveStateNow, 180);',
+              '      _v87SaveTimer = setTimeout(() => {\n'
+              '        if ("requestIdleCallback" in window) requestIdleCallback(flushSaveStateNow, { timeout: 2500 });\n'
+              '        else flushSaveStateNow();\n'
+              '      }, 1600);',
+              1
+          )
+
+          # 6f. KILL MAJOR LAG SOURCE #4: Throttle & cap Auto-Catalog so adding anime never freezes the phone!
+          html = html.replace(
+              '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
+              '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
+              '        // v152.3 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
+              1
+          )
+          html = html.replace('}, 95000);', '}, 600000);', 1)
+          html = html.replace('setInterval(syncZeroDockBadges, 1200);', 'setTimeout(syncZeroDockBadges, 800);', 1)
+          html = html.replace('setInterval(enforceZeroBadges, 900);', 'setTimeout(enforceZeroBadges, 900);', 1)
+
+          # 6g. RESTORE ORIGINAL APPLE LIQUID GLASS SLIDING PILL WITH DYNAMIC PER-TAB WIDTH (Fixes Image 1!)
+          old_dock_spring = (
+              '        const applyLensFrame = () => {\n'
+              '          const safeX = clampX(spring.x);\n'
+              '          const tabW = getTabWidth();\n'
+              '          dock.style.setProperty("--pill-px", `${safeX.toFixed(2)}px`);'
+          )
+          new_dock_spring = (
+              '        const getTabLeft = (idx) => {\n'
+              '          const t = navTabs[Math.max(0, Math.min(navTabs.length - 1, idx))];\n'
+              '          return t ? Math.max(0, t.offsetLeft - PAD) : 0;\n'
+              '        };\n'
+              '        const getTabExactW = (idx) => {\n'
+              '          const t = navTabs[Math.max(0, Math.min(navTabs.length - 1, idx))];\n'
+              '          return t && t.offsetWidth > 20 ? t.offsetWidth : getTabWidth();\n'
+              '        };\n'
+              '        const applyLensFrame = () => {\n'
+              '          const maxLeft = getTabLeft(navTabs.length - 1);\n'
+              '          const safeX = Math.max(0, Math.min(maxLeft, spring.x));\n'
+              '          const tabW = getTabExactW(currentDockIdx);\n'
+              '          activePill.style.width = `${tabW.toFixed(1)}px`;\n'
+              '          dock.style.setProperty("--pill-px", `${safeX.toFixed(2)}px`);'
+          )
+          if old_dock_spring in html:
+              html = html.replace(old_dock_spring, new_dock_spring, 1)
+              html = html.replace(
+                  'spring.targetX = clampX(clamped * getTabWidth());',
+                  'spring.targetX = getTabLeft(clamped);'
+              )
+              print("Patched Apple Liquid Glass sliding pill to dynamically fit every tab width (including Downloads)!")
+
+          # 6h. CLOUD SEASON OVERRIDE LOOKUP IN resolveSeasonIdxForCloud + CATEGORY FILTER PILLS IN renderCloudSection!
+          html = html.replace(
+              '        const isObj = epOrSeasonNum && typeof epOrSeasonNum === "object";',
+              '        const isObj = epOrSeasonNum && typeof epOrSeasonNum === "object";\n'
+              '        if (isObj && typeof window.__v1523GetCloudSeasonOverride === "function") {\n'
+              '          const ovIdx = window.__v1523GetCloudSeasonOverride(anime, epOrSeasonNum);\n'
+              '          if (ovIdx !== null && ovIdx >= 0 && ovIdx < seasons.length) return ovIdx;\n'
+              '        }',
+              1
+          )
+
+          # Replace anime-name pills in renderCloudSection() with GENRE / CATEGORY pills (All, Action, Romance, Fantasy, Drama, Comedy, Sci-Fi, Mystery, Hindi Dub)!
+          old_cloud_pills_block = (
+              '        const groupArr = Array.from(groups.values());\n'
+              '        if (pillsEl) {\n'
+              '          const allPills = [{ key: "ALL", label: `All (${cloudEpisodes.length})` }, ...groupArr.map(g => ({ key: g.key, label: `${g.title} (${g.episodes.length})` }))];\n'
+              '          if (activeCloudAnimeFilter !== "ALL" && !groups.has(activeCloudAnimeFilter)) {\n'
+              '            activeCloudAnimeFilter = "ALL";\n'
+              '          }\n'
+              '          pillsEl.innerHTML = allPills.map(p => `\n'
+              '            <button type="button" data-cloud-filter="${_hxEscape(p.key)}" class="v151-cloud-filter-pill ${activeCloudAnimeFilter === p.key ? "is-active" : ""}">\n'
+              '              ${_hxEscape(p.label)}\n'
+              '            </button>`).join("");\n'
+              '        }\n\n'
+              '        const filteredGroups = groupArr.filter(g => {\n'
+              '          if (activeCloudAnimeFilter !== "ALL" && g.key !== activeCloudAnimeFilter) return false;'
+          )
+
+          new_cloud_pills_block = (
+              '        const groupArr = Array.from(groups.values());\n'
+              '        const getGroupCats = (g) => {\n'
+              '          const cats = new Set();\n'
+              '          const a = g.anime;\n'
+              '          if (a) {\n'
+              '            if (a.categoryName) cats.add(String(a.categoryName).trim());\n'
+              '            if (Array.isArray(a.genres)) a.genres.forEach(gn => { if (gn) cats.add(String(gn).trim()); });\n'
+              '            if (a.isHindiDub || a.hindiDub || a.categoryId === "hindidub") cats.add("Hindi Dub");\n'
+              '          }\n'
+              '          if (!cats.size) cats.add("Anime");\n'
+              '          return cats;\n'
+              '        };\n'
+              '        if (pillsEl) {\n'
+              '          const catOrder = ["Action", "Romance", "Fantasy", "Adventure", "Drama", "Comedy", "Mystery", "Sci-Fi", "Hindi Dub", "Thriller", "Slice of Life"];\n'
+              '          const catCounts = new Map();\n'
+              '          for (const g of groupArr) {\n'
+              '            for (const c of getGroupCats(g)) {\n'
+              '              const normC = catOrder.find(x => x.toLowerCase() === c.toLowerCase()) || c;\n'
+              '              catCounts.set(normC, (catCounts.get(normC) || 0) + 1);\n'
+              '            }\n'
+              '          }\n'
+              '          const orderedCats = [\n'
+              '            ...catOrder.filter(c => catCounts.has(c)),\n'
+              '            ...Array.from(catCounts.keys()).filter(c => !catOrder.includes(c))\n'
+              '          ];\n'
+              '          const allPills = [{ key: "ALL", label: `All (${groupArr.length})` }, ...orderedCats.map(c => ({ key: "CAT:" + c.toLowerCase(), label: `${c} (${catCounts.get(c)})` }))];\n'
+              '          if (activeCloudAnimeFilter !== "ALL" && !allPills.some(p => p.key === activeCloudAnimeFilter)) {\n'
+              '            activeCloudAnimeFilter = "ALL";\n'
+              '          }\n'
+              '          pillsEl.innerHTML = allPills.map(p => `\n'
+              '            <button type="button" data-cloud-filter="${_hxEscape(p.key)}" class="v151-cloud-filter-pill ${activeCloudAnimeFilter === p.key ? "is-active" : ""}">\n'
+              '              ${_hxEscape(p.label)}\n'
+              '            </button>`).join("");\n'
+              '        }\n\n'
+              '        const filteredGroups = groupArr.filter(g => {\n'
+              '          if (activeCloudAnimeFilter !== "ALL") {\n'
+              '            if (activeCloudAnimeFilter.startsWith("CAT:")) {\n'
+              '              const want = activeCloudAnimeFilter.slice(4);\n'
+              '              const hasCat = Array.from(getGroupCats(g)).some(c => c.toLowerCase() === want);\n'
+              '              if (!hasCat) return false;\n'
+              '            } else if (g.key !== activeCloudAnimeFilter) return false;\n'
+              '          }'
+          )
+          if old_cloud_pills_block in html:
+              html = html.replace(old_cloud_pills_block, new_cloud_pills_block, 1)
+              print("Replaced Cloud anime-name pills with Genre/Category filter pills (All, Action, Romance, etc.)!")
+
+          # 6i. REMOVE Skip +85s button & top floating upload bar & suppress startup Cloud Synced toast
+          html = re.sub(r'<button id="v152SkipIntroBtn"[^>]*>.*?</button>', '', html, flags=re.S)
+          html = re.sub(r'<button id="v1518GlobalUploadPill"[^>]*>.*?</button>', '', html, flags=re.S)
+          html = re.sub(
+              r'if\s*\(typeof showToast === "function" && data && Array\.isArray\(data\.episodes\)\)\s*\{\s*showToast\(`Cloud Synced[^`]*`\);\s*\}',
+              'if (window.__v1523ManualCloudSync && typeof showToast === "function" && data && Array.isArray(data.episodes)) {\n'
+              '            window.__v1523ManualCloudSync = false;\n'
+              '            showToast(`Cloud Synced · ${cloudEpisodes.length} episode${cloudEpisodes.length === 1 ? "" : "s"} ✓`);\n'
+              '          }',
+              html
+          )
+
+          # 6j. PAUSE HTML5 <video> BEFORE CLOUD PLAYBACK + EPISODE-SCOPED DOWNLOAD BUTTON
+          html = html.replace(
+              'if (cloudRec && typeof window.__bitAnimePlayCloudFromDetail === "function") {',
+              'if (cloudRec && typeof window.__bitAnimePlayCloudFromDetail === "function") {\n'
+              '        try { const _hv = document.getElementById("inAppVideo"); if (_hv) { _hv.pause(); _hv.removeAttribute("src"); _hv.load(); } } catch (_) {}',
+              1
+          )
+          old_dl_btn_update = (
+              '          const dlLbl = document.getElementById("v150BelowDownloadLabel");\n'
+              '          if (dlLbl && p.animeId && String(p.animeId) === String(currentDetailAnimeId) && p.state === "downloading") {\n'
+              '            dlLbl.textContent = [`${pct}%`, spdStr, etaStr].filter(Boolean).join(" · ");\n'
+              '          }'
+          )
+          new_dl_btn_update = (
+              '          const dlLbl = document.getElementById("v150BelowDownloadLabel");\n'
+              '          const curAObj = Array.isArray(animeList) ? animeList.find(x => String(x.id) === String(currentDetailAnimeId)) : null;\n'
+              '          const curSIdx = Math.max(0, Number(currentPlayingContext?.seasonIdx ?? curAObj?.activeSeasonIndex ?? 0));\n'
+              '          const curEpN = Math.max(1, Number(currentPlayingContext?.epNum || window._selectedEpNum || 1));\n'
+              '          const isSameEp = Boolean(p.animeId && String(p.animeId) === String(currentDetailAnimeId) && Number(p.seasonIdx) === curSIdx && Number(p.epNum) === curEpN);\n'
+              '          if (dlLbl && isSameEp && p.state === "downloading") {\n'
+              '            dlLbl.textContent = [`Downloading ${pct}%`, spdStr].filter(Boolean).join(" · ");\n'
+              '          }'
+          )
+          if old_dl_btn_update in html:
+              html = html.replace(old_dl_btn_update, new_dl_btn_update, 1)
+
+          # 6k. ZERO-LAG UPLOAD QUEUE UI (No localStorage spam, live 1s ETA countdown ticker, grouped by anime, 100% accurate colored bar!)
+          uq_s = html.find("      function renderUploadQueueSnapshot(snap) {")
+          uq_e = html.find("      window.__onBitAnimeDriveUploadProgress = function", uq_s)
+          if uq_s > 0 and uq_e > uq_s:
+              new_uq_fn = """      let _v1523LastUploadSnap = null;
+                let _v1523UploadEtaTick = 0;
+
+                function renderUploadQueueSnapshot(snap, fromTick = false) {
+                  if (!snap || typeof snap !== "object") return;
+                  if (!fromTick) _v1523LastUploadSnap = snap;
+
+                  const tasks = Array.isArray(snap.tasks) ? snap.tasks : [];
+                  const totalCount = Number(snap.totalCount) || tasks.length;
+                  const completedCount = Number(snap.completedCount) || 0;
+                  const failedCount = Number(snap.failedCount) || 0;
+                  const activeCount = Number(snap.activeCount) || 0;
+                  const isRunning = Boolean(snap.isRunning || activeCount > 0);
+                  window.__v1523IsUploading = isRunning;
+
+                  if (!fromTick && (!isRunning || snap.state === "item_done" || snap.state === "complete" || snap.state === "item_error")) {
+                    try { localStorage.setItem("bitanime_v1518_upload_snapshot", JSON.stringify(snap)); } catch (_) {}
+                  }
+
+                  const isAllDone = Boolean(totalCount > 0 && !isRunning && failedCount === 0 && completedCount >= totalCount);
+                  const upBytes = Number(snap.uploadedBytes) || 0;
+                  const totBytes = Number(snap.totalBytes) || 0;
+                  const speedBps = Number(snap.speedBps) || 0;
+                  const pct = isAllDone
+                    ? 100
+                    : (totBytes > 0
+                        ? Math.max(0, Math.min(99, Math.round((upBytes / totBytes) * 100)))
+                        : Math.max(0, Math.min(100, Number(snap.overallPercent ?? snap.percent) || Math.round((completedCount / Math.max(1, totalCount)) * 100))));
+
+                  const qBox = document.getElementById("v151CloudUploadQueueBox");
+                  const qTitle = document.getElementById("v151UploadQueueTitle");
+                  const qMetrics = document.getElementById("v1518UploadMetricsLine");
+                  const qFill = document.getElementById("v151UploadProgressFill");
+                  const qLog = document.getElementById("v151UploadQueueLog");
+                  const errBanner = document.getElementById("v1518UploadErrorBanner");
+                  const retryAllBtn = document.getElementById("v1518RetryAllUploadsBtn");
+                  const clearFinBtn = document.getElementById("v1518ClearFinishedUploadsBtn");
+                  const cancelBtn = document.getElementById("v151CancelUploadBtn");
+
+                  if (!totalCount) {
+                    qBox?.classList.add("hidden");
+                    if (_v1523UploadEtaTick) { clearInterval(_v1523UploadEtaTick); _v1523UploadEtaTick = 0; }
+                    return;
+                  }
+
+                  if (isRunning && !_v1523UploadEtaTick) {
+                    _v1523UploadEtaTick = setInterval(() => {
+                      if (!_v1523LastUploadSnap || !_v1523LastUploadSnap.isRunning || document.hidden) return;
+                      const liveTasks = _v1523LastUploadSnap.tasks || [];
+                      let ticked = false;
+                      for (const lt of liveTasks) {
+                        if (lt.status === "uploading" && Number(lt.etaSeconds) > 1) {
+                          lt.etaSeconds = Number(lt.etaSeconds) - 1;
+                          ticked = true;
+                        }
+                      }
+                      if (ticked) renderUploadQueueSnapshot(_v1523LastUploadSnap, true);
+                    }, 1000);
+                  } else if (!isRunning && _v1523UploadEtaTick) {
+                    clearInterval(_v1523UploadEtaTick);
+                    _v1523UploadEtaTick = 0;
+                  }
+
+                  if (qBox) qBox.classList.remove("hidden");
+                  if (qTitle) {
+                    qTitle.textContent = isAllDone
+                      ? `Upload Complete (${completedCount}/${totalCount}) ✓`
+                      : (isRunning
+                          ? `Uploading ${Math.min(totalCount, completedCount + 1)} of ${totalCount} · ${pct}%`
+                          : `Upload Paused (${completedCount}/${totalCount}) · ${pct}%`);
+                  }
+                  if (qMetrics) { qMetrics.textContent = ""; qMetrics.classList.add("hidden"); }
+                  if (qFill) {
+                    qFill.style.width = `${pct}%`;
+                    qFill.style.background = isAllDone
+                      ? "linear-gradient(90deg, #10B981 0%, #34D399 100%)"
+                      : "linear-gradient(90deg, #06B6D4 0%, #10B981 100%)";
+                  }
+                  if (retryAllBtn) retryAllBtn.classList.toggle("hidden", failedCount <= 0);
+                  if (clearFinBtn) clearFinBtn.classList.toggle("hidden", !isAllDone && completedCount <= 0 && failedCount <= 0);
+                  if (cancelBtn) cancelBtn.classList.toggle("hidden", !isRunning);
+
+                  const firstErr = tasks.find(t => (t.status === "failed" || t.status === "paused") && t.errorMessage);
+                  if (errBanner) {
+                    if (firstErr && !isAllDone) { errBanner.textContent = firstErr.errorMessage; errBanner.classList.remove("hidden"); }
+                    else errBanner.classList.add("hidden");
+                  }
+
+                  if (qLog) {
+                    const byAnime = new Map();
+                    for (const t of tasks) {
+                      const name = String(t.animeTitle || t.fileName || "Anime").trim();
+                      const key = name.toLowerCase();
+                      if (!byAnime.has(key)) {
+                        byAnime.set(key, { name, count: 0, done: 0, up: 0, tot: 0, speed: 0, eta: -1, failedTaskId: "", status: "completed", err: "" });
+                      }
+                      const g = byAnime.get(key);
+                      g.count++;
+                      const st = t.status || "queued";
+                      const tb = Number(t.totalBytes) || 0;
+                      const ub = (st === "completed" || st === "duplicate") ? Math.max(tb, Number(t.uploadedBytes) || 0) : (Number(t.uploadedBytes) || 0);
+                      g.tot += tb;
+                      g.up += ub;
+                      if (st === "completed" || st === "duplicate") g.done++;
+                      else if (st === "uploading") {
+                        g.status = "uploading";
+                        g.speed = Number(t.speedBps) || speedBps;
+                        g.eta = Number(t.etaSeconds);
+                      } else if (st === "queued" && g.status !== "uploading") g.status = "queued";
+                      else if (st === "failed" || st === "paused") {
+                        if (g.status !== "uploading") g.status = st;
+                        if (!g.failedTaskId) g.failedTaskId = t.taskId || "";
+                        if (!g.err && t.errorMessage) g.err = t.errorMessage;
+                      }
+                    }
+                    qLog.innerHTML = Array.from(byAnime.values()).map(g => {
+                      const szTxt = `${formatBytesReadable(g.up)} / ${formatBytesReadable(g.tot)}`;
+                      const rightEl = g.status === "uploading"
+                        ? `<span style="color:#22D3EE;font-weight:700;">${g.speed > 0 ? formatBytesReadable(g.speed) + "/s" : "Measuring speed…"}</span>`
+                        : (g.status === "completed"
+                            ? `<span style="color:#34D399;font-weight:800;">✓ Done (${g.done}/${g.count})</span>`
+                            : (g.status === "queued"
+                                ? `<span style="color:#94A3B8;">Queued (${g.done}/${g.count})</span>`
+                                : `<button type="button" data-retry-upload-task="${_hxEscape(g.failedTaskId)}" style="padding:2px 8px;border-radius:9999px;background:#F59E0B;color:#090B10;font-weight:800;font-size:10px;">↻ Resume</button>`));
+                      const subRight = g.status === "uploading"
+                        ? (g.speed > 0 ? formatEtaReadable(g.eta) : "Syncing chunk…")
+                        : (g.status === "completed" ? "Completed" : _hxEscape(g.err || g.status));
+                      return `
+                        <div style="padding:10px 12px;border-radius:14px;background:rgba(0,0,0,0.34);border:1px solid rgba(255,255,255,0.08);" class="space-y-1">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-[12.5px] font-bold text-white truncate">${_hxEscape(g.name)}${g.count > 1 ? ` <span style="color:#7DD3FC;font-size:10.5px;">(${g.done}/${g.count} EPs)</span>` : ""}</span>
+                            <span class="shrink-0 font-mono-tech text-[10.5px]">${rightEl}</span>
+                          </div>
+                          <div class="flex items-center justify-between gap-2 font-mono-tech text-[10px] text-slate-400">
+                            <span>${szTxt}</span>
+                            <span>${subRight}</span>
+                          </div>
+                        </div>`;
+                    }).join("");
+                  }
+                }
+
+          """
+              html = html[:uq_s] + new_uq_fn + html[uq_e:]
+
+          # 6l. Daily live Trailers + currentHeroIdx sync + 5 Parts + TV_SHORT filter
+          old_today_mix = (
+              '        const todayMix = [];\n'
+              '        const maxLen = Math.max(viralClips.length, officialTrailers.length, liveWithTrailers.length);\n'
+              '        for (let i = 0; i < maxLen; i++) {\n'
+              '          if (viralClips[i]) todayMix'
+          )
+          new_today_mix = (
+              '        const daySeed = Math.floor(Date.now() / 86400000);\n'
+              '        const rotArr = (arr, shift) => arr.length ? arr.slice(shift % arr.length).concat(arr.slice(0, shift % arr.length)) : [];\n'
+              '        const dailyViral = rotArr(viralClips, daySeed + 1);\n'
+              '        const dailyOfficial = rotArr(officialTrailers, daySeed);\n'
+              '        const liveDaily = Array.isArray(window.__v1523LiveDailyTrailers) && window.__v1523LiveDailyTrailers.length ? window.__v1523LiveDailyTrailers : liveWithTrailers;\n'
+              '        const todayMix = [];\n'
+              '        const maxLen = Math.max(dailyViral.length, dailyOfficial.length, liveDaily.length);\n'
+              '        for (let i = 0; i < maxLen; i++) {\n'
+              '          if (liveDaily[i]) todayMix.push(liveDaily[i]);\n'
+              '          if (dailyOfficial[i]) todayMix.push(dailyOfficial[i]);\n'
+              '          if (dailyViral[i]) todayMix'
+          )
+          if old_today_mix in html:
+              html = html.replace(old_today_mix, new_today_mix, 1)
+
+          html = html.replace(
+              "function renderHeroSpotlight() {",
+              "function renderHeroSpotlight() {\n      window.currentHeroIdx = currentHeroIdx;",
+              1
+          )
+          html = html.replace(
+              "const slide = HERO_SLIDES[((currentHeroIdx % HERO_SLIDES.length) + HERO_SLIDES.length) % HERO_SLIDES.length];",
+              "window.currentHeroIdx = currentHeroIdx;\n              const slide = HERO_SLIDES[((currentHeroIdx % HERO_SLIDES.length) + HERO_SLIDES.length) % HERO_SLIDES.length];",
+              1
+          )
+          html = html.replace(
+              'if (!entries.length) {',
+              'if (!entries.length && (!window.BitAnimeDownloadStore || window.BitAnimeDownloadStore.size === 0)) {',
+              1
+          )
+          html = html.replace(" Entries</span>", " Parts</span>").replace(" Entries`", " Parts`")
+          html = html.replace(
+              'if (!m || m.isAdult || m.format === "MUSIC" || m.format === "MANGA") continue;',
+              'if (!m || m.isAdult || m.format === "MUSIC" || m.format === "MANGA" || m.format === "TV_SHORT") continue;\n'
+              '            if ((Number(m.popularity) || 0) < 4000) continue;',
+              1
+          )
+
+          # 6m. FIRST-PAINT <head> CSS (Prevents 3-icon flash & Hero jump on open!)
+          critical_head_css = """  <style id="v1523CriticalFirstPaintCss">
               html, body { background: #0A0A0F !important; }
               .liquid-glass-dock-shell,
               .liquid-glass-dock-shell.v150-unified-dock-shell {
@@ -405,17 +872,8 @@ jobs:
                 width: 100% !important;
                 height: 58px !important;
                 padding: 4px 5px !important;
-                gap: 2px !important;
+                gap: 0 !important;
                 border-radius: 9999px !important;
-              }
-              .liquid-active-pill { display: none !important; }
-              .liquid-glass-dock .nav-tab {
-                flex: 1 1 auto !important;
-                min-width: fit-content !important;
-                height: 48px !important;
-                padding: 4px 7px !important;
-                border-radius: 9999px !important;
-                white-space: nowrap !important;
               }
               #v99BgStage {
                 width: 100% !important;
@@ -428,767 +886,545 @@ jobs:
               #v1518GlobalUploadPill,
               #v151HeroDots,
               .v110-hero-dots,
-              #v152SkipIntroBtn {
+              #v152SkipIntroBtn,
+              #v1518ActiveDownloadBanner {
                 display: none !important;
               }
             </style>
           </head>"""
-          if "v1522CriticalFirstPaintCss" not in html:
+          if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6d. REMOVE Skip +85s button HTML completely (User requested!)
-          html = re.sub(r'<button id="v152SkipIntroBtn"[^>]*>.*?</button>', '', html, flags=re.S)
-
-          # 6e. REMOVE top floating in-app upload overlay (#v1518GlobalUploadPill) completely!
-          html = re.sub(r'<button id="v1518GlobalUploadPill"[^>]*>.*?</button>', '', html, flags=re.S)
-
-          # 6f. SUPPRESS STARTUP "Cloud Synced · 34 episodes ✓" TOAST!
-          #     Show Cloud Synced toast ONLY when user manually taps Sync Library!
-          html = html.replace(
-              'if (typeof showToast === "function" && data && Array.isArray(data.episodes)) {\n'
-              '            showToast(`Cloud Synced · ${cloudEpisodes.length} episode${cloudEpisodes.length === 1 ? "" : "s"} ✓`);\n'
-              '          }',
-              'if (window.__v1522ManualCloudSync && typeof showToast === "function" && data && Array.isArray(data.episodes)) {\n'
-              '            window.__v1522ManualCloudSync = false;\n'
-              '            showToast(`Cloud Synced · ${cloudEpisodes.length} episode${cloudEpisodes.length === 1 ? "" : "s"} ✓`);\n'
-              '          }',
-              1
-          )
-          # Also catch if v151.8 toast wording exists
-          html = re.sub(
-              r'if\s*\(typeof showToast === "function" && data && Array\.isArray\(data\.episodes\)\)\s*\{\s*showToast\(`Cloud Synced[^`]*`\);\s*\}',
-              'if (window.__v1522ManualCloudSync && typeof showToast === "function" && data && Array.isArray(data.episodes)) {\n'
-              '            window.__v1522ManualCloudSync = false;\n'
-              '            showToast(`Cloud Synced · ${cloudEpisodes.length} episode${cloudEpisodes.length === 1 ? "" : "s"} ✓`);\n'
-              '          }',
-              html
-          )
-
-          # 6g. PAUSE & CLEAR HTML5 <video id="inAppVideo"> BEFORE ANY CLOUD PLAYBACK (Fixes image_df812a.jpg!)
-          html = html.replace(
-              'if (cloudRec && typeof window.__bitAnimePlayCloudFromDetail === "function") {',
-              'if (cloudRec && typeof window.__bitAnimePlayCloudFromDetail === "function") {\n'
-              '        try { const _hv = document.getElementById("inAppVideo"); if (_hv) { _hv.pause(); _hv.removeAttribute("src"); _hv.load(); } } catch (_) {}',
-              1
-          )
-
-          # 6h. REDESIGN renderUploadQueueSnapshot() (Fixes Images 1, 2, 3!):
-          #     - ZERO floating in-app notification pill
-          #     - Top: clean overall count ("Uploading 4 of 10" + "40%" + Pause/Clear) — NO repeated anime name/MB!
-          #     - Middle: real 100% accurate colored animated progress bar (cyan -> emerald)
-          #     - Below bar: Grouped by Anime — same anime appears ONCE with uploaded MB / total MB, speed & ETA!
-          #     - When 100% done: shows "✓ Completed" (never "Paused · Completed")!
-          uq_s = html.find("      function renderUploadQueueSnapshot(snap) {")
-          uq_e = html.find("      window.__onBitAnimeDriveUploadProgress = function", uq_s)
-          if uq_s > 0 and uq_e > uq_s:
-              new_uq_fn = """      function renderUploadQueueSnapshot(snap) {
-                  if (!snap || typeof snap !== "object") return;
-                  try { localStorage.setItem("bitanime_v1518_upload_snapshot", JSON.stringify(snap)); } catch (_) {}
-
-                  const tasks = Array.isArray(snap.tasks) ? snap.tasks : [];
-                  const totalCount = Number(snap.totalCount) || tasks.length;
-                  const completedCount = Number(snap.completedCount) || 0;
-                  const failedCount = Number(snap.failedCount) || 0;
-                  const activeCount = Number(snap.activeCount) || 0;
-                  const isRunning = Boolean(snap.isRunning || activeCount > 0);
-                  const isAllDone = Boolean(totalCount > 0 && !isRunning && failedCount === 0 && completedCount >= totalCount);
-                  const upBytes = Number(snap.uploadedBytes) || 0;
-                  const totBytes = Number(snap.totalBytes) || 0;
-                  const speedBps = Number(snap.speedBps) || 0;
-                  const etaSec = Number(snap.etaSeconds);
-                  const pct = isAllDone
-          ? 100
-          : (totBytes > 0
-              ? Math.max(0, Math.min(99, Math.round((upBytes / totBytes) * 100)))
-              : Math.max(0, Math.min(100, Number(snap.overallPercent ?? snap.percent) || Math.round((completedCount / Math.max(1, totalCount)) * 100))));
-
-                  const qBox = document.getElementById("v151CloudUploadQueueBox");
-                  const qTitle = document.getElementById("v151UploadQueueTitle");
-                  const qMetrics = document.getElementById("v1518UploadMetricsLine");
-                  const qFill = document.getElementById("v151UploadProgressFill");
-                  const qLog = document.getElementById("v151UploadQueueLog");
-                  const errBanner = document.getElementById("v1518UploadErrorBanner");
-                  const retryAllBtn = document.getElementById("v1518RetryAllUploadsBtn");
-                  const clearFinBtn = document.getElementById("v1518ClearFinishedUploadsBtn");
-                  const cancelBtn = document.getElementById("v151CancelUploadBtn");
-
-                  if (!totalCount) { qBox?.classList.add("hidden"); return; }
-
-                  if (qBox) qBox.classList.remove("hidden");
-                  if (qTitle) {
-          qTitle.textContent = isAllDone
-            ? `Upload Complete (${completedCount}/${totalCount}) ✓`
-            : (isRunning
-                ? `Uploading ${Math.min(totalCount, completedCount + 1)} of ${totalCount} · ${pct}%`
-                : `Upload Paused (${completedCount}/${totalCount}) · ${pct}%`);
-                  }
-                  if (qMetrics) {
-          qMetrics.textContent = "";
-          qMetrics.classList.add("hidden");
-                  }
-                  if (qFill) {
-          qFill.style.width = `${pct}%`;
-          qFill.style.height = "100%";
-          qFill.style.background = isAllDone
-            ? "linear-gradient(90deg, #10B981 0%, #34D399 100%)"
-            : "linear-gradient(90deg, #06B6D4 0%, #10B981 100%)";
-          qFill.style.borderRadius = "9999px";
-                  }
-                  if (retryAllBtn) retryAllBtn.classList.toggle("hidden", failedCount <= 0);
-                  if (clearFinBtn) clearFinBtn.classList.toggle("hidden", !isAllDone && completedCount <= 0 && failedCount <= 0);
-                  if (cancelBtn) cancelBtn.classList.toggle("hidden", !isRunning);
-
-                  const firstErr = tasks.find(t => (t.status === "failed" || t.status === "paused") && t.errorMessage);
-                  if (errBanner) {
-          if (firstErr && !isAllDone) { errBanner.textContent = firstErr.errorMessage; errBanner.classList.remove("hidden"); }
-          else errBanner.classList.add("hidden");
-                  }
-
-                  // Group tasks by Anime so the same anime name appears ONLY ONCE cleanly below the progress bar!
-                  if (qLog) {
-          const byAnime = new Map();
-          for (const t of tasks) {
-            const name = String(t.animeTitle || t.fileName || "Anime").trim();
-            const key = name.toLowerCase();
-            if (!byAnime.has(key)) {
-              byAnime.set(key, { name, count: 0, done: 0, up: 0, tot: 0, speed: 0, eta: -1, failedTaskId: "", status: "completed", err: "" });
-            }
-            const g = byAnime.get(key);
-            g.count++;
-            const st = t.status || "queued";
-            const tb = Number(t.totalBytes) || 0;
-            const ub = (st === "completed" || st === "duplicate") ? Math.max(tb, Number(t.uploadedBytes) || 0) : (Number(t.uploadedBytes) || 0);
-            g.tot += tb;
-            g.up += ub;
-            if (st === "completed" || st === "duplicate") {
-              g.done++;
-            } else if (st === "uploading") {
-              g.status = "uploading";
-              g.speed = Number(t.speedBps) || speedBps;
-              g.eta = Number(t.etaSeconds);
-            } else if (st === "queued" && g.status !== "uploading") {
-              g.status = "queued";
-            } else if (st === "failed" || st === "paused") {
-              if (g.status !== "uploading") g.status = st;
-              if (!g.failedTaskId) g.failedTaskId = t.taskId || "";
-              if (!g.err && t.errorMessage) g.err = t.errorMessage;
-            }
-          }
-
-          qLog.innerHTML = Array.from(byAnime.values()).map(g => {
-            const szTxt = `${formatBytesReadable(g.up)} / ${formatBytesReadable(g.tot)}`;
-            const rightEl = g.status === "uploading"
-              ? `<span style="color:#22D3EE;font-weight:700;">${g.speed > 0 ? formatBytesReadable(g.speed) + "/s" : "Uploading…"}</span>`
-              : (g.status === "completed"
-                  ? `<span style="color:#34D399;font-weight:800;">✓ Done (${g.done}/${g.count})</span>`
-                  : (g.status === "queued"
-                      ? `<span style="color:#94A3B8;">Queued (${g.done}/${g.count})</span>`
-                      : `<button type="button" data-retry-upload-task="${_hxEscape(g.failedTaskId)}" style="padding:2px 8px;border-radius:9999px;background:#F59E0B;color:#090B10;font-weight:800;font-size:10px;">↻ Resume</button>`));
-            const subRight = g.status === "uploading"
-              ? formatEtaReadable(g.eta)
-              : (g.status === "completed" ? "Completed" : _hxEscape(g.err || g.status));
-            return `
-              <div style="padding:10px 12px;border-radius:14px;background:rgba(0,0,0,0.34);border:1px solid rgba(255,255,255,0.08);" class="space-y-1">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[12.5px] font-bold text-white truncate">${_hxEscape(g.name)}${g.count > 1 ? ` <span style="color:#7DD3FC;font-size:10.5px;">(${g.done}/${g.count} EPs)</span>` : ""}</span>
-                  <span class="shrink-0 font-mono-tech text-[10.5px]">${rightEl}</span>
+          # 6n. INJECT v152.3 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          v1523_master = """
+            <!-- v152.3 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
+              <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
+                <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
+                  <div class="min-w-0">
+                    <p class="font-mono-tech text-[9.5px] uppercase tracking-wider text-cyan-300 font-bold">Change Cloud Season / Poster (No Delete)</p>
+                    <h3 id="v1523SeasonPickerTitle" class="text-sm font-extrabold text-white truncate">Select Correct Season</h3>
+                  </div>
+                  <button id="v1523CloseSeasonPickerBtn" type="button" style="width:32px;height:32px;border-radius:9999px;background:rgba(255,255,255,0.12);color:#fff;font-weight:800;flex-shrink:0;">✕</button>
                 </div>
-                <div class="flex items-center justify-between gap-2 font-mono-tech text-[10px] text-slate-400">
-                  <span>${szTxt}</span>
-                  <span>${subRight}</span>
-                </div>
-              </div>`;
-          }).join("");
-                  }
-                }
+                <div id="v1523SeasonPickerGrid" style="padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;"></div>
+              </div>
+            </div>
 
-          """
-              html = html[:uq_s] + new_uq_fn + html[uq_e:]
-              print("Redesigned Cloud Upload Queue UI (grouped anime, accurate colored fill bar, no top pill!)")
+            <style id="v1523MasterZeroLagCss">
+              /* 1. FULL-BLEED 16:9 HERO BANNER (ZERO GLITCH, ZERO NARROW PORTRAIT BOX) */
+              html.v99 #v99BgStage,
+              html.v99 #v99BgStage[data-hero-layout="A"],
+              html.v99 #v99BgStage[data-hero-layout="B"] {
+                position: relative !important;
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                aspect-ratio: 16 / 9 !important;
+                height: auto !important;
+                min-height: 202px !important;
+                max-height: 360px !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                overflow: hidden !important;
+                background: #0a0a0f !important;
+              }
+              html.v99 #v99BgStage #v99HeroImg,
+              html.v99 #v99BgStage[data-hero-layout="A"] #v99HeroImg,
+              html.v99 #v99BgStage[data-hero-layout="B"] #v99HeroImg,
+              html.v99 #v99BgStage[data-art-fit="portrait-safe"] #v99HeroImg {
+                position: absolute !important;
+                inset: 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                max-width: none !important;
+                aspect-ratio: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: 0 !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                object-fit: cover !important;
+                object-position: center 20% !important;
+                transform: none !important;
+                filter: brightness(0.98) contrast(1.03) saturate(1.06) !important;
+              }
+              html.v99 #v99BgStage #v152HeroAmbientBg,
+              html.v99 #v99BgStage .v99-poster-backdrop,
+              #v151HeroDots,
+              .v110-hero-dots,
+              #v1518GlobalUploadPill,
+              #v152SkipIntroBtn,
+              #v1518ActiveDownloadBanner {
+                display: none !important;
+              }
+              .v109-thumb-rail { margin-top: 12px !important; }
 
-          # 6i. EPISODE-SCOPED DOWNLOAD BUTTON FIX
-          old_dl_btn_update = (
-              '          const dlLbl = document.getElementById("v150BelowDownloadLabel");\n'
-              '          if (dlLbl && p.animeId && String(p.animeId) === String(currentDetailAnimeId) && p.state === "downloading") {\n'
-              '            dlLbl.textContent = [`${pct}%`, spdStr, etaStr].filter(Boolean).join(" · ");\n'
-              '          }'
-          )
-          new_dl_btn_update = (
-              '          const dlLbl = document.getElementById("v150BelowDownloadLabel");\n'
-              '          const curAObj = Array.isArray(animeList) ? animeList.find(x => String(x.id) === String(currentDetailAnimeId)) : null;\n'
-              '          const curSIdx = Math.max(0, Number(currentPlayingContext?.seasonIdx ?? curAObj?.activeSeasonIndex ?? 0));\n'
-              '          const curEpN = Math.max(1, Number(currentPlayingContext?.epNum || window._selectedEpNum || 1));\n'
-              '          const isSameEp = Boolean(p.animeId && String(p.animeId) === String(currentDetailAnimeId) && Number(p.seasonIdx) === curSIdx && Number(p.epNum) === curEpN);\n'
-              '          if (dlLbl && isSameEp && p.state === "downloading") {\n'
-              '            dlLbl.textContent = [`Downloading ${pct}%`, spdStr].filter(Boolean).join(" · ");\n'
-              '          }'
-          )
-          if old_dl_btn_update in html:
-              html = html.replace(old_dl_btn_update, new_dl_btn_update, 1)
+              /* 2. RESTORED ORIGINAL LIQUID GLASS SLIDING PILL WITH DYNAMIC PER-TAB WIDTH! */
+              html.v99 .liquid-glass-dock-shell.v150-unified-dock-shell,
+              .liquid-glass-dock-shell.v150-unified-dock-shell {
+                left: 8px !important;
+                right: 8px !important;
+                transform: none !important;
+                width: auto !important;
+                max-width: 448px !important;
+                margin: 0 auto !important;
+              }
+              html.v99 .liquid-glass-dock.v150-unified-dock,
+              .liquid-glass-dock.v150-unified-dock {
+                position: relative !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                height: 58px !important;
+                padding: 5px !important;
+                gap: 0 !important;
+                border-radius: 9999px !important;
+              }
+              html.v99 .v150-unified-dock .liquid-active-pill,
+              .v150-unified-dock .liquid-active-pill {
+                display: block !important;
+                position: absolute !important;
+                top: 5px !important;
+                bottom: 5px !important;
+                left: 5px !important;
+                border-radius: 9999px !important;
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.08) 100%) !important;
+                border: 1px solid rgba(255, 255, 255, 0.24) !important;
+                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 6px 16px rgba(0, 0, 0, 0.42) !important;
+                pointer-events: none !important;
+                transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+                z-index: 1 !important;
+              }
+              html.v99 .v150-unified-dock .nav-tab,
+              .v150-unified-dock .nav-tab {
+                position: relative !important;
+                z-index: 2 !important;
+                flex: 1 1 auto !important;
+                width: auto !important;
+                min-width: fit-content !important;
+                height: 48px !important;
+                padding: 4px 7px !important;
+                border-radius: 9999px !important;
+                background: transparent !important;
+                border: 0 !important;
+                box-shadow: none !important;
+                white-space: nowrap !important;
+                overflow: visible !important;
+              }
+              html.v99 .v150-unified-dock .nav-tab.is-active-tab,
+              .v150-unified-dock .nav-tab.is-active-tab {
+                background: transparent !important;
+                border: 0 !important;
+                box-shadow: none !important;
+              }
+              html.v99 .v150-unified-dock .nav-tab .nav-tab-label,
+              .v150-unified-dock .nav-tab .nav-tab-label {
+                font-size: 9.5px !important;
+                letter-spacing: -0.01em !important;
+                white-space: nowrap !important;
+              }
+              html.v99 .v150-unified-dock .nav-tab .nav-tab-badge,
+              .v150-unified-dock .nav-tab .nav-tab-badge {
+                top: -3px !important;
+                right: -7px !important;
+                min-width: 15px !important;
+                height: 15px !important;
+                font-size: 8.5px !important;
+                z-index: 4 !important;
+              }
 
-          # 6j. DAILY LIVE TRAILERS ROTATION (Fixes Dandadan permanently stuck at #1!)
-          old_today_mix = (
-              '        const todayMix = [];\n'
-              '        const maxLen = Math.max(viralClips.length, officialTrailers.length, liveWithTrailers.length);\n'
-              '        for (let i = 0; i < maxLen; i++) {\n'
-              '          if (viralClips[i]) todayMix'
-          )
-          new_today_mix = (
-              '        const daySeed = Math.floor(Date.now() / 86400000);\n'
-              '        const rotArr = (arr, shift) => arr.length ? arr.slice(shift % arr.length).concat(arr.slice(0, shift % arr.length)) : [];\n'
-              '        const dailyViral = rotArr(viralClips, daySeed + 1);\n'
-              '        const dailyOfficial = rotArr(officialTrailers, daySeed);\n'
-              '        const liveDaily = Array.isArray(window.__v1522LiveDailyTrailers) && window.__v1522LiveDailyTrailers.length ? window.__v1522LiveDailyTrailers : liveWithTrailers;\n'
-              '        const todayMix = [];\n'
-              '        const maxLen = Math.max(dailyViral.length, dailyOfficial.length, liveDaily.length);\n'
-              '        for (let i = 0; i < maxLen; i++) {\n'
-              '          if (liveDaily[i]) todayMix.push(liveDaily[i]);\n'
-              '          if (dailyOfficial[i]) todayMix.push(dailyOfficial[i]);\n'
-              '          if (dailyViral[i]) todayMix'
-          )
-          if old_today_mix in html:
-              html = html.replace(old_today_mix, new_today_mix, 1)
-              print("Patched Trailers & Viral Clips for daily live rotation (Dandadan no longer stuck at #1!)")
+              /* 3. CLOUD UPLOAD PROGRESS BAR & LONG-PRESS FEEDBACK */
+              #v151CloudUploadQueueBox > div:nth-child(2) {
+                width: 100% !important;
+                height: 9px !important;
+                min-height: 9px !important;
+                border-radius: 9999px !important;
+                background: rgba(255, 255, 255, 0.12) !important;
+                overflow: hidden !important;
+              }
+              #v151UploadProgressFill {
+                height: 100% !important;
+                background: linear-gradient(90deg, #06B6D4 0%, #10B981 100%) !important;
+                border-radius: 9999px !important;
+                transition: width 0.28s ease !important;
+              }
+              [data-cloud-group-open].is-v1523-holding {
+                transform: scale(0.95) !important;
+                outline: 2px solid #22D3EE !important;
+                border-radius: 16px !important;
+              }
 
-          # 6k. SYNC window.currentHeroIdx + FIX 5 Entries -> 5 Parts + Hide empty downloads box
-          html = html.replace(
-              "function renderHeroSpotlight() {",
-              "function renderHeroSpotlight() {\n      window.currentHeroIdx = currentHeroIdx;",
-              1
-          )
-          html = html.replace(
-              "const slide = HERO_SLIDES[((currentHeroIdx % HERO_SLIDES.length) + HERO_SLIDES.length) % HERO_SLIDES.length];",
-              "window.currentHeroIdx = currentHeroIdx;\n              const slide = HERO_SLIDES[((currentHeroIdx % HERO_SLIDES.length) + HERO_SLIDES.length) % HERO_SLIDES.length];",
-              1
-          )
-          html = html.replace(
-              'if (!entries.length) {',
-              'if (!entries.length && (!window.BitAnimeDownloadStore || window.BitAnimeDownloadStore.size === 0)) {',
-              1
-          )
-          html = html.replace(" Entries</span>", " Parts</span>").replace(" Entries`", " Parts`")
+              /* 4. SOLID DELETE MODALS + SEARCH KEYBOARD + 60FPS CONTAINMENT */
+              .v99-confirm-backdrop,
+              #v99ConfirmSheet,
+              #v1517CloudDeleteModal,
+              #v1518ProUnlockModal {
+                position: fixed !important;
+                inset: 0 !important;
+                z-index: 10050 !important;
+                background: rgba(4, 6, 10, 0.88) !important;
+                align-items: center !important;
+                justify-content: center !important;
+                padding: 18px !important;
+              }
+              .v99-confirm-panel,
+              #v1517CloudDeleteModal > div,
+              #v1518ProUnlockModal > div {
+                background: #12151E !important;
+                opacity: 1 !important;
+                border: 1px solid rgba(255, 255, 255, 0.14) !important;
+                border-radius: 22px !important;
+                padding: 20px !important;
+                box-shadow: 0 28px 64px rgba(0, 0, 0, 0.94) !important;
+              }
+              #v1517CloudDeleteModal button,
+              .v99-confirm-panel button {
+                min-height: 44px !important;
+                border-radius: 12px !important;
+                font-size: 13px !important;
+                font-weight: 700 !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 6px !important;
+                padding: 0 14px !important;
+              }
+              #v1517DelCancelBtn, .v99-confirm-panel [data-v99-no] { background: #1E2433 !important; border: 1px solid rgba(255,255,255,0.14) !important; color: #F1F5F9 !important; }
+              #v1517DelConfirmBtn, .v99-confirm-panel [data-v99-yes] { background: #E11D48 !important; border: 1px solid rgba(255,255,255,0.18) !important; color: #FFFFFF !important; }
+              #heroCustomModal { z-index: 9990 !important; }
+              #v152PopoverBackdrop.hidden, #v1523CloudSeasonPickerModal.hidden { display: none !important; pointer-events: none !important; }
 
-          # 6l. FILTER OUT TV_SHORT & LOW-POPULARITY FILLER FROM DAILY RELEASES NOTIFICATIONS
-          html = html.replace(
-              'if (!m || m.isAdult || m.format === "MUSIC" || m.format === "MANGA") continue;',
-              'if (!m || m.isAdult || m.format === "MUSIC" || m.format === "MANGA" || m.format === "TV_SHORT") continue;\n'
-              '            if ((Number(m.popularity) || 0) < 4000) continue;',
-              1
-          )
+              #mobileSearchOverlay, #mobileSearchOverlay.v62-search-overlay {
+                position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+                max-height: none !important; z-index: 9960 !important; background: #0A0A0F !important; padding: 0 !important;
+              }
+              #mobileSearchOverlay.hidden { display: none !important; }
+              #mobileSearchInner { height: 100% !important; min-height: 0 !important; padding-bottom: 0 !important; }
+              #mobileSearchScrollBody { flex: 1 1 auto !important; min-height: 0 !important; padding-bottom: 16px !important; }
 
-          # 6m. INJECT v152.2 AUTHORITATIVE CSS & RUNTIME ENGINE (covers EVERY remaining bug!)
-          v1522_master = """
-          <style id="v1522AuthoritativeFixCss">
-            /* =====================================================================
-               BITANIME.PRO v152.2 (BUILD 196) — COMPLETE PREMIUM POLISH & 60FPS FIX
-               ===================================================================== */
+              @keyframes v1523Spin360 { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+              .is-v1523-syncing svg { animation: v1523Spin360 0.72s linear infinite !important; }
 
-            /* 1. FULL-BLEED 16:9 HERO BANNER + REMOVE RED-CIRCLED DASH DOTS */
-            html.v99 #v99BgStage,
-            html.v99 #v99BgStage[data-hero-layout="A"],
-            html.v99 #v99BgStage[data-hero-layout="B"] {
-              position: relative !important;
-              display: block !important;
-              width: 100% !important;
-              max-width: 100% !important;
-              aspect-ratio: 16 / 9 !important;
-              height: auto !important;
-              min-height: 202px !important;
-              max-height: 360px !important;
-              padding: 0 !important;
-              margin: 0 !important;
-              overflow: hidden !important;
-              background: #0a0a0f !important;
-            }
-            html.v99 #v99BgStage #v99HeroImg,
-            html.v99 #v99BgStage[data-hero-layout="A"] #v99HeroImg,
-            html.v99 #v99BgStage[data-hero-layout="B"] #v99HeroImg,
-            html.v99 #v99BgStage[data-art-fit="portrait-safe"] #v99HeroImg {
-              position: absolute !important;
-              inset: 0 !important;
-              width: 100% !important;
-              height: 100% !important;
-              max-width: none !important;
-              aspect-ratio: auto !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              border: 0 !important;
-              border-radius: 0 !important;
-              box-shadow: none !important;
-              object-fit: cover !important;
-              object-position: center 22% !important;
-              transform: none !important;
-              filter: brightness(0.98) contrast(1.03) saturate(1.06) !important;
-            }
-            html.v99 #v99BgStage #v152HeroAmbientBg,
-            html.v99 #v99BgStage .v99-poster-backdrop,
-            #v151HeroDots,
-            .v110-hero-dots,
-            #v1518GlobalUploadPill,
-            #v152SkipIntroBtn,
-            #v1518ActiveDownloadBanner {
-              display: none !important;
-            }
-            .v109-thumb-rail {
-              margin-top: 12px !important;
-            }
+              /* 60FPS CONTAINMENT FOR CLOUD, TRAILERS & SEASONAL */
+              #v35TrailersShowcaseSection, #v78SeasonalRadarSection, #cloudSection {
+                contain: layout style !important;
+              }
+              #v35TrailersShowcaseSection *, #v78SeasonalRadarSection *, #cloudSection .poster-card {
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                box-shadow: none !important;
+              }
+              .poster-card, .v35-trailer-card, .v78-season-card {
+                content-visibility: auto !important;
+                contain: layout style paint !important;
+                contain-intrinsic-size: 150px 240px !important;
+              }
+              #topNotifPopover > div:first-child { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 10px !important; }
+              #topNotifPopover > div:first-child > div:last-child { display: flex !important; align-items: center !important; gap: 6px !important; flex-wrap: nowrap !important; }
+              #topNotifPopover > div:first-child button { white-space: nowrap !important; height: 30px !important; padding: 0 11px !important; }
+              #detailSheet.v72-native-inline .v60-player-actions-bar, #detailSheet.v72-native-inline #v1479BelowControlsRow { display: none !important; }
+            </style>
 
-            /* 2. CLOUD UPLOAD PROGRESS BAR: CRISP 100% ACCURATE COLORED FILL */
-            #v151CloudUploadQueueBox > div:nth-child(2) {
-              width: 100% !important;
-              height: 9px !important;
-              min-height: 9px !important;
-              border-radius: 9999px !important;
-              background: rgba(255, 255, 255, 0.12) !important;
-              overflow: hidden !important;
-            }
-            #v151UploadProgressFill {
-              height: 100% !important;
-              background: linear-gradient(90deg, #06B6D4 0%, #10B981 100%) !important;
-              border-radius: 9999px !important;
-              transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1) !important;
-            }
+            <script id="v1523MasterZeroLagRuntime">
+            (function bootBitAnimeV1523() {
+              "use strict";
 
-            /* 3. DELETE CONFIRMATION MODALS: Z-INDEX 10050 + SOLID CARD + 44PX ICON BUTTONS */
-            .v99-confirm-backdrop,
-            #v99ConfirmSheet,
-            #v1517CloudDeleteModal,
-            #v1518ProUnlockModal {
-              position: fixed !important;
-              inset: 0 !important;
-              z-index: 10050 !important;
-              background: rgba(4, 6, 10, 0.88) !important;
-              align-items: center !important;
-              justify-content: center !important;
-              padding: 18px !important;
-            }
-            .v99-confirm-panel,
-            #v1517CloudDeleteModal > div,
-            #v1518ProUnlockModal > div {
-              background: #12151E !important;
-              background-color: #12151E !important;
-              opacity: 1 !important;
-              border: 1px solid rgba(255, 255, 255, 0.14) !important;
-              border-radius: 22px !important;
-              padding: 20px !important;
-              box-shadow: 0 28px 64px rgba(0, 0, 0, 0.94) !important;
-            }
-            #v1517CloudDeleteModal button,
-            .v99-confirm-panel button {
-              min-height: 44px !important;
-              border-radius: 12px !important;
-              font-size: 13px !important;
-              font-weight: 700 !important;
-              display: inline-flex !important;
-              align-items: center !important;
-              justify-content: center !important;
-              gap: 6px !important;
-              padding: 0 14px !important;
-            }
-            #v1517DelCancelBtn,
-            .v99-confirm-panel [data-v99-no] {
-              background: #1E2433 !important;
-              border: 1px solid rgba(255, 255, 255, 0.14) !important;
-              color: #F1F5F9 !important;
-            }
-            #v1517DelConfirmBtn,
-            .v99-confirm-panel [data-v99-yes] {
-              background: #E11D48 !important;
-              border: 1px solid rgba(255, 255, 255, 0.18) !important;
-              color: #FFFFFF !important;
-              box-shadow: 0 8px 20px -6px rgba(225, 29, 72, 0.65) !important;
-            }
-            #heroCustomModal { z-index: 9990 !important; }
-            #v152PopoverBackdrop.hidden { display: none !important; pointer-events: none !important; }
-
-            /* 4. SEARCH OVERLAY: ZERO BLACK BAR ABOVE KEYBOARD */
-            #mobileSearchOverlay,
-            #mobileSearchOverlay.v62-search-overlay {
-              position: fixed !important;
-              inset: 0 !important;
-              width: 100% !important;
-              height: 100% !important;
-              max-height: none !important;
-              z-index: 9960 !important;
-              background: #0A0A0F !important;
-              padding: 0 !important;
-              margin: 0 !important;
-            }
-            #mobileSearchOverlay.hidden { display: none !important; }
-            #mobileSearchInner { height: 100% !important; min-height: 0 !important; padding-bottom: 0 !important; }
-            #mobileSearchScrollBody { flex: 1 1 auto !important; min-height: 0 !important; padding-bottom: 16px !important; }
-
-            /* 5. AUTO-SIZING LIQUID GLASS 6-TAB BOTTOM DOCK (NEVER SHRINKS ON DOWNLOADS!) */
-            html.v99 .liquid-glass-dock-shell.v150-unified-dock-shell,
-            .liquid-glass-dock-shell.v150-unified-dock-shell {
-              left: 8px !important;
-              right: 8px !important;
-              transform: none !important;
-              width: auto !important;
-              max-width: 448px !important;
-              margin: 0 auto !important;
-            }
-            html.v99 .liquid-glass-dock.v150-unified-dock,
-            .liquid-glass-dock.v150-unified-dock {
-              display: flex !important;
-              align-items: center !important;
-              justify-content: space-between !important;
-              height: 58px !important;
-              padding: 4px 5px !important;
-              gap: 2px !important;
-            }
-            html.v99 .v150-unified-dock .liquid-active-pill,
-            .v150-unified-dock .liquid-active-pill {
-              display: none !important;
-            }
-            html.v99 .v150-unified-dock .nav-tab,
-            .v150-unified-dock .nav-tab {
-              position: relative !important;
-              flex: 1 1 auto !important;
-              width: auto !important;
-              min-width: fit-content !important;
-              height: 48px !important;
-              padding: 4px 6px !important;
-              border-radius: 9999px !important;
-              white-space: nowrap !important;
-              overflow: visible !important;
-              border: 1px solid transparent !important;
-              transition: background-color 180ms ease, border-color 180ms ease, padding 180ms ease !important;
-            }
-            html.v99 .v150-unified-dock .nav-tab.is-active-tab,
-            .v150-unified-dock .nav-tab.is-active-tab {
-              padding: 4px 10px !important;
-              background: linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.09) 100%) !important;
-              border: 1px solid rgba(255, 255, 255, 0.24) !important;
-              box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 4px 12px rgba(0,0,0,0.35) !important;
-              border-radius: 9999px !important;
-            }
-            html.v99 .v150-unified-dock .nav-tab .nav-tab-label,
-            .v150-unified-dock .nav-tab .nav-tab-label {
-              font-size: 9.5px !important;
-              letter-spacing: -0.01em !important;
-              white-space: nowrap !important;
-            }
-            html.v99 .v150-unified-dock .nav-tab .nav-tab-badge,
-            .v150-unified-dock .nav-tab .nav-tab-badge {
-              top: -3px !important;
-              right: -7px !important;
-              min-width: 15px !important;
-              height: 15px !important;
-              font-size: 8.5px !important;
-              z-index: 4 !important;
-            }
-
-            /* 6. DAILY RELEASES 2-ROW CLEAN HEADER + SMOOTH SYNC SPIN ANIMATION */
-            @keyframes v1522Spin360 {
-              from { transform: rotate(0deg); }
-              to { transform: rotate(360deg); }
-            }
-            .is-v1522-syncing svg,
-            .is-v1522-syncing .v1522-spin-ico {
-              animation: v1522Spin360 0.72s linear infinite !important;
-            }
-            #topNotifPopover > div:first-child {
-              display: flex !important;
-              flex-direction: column !important;
-              align-items: stretch !important;
-              gap: 10px !important;
-            }
-            #topNotifPopover > div:first-child > div:last-child {
-              display: flex !important;
-              align-items: center !important;
-              gap: 6px !important;
-              flex-wrap: nowrap !important;
-            }
-            #topNotifPopover > div:first-child button {
-              white-space: nowrap !important;
-              height: 30px !important;
-              padding: 0 11px !important;
-              display: inline-flex !important;
-              align-items: center !important;
-              justify-content: center !important;
-            }
-
-            /* 7. 60FPS SCROLL LOCK FOR TRAILERS & VIRAL CLIPS + SEASONAL RELEASES (ZERO LAG ON REDMI 13C!) */
-            #v35TrailersShowcaseSection,
-            #v78SeasonalRadarSection {
-              content-visibility: auto !important;
-              contain: layout style !important;
-              contain-intrinsic-size: 360px 340px !important;
-            }
-            #v35TrailersStrip,
-            #v78SeasonalGrid {
-              -webkit-overflow-scrolling: touch !important;
-              scroll-snap-type: none !important;
-              transform: translateZ(0);
-            }
-            #v35TrailersShowcaseSection *,
-            #v78SeasonalRadarSection * {
-              backdrop-filter: none !important;
-              -webkit-backdrop-filter: none !important;
-              box-shadow: none !important;
-            }
-            .v35-trailer-card,
-            .v78-season-card,
-            #v78SeasonalGrid > div {
-              contain: layout style paint !important;
-              transition: none !important;
-            }
-
-            /* 8. BELOW-PLAYER CONTROLS + MINI-PLAYER CLEARANCE */
-            #detailSheet.v72-native-inline .v60-player-actions-bar,
-            #detailSheet.v72-native-inline #v1479BelowControlsRow {
-              display: none !important;
-            }
-            .v60-player-actions-bar {
-              overflow-x: auto !important;
-              padding-right: 16px !important;
-              flex-wrap: nowrap !important;
-            }
-            .v60-player-actions-bar > * {
-              flex-shrink: 0 !important;
-              white-space: nowrap !important;
-            }
-            body.has-mini-player main {
-              padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px)) !important;
-            }
-          </style>
-
-          <script id="v1522AuthoritativeFixRuntime">
-          (function bootBitAnimeV1522() {
-            "use strict";
-
-            // 1. Reparent ALL confirmation modals directly under <body> so they always open ABOVE sheets!
-            function ensureModalsOnTop() {
-              ["v99ConfirmSheet", "v1517CloudDeleteModal", "v1518ProUnlockModal", "heroCustomModal"].forEach(id => {
+              // 1. Reparent confirmation & season-picker modals once on boot (NO heavy body MutationObserver!)
+              ["v99ConfirmSheet", "v1517CloudDeleteModal", "v1518ProUnlockModal", "heroCustomModal", "v1523CloudSeasonPickerModal"].forEach(id => {
                 const el = document.getElementById(id);
                 if (el && el.parentElement !== document.body) document.body.appendChild(el);
               });
-            }
-            ensureModalsOnTop();
-            new MutationObserver(ensureModalsOnTop).observe(document.body, { childList: true });
 
-            // 2. Keep Hero Banner full-bleed 16:9 + SELF-HEALING RANDOM AUTO-SLIDE (Never gets stuck after scroll!)
-            let heroUserPauseUntil = 0;
-            document.addEventListener("touchstart", (e) => {
-              if (e.target && e.target.closest("#v99HeroStage")) {
-                heroUserPauseUntil = Date.now() + 4500;
+              // 2. Sync dynamic Liquid Glass active pill width immediately on load & resize
+              function syncActiveDockPillWidth() {
+                const dock = document.getElementById("liquidGlassDock");
+                const pill = document.getElementById("liquidActivePill");
+                const act = dock?.querySelector(".nav-tab.is-active-tab");
+                if (!dock || !pill || !act) return;
+                const x = Math.max(0, act.offsetLeft - 5);
+                pill.style.width = `${Math.max(44, act.offsetWidth)}px`;
+                dock.style.setProperty("--pill-px", `${x.toFixed(1)}px`);
               }
-            }, { passive: true });
-
-            setInterval(() => {
-              try {
-                if (document.hidden) return;
-                if (Date.now() < heroUserPauseUntil) return;
-                const onHome = (typeof activeNav === "undefined" || activeNav === "HOME");
-                if (!onHome) return;
-                const anyModal = ["detailModal","mobileSearchOverlay","topSettingsPopover","topNotifPopover","heroCustomModal"].some(id => {
-                  const el = document.getElementById(id);
-                  return el && !el.classList.contains("hidden");
-                });
-                if (anyModal) return;
-                if (typeof heroSpotlightMode !== "undefined" && heroSpotlightMode !== "RANDOM") return;
-                if (typeof window.__v1489AdvanceRandomSlide === "function") {
-                  window.__v1489AdvanceRandomSlide();
-                } else if (typeof HERO_SLIDES !== "undefined" && HERO_SLIDES.length > 1 && typeof renderHeroSpotlight === "function") {
-                  window.currentHeroIdx = ((Number(window.currentHeroIdx) || 0) + 1) % HERO_SLIDES.length;
-                  renderHeroSpotlight();
+              setTimeout(syncActiveDockPillWidth, 120);
+              window.addEventListener("resize", syncActiveDockPillWidth, { passive: true });
+              document.addEventListener("click", (e) => {
+                if (e.target.closest(".liquid-glass-dock .nav-tab")) {
+                  requestAnimationFrame(syncActiveDockPillWidth);
+                  setTimeout(() => {
+                    const cl = document.getElementById("cloudSection");
+                    const dl = document.getElementById("downloadsSection");
+                    const ft = document.querySelector("footer.v35-footer");
+                    if (ft) ft.style.display = ((cl && !cl.classList.contains("hidden")) || (dl && !dl.classList.contains("hidden"))) ? "none" : "";
+                  }, 40);
                 }
-              } catch (_) {}
-            }, 6500);
+              }, true);
 
-            const stageEl = document.getElementById("v99BgStage");
-            if (stageEl) stageEl.dataset.heroLayout = "A";
-            new MutationObserver(() => {
-              const st = document.getElementById("v99BgStage");
-              if (st && st.dataset.heroLayout === "B") st.dataset.heroLayout = "A";
-              const img = document.getElementById("v99HeroImg");
-              if (img && img.dataset.v152UltraBack && img.src !== img.dataset.v152UltraBack) {
-                img.src = img.dataset.v152UltraBack;
-              }
-            }).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["data-hero-layout"] });
+              // 3. LONG-PRESS CLOUD POSTER -> SWITCH SEASON / POSTER WITHOUT DELETING VIDEOS!
+              const SEASON_OV_KEY = "bitanime_v1523_cloud_season_overrides_v1";
+              let cloudSeasonOverrides = {};
+              try { cloudSeasonOverrides = JSON.parse(localStorage.getItem(SEASON_OV_KEY) || "{}") || {}; } catch (_) { cloudSeasonOverrides = {}; }
 
-            // 3. AUTO-FETCH MISSING CLOUD ANIME POSTERS (Eliminates S02E07 blank cards like "The Detective Is Already...")
-            const _cloudPosterFetched = new Set();
-            async function autoFixMissingCloudPosters() {
-              const list = document.getElementById("v151CloudEpisodesList");
-              if (!list) return;
-              const cards = list.querySelectorAll("[data-cloud-group-open]");
-              let updatedAny = false;
-              for (const card of cards) {
-                if (card.querySelector("img[src^='http']")) continue;
-                const titleEl = card.querySelector("h3");
-                const rawTitle = (titleEl?.textContent || "").trim();
-                if (!rawTitle || _cloudPosterFetched.has(rawTitle.toLowerCase())) continue;
-                _cloudPosterFetched.add(rawTitle.toLowerCase());
-                try {
-                  const q = `query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ id idMal title{english romaji} coverImage{extraLarge large} bannerImage episodes averageScore seasonYear format genres description(asHtml:false) } }`;
-                  const r = await fetch("https://graphql.anilist.co", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json", Accept: "application/json" },
-                    body: JSON.stringify({ query: q, variables: { s: rawTitle } })
-                  });
-                  if (!r.ok) continue;
-                  const j = await r.json();
-                  const m = j?.data?.Media;
-                  const poster = m?.coverImage?.extraLarge || m?.coverImage?.large || "";
-                  if (!m || !poster) continue;
-                  if (typeof ensureAnimeInLibrary === "function") {
-                    ensureAnimeInLibrary({
-                      anilistId: Number(m.id) || 0,
-                      malId: Number(m.idMal) || 0,
-                      title: m.title?.english || m.title?.romaji || rawTitle,
-                      romaji: m.title?.romaji || "",
-                      poster,
-                      altPoster: poster,
-                      banner: m.bannerImage || "",
-                      synopsis: String(m.description || "").replace(/<[^>]+>/g, " ").trim().slice(0, 300),
-                      episodes: Math.max(1, Number(m.episodes) || 12),
-                      score: m.averageScore ? (m.averageScore / 10).toFixed(1) : "7.8",
-                      year: m.seasonYear || "",
-                      format: m.format || "TV",
-                      genres: Array.isArray(m.genres) && m.genres.length ? m.genres : ["Mystery"],
-                      status: "Unwatched"
-                    });
-                    updatedAny = true;
-                  }
-                } catch (_) {}
+              function saveSeasonOverrides() {
+                try { localStorage.setItem(SEASON_OV_KEY, JSON.stringify(cloudSeasonOverrides)); } catch (_) {}
               }
-              if (updatedAny) {
-                if (typeof saveState === "function") saveState();
-                if (typeof window.__v151RenderCloudSection === "function") window.__v151RenderCloudSection();
-              }
-            }
-            const clListObsEl = document.getElementById("v151CloudEpisodesList");
-            if (clListObsEl) {
-              new MutationObserver(() => setTimeout(autoFixMissingCloudPosters, 350)).observe(clListObsEl, { childList: true });
-            }
 
-            // 4. DAILY LIVE TRAILERS FETCHER (Updates Trailers & Viral Clips daily so Dandadan isn't stuck #1!)
-            async function fetchDailyLiveTrailers() {
-              const todayKey = "bitanime_v1522_daily_trailers_" + new Date().toISOString().slice(0, 10);
-              try {
-                const cached = JSON.parse(localStorage.getItem(todayKey) || "null");
-                if (Array.isArray(cached) && cached.length >= 4) {
-                  window.__v1522LiveDailyTrailers = cached;
-                  if (typeof renderTrendingShowcase === "function") renderTrendingShowcase();
+              window.__v1523GetCloudSeasonOverride = function(anime, epObj) {
+                if (!epObj) return null;
+                const fid = String(epObj.driveFileId || epObj.id || "").trim();
+                if (fid && Object.prototype.hasOwnProperty.call(cloudSeasonOverrides, "f:" + fid)) {
+                  return Number(cloudSeasonOverrides["f:" + fid]);
+                }
+                const gKey = anime ? ("id:" + anime.id) : "";
+                if (gKey && Object.prototype.hasOwnProperty.call(cloudSeasonOverrides, "g:" + gKey)) {
+                  return Number(cloudSeasonOverrides["g:" + gKey]);
+                }
+                return null;
+              };
+
+              function openCloudSeasonPickerForGroup(groupKey, cardTitleFallback) {
+                const modal = document.getElementById("v1523CloudSeasonPickerModal");
+                const titleEl = document.getElementById("v1523SeasonPickerTitle");
+                const gridEl = document.getElementById("v1523SeasonPickerGrid");
+                if (!modal || !gridEl) return;
+
+                let anime = null;
+                if (groupKey.startsWith("id:") && Array.isArray(animeList)) {
+                  const targetId = groupKey.slice(3);
+                  anime = animeList.find(a => String(a.id) === targetId);
+                }
+                if (!anime && cardTitleFallback && Array.isArray(animeList)) {
+                  const low = cardTitleFallback.toLowerCase().trim();
+                  anime = animeList.find(a => a && a.title.toLowerCase().trim() === low);
+                }
+                if (!anime) {
+                  if (typeof showToast === "function") showToast("Sync anime metadata first to switch season posters");
                   return;
                 }
-              } catch (_) {}
-              try {
-                const q = `query{ Page(page:1,perPage:18){ media(type:ANIME,status_in:[RELEASING,NOT_YET_RELEASED],isAdult:false,sort:[TRENDING_DESC,POPULARITY_DESC]){ title{english romaji} trailer{id site} seasonYear format } } }`;
-                const r = await fetch("https://graphql.anilist.co", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json", Accept: "application/json" },
-                  body: JSON.stringify({ query: q })
-                });
-                if (!r.ok) return;
-                const j = await r.json();
-                const items = (j?.data?.Page?.media || [])
-                  .filter(m => m?.trailer?.site === "youtube" && m?.trailer?.id)
-                  .slice(0, 10)
-                  .map(m => ({
-                    title: m.title?.english || m.title?.romaji || "New Anime",
-                    sub: `Live ${m.seasonYear || ""} Official PV`,
-                    tag: "TODAY",
-                    dur: "1:30",
-                    ytId: m.trailer.id,
-                    preferNative: false
-                  }));
-                if (items.length) {
-                  window.__v1522LiveDailyTrailers = items;
-                  try { localStorage.setItem(todayKey, JSON.stringify(items)); } catch (_) {}
-                  if (typeof renderTrendingShowcase === "function") renderTrendingShowcase();
+
+                if (typeof ensureCuratedSeasonsForAnime === "function") {
+                  try { ensureCuratedSeasonsForAnime(anime); } catch (_) {}
                 }
-              } catch (_) {}
-            }
-            setTimeout(fetchDailyLiveTrailers, 2600);
+                const seasons = Array.isArray(anime.seasons) && anime.seasons.length ? anime.seasons : [{ name: "Season 1", poster: anime.poster }];
+                if (titleEl) titleEl.textContent = `${anime.title} · Choose Season`;
 
-            // 5. NOTIFICATION PER-ITEM CROSS (✕) + 48H AUTO-DELETE + SMOOTH SYNC SPIN ON ALL SYNC BUTTONS
-            const DEL_NOTIF_KEY = "bitanime_v1522_deleted_notifs_v1";
-            function getDeletedNotifSet() {
-              try { return new Set(JSON.parse(localStorage.getItem(DEL_NOTIF_KEY) || "[]")); } catch (_) { return new Set(); }
-            }
-            function saveDeletedNotifSet(set) {
-              try { localStorage.setItem(DEL_NOTIF_KEY, JSON.stringify(Array.from(set).slice(-120))); } catch (_) {}
-            }
-            function enhanceNotificationCards() {
-              const list = document.getElementById("v1517NotifList");
-              if (!list) return;
-              const delSet = getDeletedNotifSet();
-              const cards = list.querySelectorAll("[data-notif-open-title]");
-              cards.forEach(card => {
-                const key = (card.getAttribute("data-notif-open-title") || "").toLowerCase().trim() + "::" + (card.querySelector("p:last-child")?.textContent || "").trim();
-                if (delSet.has(key)) { card.remove(); return; }
-                if (card.querySelector(".v1522-notif-x")) return;
-                const xBtn = document.createElement("button");
-                xBtn.type = "button";
-                xBtn.className = "v1522-notif-x";
-                xBtn.title = "Remove";
-                xBtn.textContent = "✕";
-                xBtn.style.cssText = "width:28px;height:28px;border-radius:9999px;background:rgba(255,255,255,0.1);color:#CBD5E1;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;";
-                xBtn.addEventListener("click", (ev) => {
-                  ev.stopPropagation();
-                  const ds = getDeletedNotifSet();
-                  ds.add(key);
-                  saveDeletedNotifSet(ds);
-                  card.style.transition = "transform 0.16s ease, opacity 0.16s ease";
-                  card.style.transform = "translate3d(40px,0,0)";
-                  card.style.opacity = "0";
-                  setTimeout(() => card.remove(), 160);
-                });
-                card.appendChild(xBtn);
+                const curOv = Object.prototype.hasOwnProperty.call(cloudSeasonOverrides, "g:" + groupKey) ? Number(cloudSeasonOverrides["g:" + groupKey]) : -1;
+
+                gridEl.innerHTML = seasons.map((s, idx) => {
+                  const pUrl = (typeof window.__bitAnimeGetExactSeasonPoster === "function" ? window.__bitAnimeGetExactSeasonPoster(anime, idx) : (s.poster || anime.poster)) || anime.poster || "";
+                  const isSel = idx === curOv;
+                  return `
+                    <button type="button" data-v1523-pick-sidx="${idx}" style="text-align:left;padding:6px;border-radius:14px;background:${isSel ? "rgba(34,211,238,0.16)" : "rgba(255,255,255,0.04)"};border:1.5px solid ${isSel ? "#22D3EE" : "rgba(255,255,255,0.1)"};display:flex;flex-direction:column;gap:5px;">
+                      <img src="${String(pUrl).replace(/"/g, "&quot;")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:#0F172A;" />
+                      <span class="text-[11px] font-bold text-white line-clamp-2 leading-tight">${String(s.name || ("Season " + (idx + 1)))}</span>
+                      ${s.year ? `<span class="font-mono-tech text-[9.5px] text-slate-400">${s.year}</span>` : ""}
+                    </button>`;
+                }).join("");
+
+                gridEl.onclick = (ev) => {
+                  const btn = ev.target.closest("[data-v1523-pick-sidx]");
+                  if (!btn) return;
+                  const chosenIdx = Number(btn.getAttribute("data-v1523-pick-sidx")) || 0;
+                  const chosenSeason = seasons[chosenIdx];
+                  cloudSeasonOverrides["g:" + groupKey] = chosenIdx;
+                  saveSeasonOverrides();
+
+                  // Update anime activeSeasonIndex & rebuild Cloud index so poster/season changes EVERYWHERE!
+                  anime.activeSeasonIndex = chosenIdx;
+                  if (typeof saveState === "function") saveState();
+                  if (typeof window.__v151RenderCloudSection === "function") window.__v151RenderCloudSection();
+                  if (typeof refreshDetailModalUI === "function" && String(window.currentDetailAnimeId || "") === String(anime.id)) {
+                    refreshDetailModalUI();
+                  }
+                  modal.classList.add("hidden");
+                  modal.style.display = "none";
+                  if (typeof showToast === "function") {
+                    showToast(`Updated to ${anime.title} · ${chosenSeason?.name || ("Season " + (chosenIdx + 1))} (No video deleted) ✓`);
+                  }
+                };
+
+                modal.classList.remove("hidden");
+                modal.style.display = "flex";
+              }
+
+              document.getElementById("v1523CloseSeasonPickerBtn")?.addEventListener("click", () => {
+                const m = document.getElementById("v1523CloudSeasonPickerModal");
+                if (m) { m.classList.add("hidden"); m.style.display = "none"; }
               });
-            }
-            const nListEl = document.getElementById("v1517NotifList");
-            if (nListEl) {
-              new MutationObserver(enhanceNotificationCards).observe(nListEl, { childList: true });
-              enhanceNotificationCards();
-            }
+              document.getElementById("v1523CloudSeasonPickerModal")?.addEventListener("click", (e) => {
+                if (e.target && e.target.id === "v1523CloudSeasonPickerModal") {
+                  e.target.classList.add("hidden");
+                  e.target.style.display = "none";
+                }
+              });
 
-            // Smooth non-blocking spin feedback on ALL Sync buttons across the app
-            document.addEventListener("click", (e) => {
-              const syncBtn = e.target.closest("#v151CloudSyncBtn, #v1517RefreshNotifBtn, #v78SyncAllBtn, [id*='SyncBtn'], [id*='syncBtn']");
-              if (!syncBtn) return;
-              if (syncBtn.id === "v151CloudSyncBtn") window.__v1522ManualCloudSync = true;
-              syncBtn.classList.add("is-v1522-syncing");
-              setTimeout(() => syncBtn.classList.remove("is-v1522-syncing"), 1400);
-            }, true);
+              // Attach 600ms long-press gesture on Cloud Poster Cards (suppresses normal tap if long-press triggered!)
+              const cloudListEl = document.getElementById("v151CloudEpisodesList");
+              if (cloudListEl) {
+                let lpTimer = 0, lpCard = null, lpTriggered = false, lpStartX = 0, lpStartY = 0;
+                const cancelLp = () => {
+                  if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; }
+                  if (lpCard) { lpCard.classList.remove("is-v1523-holding"); lpCard = null; }
+                };
+                cloudListEl.addEventListener("touchstart", (e) => {
+                  const card = e.target.closest("[data-cloud-group-open]");
+                  if (!card || !e.touches?.[0]) return;
+                  lpTriggered = false;
+                  lpCard = card;
+                  lpStartX = e.touches[0].clientX;
+                  lpStartY = e.touches[0].clientY;
+                  lpTimer = setTimeout(() => {
+                    lpTriggered = true;
+                    card.classList.add("is-v1523-holding");
+                    if (typeof window.appleHaptic === "function") window.appleHaptic(18);
+                    const gk = card.getAttribute("data-cloud-group-open") || "";
+                    const ttl = card.querySelector("h3")?.textContent || "";
+                    setTimeout(() => {
+                      card.classList.remove("is-v1523-holding");
+                      openCloudSeasonPickerForGroup(gk, ttl);
+                    }, 90);
+                  }, 600);
+                }, { passive: true });
+                cloudListEl.addEventListener("touchmove", (e) => {
+                  if (!lpTimer || !e.touches?.[0]) return;
+                  if (Math.abs(e.touches[0].clientX - lpStartX) > 12 || Math.abs(e.touches[0].clientY - lpStartY) > 12) cancelLp();
+                }, { passive: true });
+                cloudListEl.addEventListener("touchend", cancelLp, { passive: true });
+                cloudListEl.addEventListener("touchcancel", cancelLp, { passive: true });
+                cloudListEl.addEventListener("click", (e) => {
+                  if (lpTriggered) {
+                    lpTriggered = false;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.stopImmediatePropagation();
+                  }
+                }, true);
+              }
 
-            // 6. STRICTLY HIDE FOOTER ("Wondering What's Beyond?") ON CLOUD & DOWNLOADS TABS
-            function syncFooterTabVisibility() {
-              const cl = document.getElementById("cloudSection");
-              const dl = document.getElementById("downloadsSection");
-              const ft = document.querySelector("footer.v35-footer");
-              if (!ft) return;
-              const hideFt = Boolean((cl && !cl.classList.contains("hidden")) || (dl && !dl.classList.contains("hidden")));
-              ft.style.display = hideFt ? "none" : "";
-            }
-            document.addEventListener("click", (e) => {
-              if (e.target.closest(".nav-tab")) setTimeout(syncFooterTabVisibility, 40);
-            }, true);
-            setInterval(syncFooterTabVisibility, 1200);
+              // 4. Clean single Hero Banner Random auto-advance (NEVER freezes after scroll, ZERO body observers!)
+              let heroPauseUntil = 0;
+              document.addEventListener("touchstart", (e) => {
+                if (e.target && e.target.closest("#v99HeroStage")) heroPauseUntil = Date.now() + 4500;
+              }, { passive: true });
+              setInterval(() => {
+                try {
+                  if (document.hidden || window.__v1523IsUploading || Date.now() < heroPauseUntil) return;
+                  const onHome = (typeof activeNav === "undefined" || activeNav === "HOME");
+                  if (!onHome) return;
+                  if ((window.scrollY || 0) > 420) return;
+                  const anyModal = ["detailModal","mobileSearchOverlay","topSettingsPopover","topNotifPopover","heroCustomModal"].some(id => {
+                    const el = document.getElementById(id);
+                    return el && !el.classList.contains("hidden");
+                  });
+                  if (anyModal) return;
+                  if (typeof heroSpotlightMode !== "undefined" && heroSpotlightMode !== "RANDOM") return;
+                  if (typeof window.__v1489AdvanceRandomSlide === "function") {
+                    window.__v1489AdvanceRandomSlide();
+                  } else if (typeof HERO_SLIDES !== "undefined" && HERO_SLIDES.length > 1 && typeof renderHeroSpotlight === "function") {
+                    window.currentHeroIdx = ((Number(window.currentHeroIdx) || 0) + 1) % HERO_SLIDES.length;
+                    renderHeroSpotlight();
+                  }
+                } catch (_) {}
+              }, 6500);
 
-            // 7. Search keyboard cleanup + crisp SVG icons on Delete buttons + Mini-Player state
-            document.documentElement.style.removeProperty("--v152-vv-h");
-            const delConfirmBtn = document.getElementById("v1517DelConfirmBtn");
-            if (delConfirmBtn && !delConfirmBtn.querySelector("svg")) {
-              delConfirmBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg><span>Delete Permanently</span>';
-            }
-            const delCancelBtn = document.getElementById("v1517DelCancelBtn");
-            if (delCancelBtn && !delCancelBtn.querySelector("svg")) {
-              delCancelBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Cancel</span>';
-            }
-            setInterval(() => {
-              const mini = document.getElementById("ytMiniPlayerBar");
-              document.body.classList.toggle("has-mini-player", Boolean(mini && !mini.classList.contains("hidden") && mini.offsetHeight > 20));
-            }, 600);
-          })();
-          </script>
+              // 5. Auto-fetch missing Cloud anime posters (one-shot when Cloud tab is opened)
+              const _cloudPosterDone = new Set();
+              async function autoFixMissingCloudPosters() {
+                const list = document.getElementById("v151CloudEpisodesList");
+                if (!list) return;
+                const cards = list.querySelectorAll("[data-cloud-group-open]");
+                let updatedAny = false;
+                for (const card of cards) {
+                  if (card.querySelector("img[src^='http']")) continue;
+                  const rawTitle = (card.querySelector("h3")?.textContent || "").trim();
+                  if (!rawTitle || _cloudPosterDone.has(rawTitle.toLowerCase())) continue;
+                  _cloudPosterDone.add(rawTitle.toLowerCase());
+                  try {
+                    const q = `query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ id idMal title{english romaji} coverImage{extraLarge large} bannerImage episodes averageScore seasonYear format genres description(asHtml:false) } }`;
+                    const r = await fetch("https://graphql.anilist.co", {
+                      method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+                      body: JSON.stringify({ query: q, variables: { s: rawTitle } })
+                    });
+                    if (!r.ok) continue;
+                    const m = (await r.json())?.data?.Media;
+                    const poster = m?.coverImage?.extraLarge || m?.coverImage?.large || "";
+                    if (m && poster && typeof ensureAnimeInLibrary === "function") {
+                      ensureAnimeInLibrary({
+                        anilistId: Number(m.id) || 0, malId: Number(m.idMal) || 0,
+                        title: m.title?.english || m.title?.romaji || rawTitle, romaji: m.title?.romaji || "",
+                        poster, altPoster: poster, banner: m.bannerImage || "",
+                        synopsis: String(m.description || "").replace(/<[^>]+>/g, " ").trim().slice(0, 300),
+                        episodes: Math.max(1, Number(m.episodes) || 12),
+                        score: m.averageScore ? (m.averageScore / 10).toFixed(1) : "7.8",
+                        year: m.seasonYear || "", format: m.format || "TV",
+                        genres: Array.isArray(m.genres) && m.genres.length ? m.genres : ["Mystery"], status: "Unwatched"
+                      });
+                      updatedAny = true;
+                    }
+                  } catch (_) {}
+                }
+                if (updatedAny) {
+                  if (typeof saveState === "function") saveState();
+                  if (typeof window.__v151RenderCloudSection === "function") window.__v151RenderCloudSection();
+                }
+              }
+              document.addEventListener("click", (e) => {
+                if (e.target.closest('.nav-tab[data-nav="CLOUD"]')) setTimeout(autoFixMissingCloudPosters, 400);
+              }, true);
+
+              // 6. Daily Live Trailers fetcher (idle once per day)
+              setTimeout(async () => {
+                if (window.__v1523IsUploading) return;
+                const todayKey = "bitanime_v1523_daily_trailers_" + new Date().toISOString().slice(0, 10);
+                try {
+                  const cached = JSON.parse(localStorage.getItem(todayKey) || "null");
+                  if (Array.isArray(cached) && cached.length >= 4) {
+                    window.__v1523LiveDailyTrailers = cached;
+                    if (typeof renderTrendingShowcase === "function") renderTrendingShowcase();
+                    return;
+                  }
+                  const q = `query{ Page(page:1,perPage:16){ media(type:ANIME,status_in:[RELEASING,NOT_YET_RELEASED],isAdult:false,sort:[TRENDING_DESC,POPULARITY_DESC]){ title{english romaji} trailer{id site} seasonYear } } }`;
+                  const r = await fetch("https://graphql.anilist.co", {
+                    method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+                    body: JSON.stringify({ query: q })
+                  });
+                  if (!r.ok) return;
+                  const items = ((await r.json())?.data?.Page?.media || [])
+                    .filter(m => m?.trailer?.site === "youtube" && m?.trailer?.id)
+                    .slice(0, 10)
+                    .map(m => ({ title: m.title?.english || m.title?.romaji || "New Anime", sub: `Live ${m.seasonYear || ""} Official PV`, tag: "TODAY", dur: "1:30", ytId: m.trailer.id, preferNative: false }));
+                  if (items.length) {
+                    window.__v1523LiveDailyTrailers = items;
+                    try { localStorage.setItem(todayKey, JSON.stringify(items)); } catch (_) {}
+                    if (typeof renderTrendingShowcase === "function") renderTrendingShowcase();
+                  }
+                } catch (_) {}
+              }, 3800);
+
+              // 7. Smooth Sync Spin Feedback + Notification Per-Item X + Crisp Delete Icons
+              document.addEventListener("click", (e) => {
+                const syncBtn = e.target.closest("#v151CloudSyncBtn, #v1517RefreshNotifBtn, #v78SyncAllBtn, [id*='SyncBtn'], [id*='syncBtn']");
+                if (!syncBtn) return;
+                if (syncBtn.id === "v151CloudSyncBtn") window.__v1523ManualCloudSync = true;
+                syncBtn.classList.add("is-v1523-syncing");
+                setTimeout(() => syncBtn.classList.remove("is-v1523-syncing"), 1300);
+              }, true);
+
+              const delConfirmBtn = document.getElementById("v1517DelConfirmBtn");
+              if (delConfirmBtn && !delConfirmBtn.querySelector("svg")) {
+                delConfirmBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg><span>Delete Permanently</span>';
+              }
+              const delCancelBtn = document.getElementById("v1517DelCancelBtn");
+              if (delCancelBtn && !delCancelBtn.querySelector("svg")) {
+                delCancelBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Cancel</span>';
+              }
+              document.documentElement.style.removeProperty("--v152-vv-h");
+            })();
+            </script>
           </body>"""
 
-          if "v1522AuthoritativeFixCss" not in html:
-              html = html.replace("</body>", v1522_master, 1)
+          if "v1523MasterZeroLagCss" not in html:
+              html = html.replace("</body>", v1523_master, 1)
 
           html_p.write_text(html, encoding="utf-8")
 
@@ -1207,12 +1443,13 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.2 (Build 196)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.3 (Build 197)!")
           PY
 
           test -s android/app/build.gradle
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
-          grep -Fq 'v1522AuthoritativeFixCss' android/app/src/main/assets/public/index.html
+          grep -Fq 'v1523MasterZeroLagCss' android/app/src/main/assets/public/index.html
+          grep -Fq 'v1523CloudSeasonPickerModal' android/app/src/main/assets/public/index.html
           grep -Fq 'prepareForNewEpisode' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
           grep -Fq 'streamPrepPool' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
@@ -1245,7 +1482,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -F "package: name='com.bitanime.pro' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'"
           cp "$DEBUG_APK" "dist-apks/BitAnime-Pro-v${VERSION_NAME}-Debug.apk"
 
-          # 2. Build & verify Signed Release APK with verified private key check & fallback
+          # 2. Build & verify Signed Release APK (with clean /tmp/keycheck.p12 & KEYSTORE_PASSWORD fallback)
           IS_TAG_RELEASE=false
           if [[ "${GITHUB_REF:-}" == refs/tags/v* ]] || [[ "${{ github.event.inputs.publish_release }}" == "true" ]]; then
             IS_TAG_RELEASE=true
@@ -1386,7 +1623,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.2 (Build 196): Zero background EP overlap on episode switch, removed top upload bar & Skip +85s, redesigned accurate Cloud progress bar & auto-poster fetch, daily live Trailers, first-paint 6-tab dock & Hero lock, self-healing Random Hero, per-item Notification X & 60fps Trailers/Seasonal scroll"
+              "BitAnime Pro v152.3 (Build 197): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -1450,7 +1687,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_2_CHANGELOG.md"
+          NOTES_FILE="docs/V152_3_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

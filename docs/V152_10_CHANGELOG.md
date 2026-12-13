@@ -1,14 +1,14 @@
 # BitAnime Pro v152.10 (Build 204)
 
-## Fixed Cloud reconnect after app restart
+## Persistent Google Drive account and reconnect
 
-- The reconnect fast-path previously required both `drive.file` and `drive.readonly` grants before reusing a previously connected Google account.
-- It now reuses the saved account when **either** permission is still granted, refreshes connection status and storage quota, and restarts Cloud sync.
-- `drive.readonly` remains optional for discovering older Drive videos; it is not required to keep the existing `drive.file` connection active.
-- Combined-scope token retrieval remains available when read-only access is granted, with the existing `drive.file` token fallback retained.
+- Saves the connected Google account email in SharedPreferences using `KEY_SAVED_GOOGLE_EMAIL`, so the account can be recovered after the app process closes or is restarted.
+- Uses `resolveAndroidAccountStatic` to restore the Android Google account from the saved email when the in-memory or Google Sign-In account object is unavailable.
+- Attempts automatic `silentSignIn()` during startup and again from `MainActivity.onResume()`, restoring the saved connection and refreshing Cloud state.
+- Uses a two-stage `connectDrive()`: first attempts silent token recovery; when interactive authorization is needed, falls back to the safe `drive.file` sign-in intent through `launchSafeGoogleSignInIntent` if the broader sign-in is rejected or cancelled.
 
-## Configuration safety
+## Cloud library and deletion fixes
 
-- No Google Cloud OAuth client settings were changed.
-- No GitHub signing secrets or release keystore were changed or recreated.
-- The source ZIP in the repository root was left untouched.
+- Retains the v152.9 anime-video-only Cloud filter, which limits the Cloud episode list to video files and excludes unrelated non-video files.
+- Retains the v152.9 Permanent Delete handling, including the fallback Drive trash update when a direct delete is rejected.
+

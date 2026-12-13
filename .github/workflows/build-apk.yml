@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.11 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.10 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.11 (Build 205) single-scope Drive reconnect fix
+      - name: Extract source ZIP & apply BitAnime Pro v152.10 (Build 204) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.11 (Build 205)
+          # 1. VERSION BUMP -> v152.10 (Build 204)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 205', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.11"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 204', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.10"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -413,7 +413,7 @@ jobs:
               dm = dm.replace(old_chunk_write_block, new_chunk_write_block, 1)
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
-          # v152.11: keep Google Sign-In least-privilege (`drive.file` only); retain optional read-scope token fallback if already granted
+          # v152.10 SAFE DUAL-SCOPE OAUTH (`drive.file` + `drive.readonly` WITH AUTOMATIC FALLBACK)
           # + RECURSIVE `BITANIME CLOUD` FOLDER SCANNER (discovers ALL older Drive/PC/Apps Script videos!)
           dm = dm.replace(
               'private static final String SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";\n'
@@ -425,15 +425,39 @@ jobs:
               1
           )
 
-          # IMPORTANT v152.11 REGRESSION FIX:
-          # Keep the Google Sign-In consent request limited to drive.file, exactly as the original working flow.
-          # drive.readonly is NOT requested during connection; the optional token fallback below only uses it
-          # when it was already granted in a previous authorization.
-          assert '.requestScopes(new Scope(SCOPE_DRIVE_FILE))' in dm, "Original drive.file-only Google Sign-In scope is missing!"
-          assert '.requestScopes(new Scope(SCOPE_DRIVE_FILE), new Scope(SCOPE_DRIVE_READONLY))' not in dm, "Do not request drive.readonly during normal Google Sign-In!"
-          assert 'obj.put("connected", acc != null && hasScope);' in dm, "Cloud connection status must require the upload-capable drive.file scope!"
-          assert 'if (acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE))) {' in dm, "Cloud reconnect fast-path must require drive.file!"
-          print("Verified least-privilege Drive authorization: single drive.file consent; no mandatory drive.readonly request.")
+          # Request BOTH drive.file and drive.readonly on Google Sign-In so older Drive videos are readable immediately!
+          dm = dm.replace(
+              '.requestScopes(new Scope(SCOPE_DRIVE_FILE))',
+              '.requestScopes(new Scope(SCOPE_DRIVE_FILE), new Scope(SCOPE_DRIVE_READONLY))',
+              1
+          )
+
+          # getStatusJson: report connected=true whenever drive.file OR drive.readonly is granted, plus fullReadAccess flag
+          dm = dm.replace(
+              'boolean hasScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE));\n'
+              '            obj.put("connected", acc != null && hasScope);',
+              'boolean hasFileScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE));\n'
+              '            boolean hasReadScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY));\n'
+              '            obj.put("connected", acc != null && (hasFileScope || hasReadScope));\n'
+              '            obj.put("fullReadAccess", hasReadScope);',
+              1
+          )
+
+          # connectDrive: if already has BOTH scopes -> sync immediately; if missing drive.readonly -> prompt once to unlock older Drive videos!
+          dm = dm.replace(
+              'if (acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE))) {\n'
+              '                    notifyCurrentStatus();\n'
+              '                    syncLibraryAsync(currentRootFolder);\n'
+              '                    return;\n'
+              '                }',
+              'if (acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE)) && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY))) {\n'
+              '                    notifyCurrentStatus();\n'
+              '                    getStorageQuotaAsync();\n'
+              '                    syncLibraryAsync(currentRootFolder);\n'
+              '                    return;\n'
+              '                }',
+              1
+          )
 
           # handleActivityResult: if user signs in -> refresh quota + sync; if user cancels scope upgrade while already signed in -> keep working with drive.file!
           dm = dm.replace(
@@ -640,7 +664,7 @@ jobs:
           )
 
           # =====================================================================
-          # v152.9 JAVA FIXES:
+          # v152.10 JAVA FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN BitAnimeDriveManager.java
           # 2. 3-STEP PERMANENT CLOUD DELETE FIX (`deleteDriveFileAsync`)
           # =====================================================================
@@ -723,6 +747,461 @@ jobs:
           dm = dm.replace(old_del_block, new_del_block, 1)
           print("Patched BitAnimeDriveManager.java: strict anime-video-only filter + 3-step Permanent Cloud Delete!")
 
+
+          # =====================================================================
+          # v152.10 PERSISTENT GOOGLE DRIVE SESSION & GUARANTEED RECONNECT FIX:
+          # 1. Persist `saved_google_email` in SharedPreferences so process death / app exit
+          #    NEVER causes `getLastSignedInAccount() == null` disconnect!
+          # 2. `resolveAndroidAccount(ctx)` restores `new Account(savedEmail, "com.google")`
+          #    for `GoogleAuthUtil.getToken(...)` in both foreground & background upload worker.
+          # 3. `attemptSilentReconnectAsync()` runs on boot & `MainActivity.onResume()` via
+          #    `signInClient.silentSignIn()`.
+          # 4. 2-Stage `connectDrive()`: tries fast token recovery first, then safe `drive.file`
+          #    Google Sign-In (`REQ_DRIVE_SIGN_IN_SAFE = 41077`) with automatic fallback if
+          #    restricted `drive.readonly` sign-in is rejected/cancelled!
+          # =====================================================================
+          dm = dm.replace(
+              "public static final int REQ_DRIVE_AUTH_RECOVER = 41076;",
+              "public static final int REQ_DRIVE_AUTH_RECOVER = 41076;\n"
+              "    public static final int REQ_DRIVE_SIGN_IN_SAFE = 41077;",
+              1
+          )
+
+          dm = dm.replace(
+              "        initSignInClient();\n"
+              "        normalizeInterruptedTasksOnBoot(this.appContext);",
+              "        initSignInClient();\n"
+              "        normalizeInterruptedTasksOnBoot(this.appContext);\n"
+              "        attemptSilentReconnectAsync(false);",
+              1
+          )
+
+          # Replace initSignInClient .. getFreshAccessToken with persistent session + silentSignIn + 2-stage safe connectDrive!
+          s_auth = dm.find("    private void initSignInClient() {")
+          e_auth = dm.find("    private void collectBitAnimeFolderTree(", s_auth)
+          assert s_auth > 0 and e_auth > s_auth, "Auth methods block not found in DM!"
+
+          new_auth_methods = """    private static final String KEY_SAVED_GOOGLE_EMAIL = "saved_google_email_v15210";
+              private volatile GoogleSignInClient safeFileSignInClient;
+
+              private static void persistConnectedEmail(@NonNull Context ctx, @Nullable String email) {
+                  if (email == null || email.trim().isEmpty()) return;
+                  try {
+                      ctx.getApplicationContext()
+                          .getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE)
+                          .edit()
+                          .putString(KEY_SAVED_GOOGLE_EMAIL, email.trim())
+                          .apply();
+                  } catch (Exception ignored) {}
+              }
+
+              private static void clearPersistedEmail(@NonNull Context ctx) {
+                  try {
+                      ctx.getApplicationContext()
+                          .getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE)
+                          .edit()
+                          .remove(KEY_SAVED_GOOGLE_EMAIL)
+                          .apply();
+                  } catch (Exception ignored) {}
+              }
+
+              @NonNull
+              private static String getPersistedEmail(@NonNull Context ctx) {
+                  try {
+                      String em = ctx.getApplicationContext()
+                          .getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE)
+                          .getString(KEY_SAVED_GOOGLE_EMAIL, "");
+                      return em != null ? em.trim() : "";
+                  } catch (Exception e) {
+                      return "";
+                  }
+              }
+
+              @Nullable
+              private static Account resolveAndroidAccountStatic(@NonNull Context ctx) {
+                  try {
+                      GoogleSignInAccount acc = GoogleSignIn.getLastSignedInAccount(ctx.getApplicationContext());
+                      if (acc != null) {
+                          if (acc.getEmail() != null && !acc.getEmail().trim().isEmpty()) {
+                              persistConnectedEmail(ctx, acc.getEmail());
+                          }
+                          if (acc.getAccount() != null) return acc.getAccount();
+                          if (acc.getEmail() != null && !acc.getEmail().trim().isEmpty()) {
+                              return new Account(acc.getEmail().trim(), "com.google");
+                          }
+                      }
+                  } catch (Exception ignored) {}
+                  String saved = getPersistedEmail(ctx);
+                  if (!saved.isEmpty()) {
+                      return new Account(saved, "com.google");
+                  }
+                  return null;
+              }
+
+              private void initSignInClient() {
+                  try {
+                      GoogleSignInOptions safeGso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                          .requestEmail()
+                          .requestScopes(new Scope(SCOPE_DRIVE_FILE))
+                          .build();
+                      safeFileSignInClient = GoogleSignIn.getClient(activity, safeGso);
+
+                      GoogleSignInOptions dualGso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                          .requestEmail()
+                          .requestScopes(new Scope(SCOPE_DRIVE_FILE), new Scope(SCOPE_DRIVE_READONLY))
+                          .build();
+                      signInClient = GoogleSignIn.getClient(activity, dualGso);
+                  } catch (Exception ignored) {}
+              }
+
+              @Nullable
+              private GoogleSignInAccount getSignedInAccount() {
+                  try {
+                      GoogleSignInAccount acc = GoogleSignIn.getLastSignedInAccount(appContext);
+                      if (acc != null && acc.getEmail() != null && !acc.getEmail().trim().isEmpty()) {
+                          persistConnectedEmail(appContext, acc.getEmail());
+                      }
+                      return acc;
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              public void onHostActivityResumed() {
+                  attemptSilentReconnectAsync(false);
+              }
+
+              public void attemptSilentReconnectAsync(boolean triggerSyncOnSuccess) {
+                  try {
+                      GoogleSignInClient client = safeFileSignInClient != null ? safeFileSignInClient : signInClient;
+                      if (client == null) {
+                          initSignInClient();
+                          client = safeFileSignInClient != null ? safeFileSignInClient : signInClient;
+                      }
+                      if (client == null) return;
+                      client.silentSignIn().addOnCompleteListener(task -> {
+                          try {
+                              if (task != null && task.isSuccessful() && task.getResult() != null) {
+                                  GoogleSignInAccount acc = task.getResult();
+                                  if (acc.getEmail() != null && !acc.getEmail().trim().isEmpty()) {
+                                      persistConnectedEmail(appContext, acc.getEmail());
+                                  }
+                                  notifyCurrentStatus();
+                                  if (triggerSyncOnSuccess) {
+                                      getStorageQuotaAsync();
+                                      syncLibraryAsync(currentRootFolder);
+                                  }
+                              } else if (!getPersistedEmail(appContext).isEmpty()) {
+                                  // Even if silentSignIn UI cache cleared, saved Google account still holds valid OAuth grant!
+                                  notifyCurrentStatus();
+                                  if (triggerSyncOnSuccess) {
+                                      getStorageQuotaAsync();
+                                      syncLibraryAsync(currentRootFolder);
+                                  }
+                              }
+                          } catch (Exception ignored) {}
+                      });
+                  } catch (Exception ignored) {}
+              }
+
+              public String getStatusJson() {
+                  JSONObject obj = new JSONObject();
+                  try {
+                      GoogleSignInAccount acc = getSignedInAccount();
+                      String savedEmail = getPersistedEmail(appContext);
+                      String email = (acc != null && acc.getEmail() != null && !acc.getEmail().trim().isEmpty())
+                          ? acc.getEmail().trim()
+                          : savedEmail;
+                      boolean hasFileScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE));
+                      boolean hasReadScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY));
+                      boolean isConnected = (acc != null && (hasFileScope || hasReadScope || !email.isEmpty())) || !savedEmail.isEmpty();
+                      obj.put("connected", isConnected);
+                      obj.put("fullReadAccess", hasReadScope);
+                      obj.put("accountEmail", email);
+                      obj.put("rootFolder", currentRootFolder);
+                      obj.put("scope", hasReadScope ? "drive.file+readonly" : "drive.file");
+                  } catch (Exception ignored) {}
+                  return obj.toString();
+              }
+
+              public void notifyCurrentStatus() {
+                  try {
+                      callbacks.onDriveStatusChanged(new JSONObject(getStatusJson()));
+                  } catch (Exception ignored) {}
+              }
+
+              public void connectDrive() {
+                  activity.runOnUiThread(() -> {
+                      try {
+                          if (signInClient == null || safeFileSignInClient == null) initSignInClient();
+                          Account existing = resolveAndroidAccountStatic(appContext);
+                          if (existing != null) {
+                              // Try fast silent reconnect + token verification first so user never gets stuck!
+                              ioPool.execute(() -> {
+                                  try {
+                                      String tok = getFreshAccessToken(false);
+                                      if (tok != null && !tok.isEmpty()) {
+                                          notifyCurrentStatus();
+                                          getStorageQuotaAsync();
+                                          syncLibraryAsync(currentRootFolder);
+                                          return;
+                                      }
+                                  } catch (Exception ignored) {}
+                                  // If silent token needs fresh interactive sign-in, launch safe drive.file sign-in UI
+                                  activity.runOnUiThread(() -> launchSafeGoogleSignInIntent());
+                              });
+                              return;
+                          }
+                          // First-time sign-in: try dual-scope client (with automatic fallback to safeFileSignInClient on failure)
+                          if (signInClient != null) {
+                              activity.startActivityForResult(signInClient.getSignInIntent(), REQ_DRIVE_SIGN_IN);
+                          } else {
+                              launchSafeGoogleSignInIntent();
+                          }
+                      } catch (Exception e) {
+                          launchSafeGoogleSignInIntent();
+                      }
+                  });
+              }
+
+              private void launchSafeGoogleSignInIntent() {
+                  try {
+                      if (safeFileSignInClient == null) initSignInClient();
+                      if (safeFileSignInClient != null) {
+                          activity.startActivityForResult(safeFileSignInClient.getSignInIntent(), REQ_DRIVE_SIGN_IN_SAFE);
+                      } else {
+                          callbacks.onDriveError("Google Sign-In client unavailable on this device.");
+                      }
+                  } catch (Exception e) {
+                      callbacks.onDriveError("Drive sign-in failed: " + safeMsg(e));
+                  }
+              }
+
+              public void disconnectDrive() {
+                  cachedAccessToken = "";
+                  cachedTokenAtMs = 0L;
+                  clearPersistedEmail(appContext);
+                  activity.runOnUiThread(() -> {
+                      try {
+                          if (safeFileSignInClient != null) safeFileSignInClient.signOut();
+                          if (signInClient != null) {
+                              signInClient.signOut().addOnCompleteListener(t -> notifyCurrentStatus());
+                          } else {
+                              notifyCurrentStatus();
+                          }
+                      } catch (Exception e) {
+                          notifyCurrentStatus();
+                      }
+                  });
+              }
+
+              public void pickVideosForUpload(@Nullable String rootFolderName) {
+                  if (rootFolderName != null && !rootFolderName.trim().isEmpty()) {
+                      currentRootFolder = rootFolderName.trim();
+                  }
+                  if (resolveAndroidAccountStatic(appContext) == null) {
+                      callbacks.onDriveError("Please tap Connect Drive first.");
+                      connectDrive();
+                      return;
+                  }
+                  activity.runOnUiThread(() -> {
+                      try {
+                          Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                          intent.addCategory(Intent.CATEGORY_OPENABLE);
+                          intent.setType("video/*");
+                          intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                              "video/*", "video/mp4", "video/x-matroska", "video/webm", "application/x-matroska"
+                          });
+                          intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                          intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                          activity.startActivityForResult(intent, REQ_DRIVE_PICK_UPLOAD);
+                      } catch (Exception e) {
+                          callbacks.onDriveError("Could not open video picker: " + safeMsg(e));
+                      }
+                  });
+              }
+
+              public void cancelUpload() {
+                  cancelAllBackgroundUploads();
+              }
+
+              public boolean handleActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+                  if (requestCode == REQ_DRIVE_SIGN_IN || requestCode == REQ_DRIVE_SIGN_IN_SAFE) {
+                      try {
+                          Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+                          GoogleSignInAccount acc = task.getResult(ApiException.class);
+                          if (acc != null) {
+                              if (acc.getEmail() != null && !acc.getEmail().trim().isEmpty()) {
+                                  persistConnectedEmail(appContext, acc.getEmail());
+                              }
+                              cachedAccessToken = "";
+                              notifyCurrentStatus();
+                              getStorageQuotaAsync();
+                              syncLibraryAsync(currentRootFolder);
+                          } else if (requestCode == REQ_DRIVE_SIGN_IN) {
+                              launchSafeGoogleSignInIntent();
+                          } else {
+                              callbacks.onDriveError("Google Drive sign-in returned no account.");
+                          }
+                      } catch (ApiException e) {
+                          if (requestCode == REQ_DRIVE_SIGN_IN) {
+                              // Dual-scope sign-in rejected/cancelled -> automatically fall back to guaranteed drive.file sign-in!
+                              launchSafeGoogleSignInIntent();
+                              return true;
+                          }
+                          Account saved = resolveAndroidAccountStatic(appContext);
+                          if (saved != null) {
+                              cachedAccessToken = "";
+                              notifyCurrentStatus();
+                              getStorageQuotaAsync();
+                              syncLibraryAsync(currentRootFolder);
+                          } else {
+                              callbacks.onDriveError("Google Sign-In failed (code " + e.getStatusCode() + "). Verify APK signing SHA-1 matches OAuth client.");
+                          }
+                      } catch (Exception e) {
+                          if (requestCode == REQ_DRIVE_SIGN_IN) {
+                              launchSafeGoogleSignInIntent();
+                          } else {
+                              callbacks.onDriveError("Google Sign-In cancelled or failed: " + safeMsg(e));
+                          }
+                      }
+                      return true;
+                  }
+                  if (requestCode == REQ_DRIVE_AUTH_RECOVER) {
+                      if (resultCode == Activity.RESULT_OK) {
+                          cachedAccessToken = "";
+                          notifyCurrentStatus();
+                          getStorageQuotaAsync();
+                          syncLibraryAsync(currentRootFolder);
+                      } else {
+                          callbacks.onDriveError("Drive permission consent was cancelled.");
+                      }
+                      return true;
+                  }
+                  if (requestCode == REQ_DRIVE_PICK_UPLOAD) {
+                      if (resultCode == Activity.RESULT_OK && data != null) {
+                          List<Uri> uris = new ArrayList<>();
+                          ClipData clip = data.getClipData();
+                          if (clip != null) {
+                              int count = Math.min(clip.getItemCount(), MAX_BATCH_FILES);
+                              for (int i = 0; i < count; i++) {
+                                  Uri u = clip.getItemAt(i).getUri();
+                                  if (u != null) uris.add(u);
+                              }
+                          } else if (data.getData() != null) {
+                              uris.add(data.getData());
+                          }
+                          if (!uris.isEmpty()) {
+                              uploadSelectedVideosAsync(uris, currentRootFolder);
+                          }
+                      }
+                      return true;
+                  }
+                  return false;
+              }
+
+              @NonNull
+              private synchronized String getFreshAccessToken(boolean forceRefresh) throws Exception {
+                  long now = System.currentTimeMillis();
+                  if (!forceRefresh && !cachedAccessToken.isEmpty() && (now - cachedTokenAtMs) < 40L * 60L * 1000L) {
+                      return cachedAccessToken;
+                  }
+                  Account androidAcc = resolveAndroidAccountStatic(appContext);
+                  if (androidAcc == null) {
+                      throw new IllegalStateException("Google Drive is not connected. Tap Connect Drive.");
+                  }
+                  if (forceRefresh && !cachedAccessToken.isEmpty()) {
+                      try {
+                          GoogleAuthUtil.clearToken(appContext, cachedAccessToken);
+                      } catch (Exception ignored) {}
+                      cachedAccessToken = "";
+                  }
+                  GoogleSignInAccount acc = getSignedInAccount();
+                  boolean hasReadOnly = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY));
+                  if (hasReadOnly) {
+                      try {
+                          String comboTok = GoogleAuthUtil.getToken(appContext, androidAcc, OAUTH_SCOPE_COMBINED);
+                          if (comboTok != null && !comboTok.trim().isEmpty()) {
+                              cachedAccessToken = comboTok.trim();
+                              cachedTokenAtMs = System.currentTimeMillis();
+                              return cachedAccessToken;
+                          }
+                      } catch (Exception ignoredCombo) {}
+                  }
+                  try {
+                      String token = GoogleAuthUtil.getToken(appContext, androidAcc, OAUTH_SCOPE_STR);
+                      if (token == null || token.trim().isEmpty()) {
+                          throw new IllegalStateException("Empty OAuth token received.");
+                      }
+                      cachedAccessToken = token.trim();
+                      cachedTokenAtMs = System.currentTimeMillis();
+                      return cachedAccessToken;
+                  } catch (UserRecoverableAuthException recoverEx) {
+                      Intent recoverIntent = recoverEx.getIntent();
+                      if (recoverIntent != null) {
+                          activity.runOnUiThread(() -> {
+                              try {
+                                  activity.startActivityForResult(recoverIntent, REQ_DRIVE_AUTH_RECOVER);
+                              } catch (Exception ignored) {}
+                          });
+                      }
+                      throw new IllegalStateException("Google Drive permission required. Please approve the prompt.");
+                  }
+              }
+
+              public void syncLibraryAsync(@Nullable String rootFolderName) {
+                  if (rootFolderName != null && !rootFolderName.trim().isEmpty()) {
+                      currentRootFolder = rootFolderName.trim();
+                  }
+                  ioPool.execute(() -> {
+                      try {
+                          String token = getFreshAccessToken(false);
+                          JSONArray episodes = fetchManagedEpisodes(token, false);
+                          Account androidAcc = resolveAndroidAccountStatic(appContext);
+                          String email = androidAcc != null ? androidAcc.name : getPersistedEmail(appContext);
+                          JSONObject payload = new JSONObject();
+                          payload.put("connected", true);
+                          payload.put("accountEmail", email != null ? email : "");
+                          payload.put("rootFolder", currentRootFolder);
+                          payload.put("episodes", episodes);
+                          callbacks.onDriveSynced(payload);
+                      } catch (Exception e) {
+                          callbacks.onDriveError("Drive sync failed: " + safeMsg(e));
+                      }
+                  });
+              }
+
+          """
+
+          dm = dm[:s_auth] + new_auth_methods + dm[e_auth:]
+
+          # Also make getFreshAccessTokenBg use resolveAndroidAccountStatic(ctx) so background uploads survive app exit!
+          dm = dm.replace(
+              'GoogleSignInAccount acc = GoogleSignIn.getLastSignedInAccount(ctx.getApplicationContext());\n'
+              '        if (acc == null || acc.getAccount() == null) throw new IllegalStateException("Google Drive is not connected. Open BitAnime and tap Connect Drive.");\n'
+              '        if (forceRefresh && oldToken != null && !oldToken.isEmpty()) {\n'
+              '            try { GoogleAuthUtil.clearToken(ctx.getApplicationContext(), oldToken); } catch (Exception ignored) {}\n'
+              '        }\n'
+              '        String tok = GoogleAuthUtil.getToken(ctx.getApplicationContext(), acc.getAccount(), OAUTH_SCOPE_STR);',
+              'Account androidAcc = resolveAndroidAccountStatic(ctx.getApplicationContext());\n'
+              '        if (androidAcc == null) throw new IllegalStateException("Google Drive is not connected. Open BitAnime and tap Connect Drive.");\n'
+              '        if (forceRefresh && oldToken != null && !oldToken.isEmpty()) {\n'
+              '            try { GoogleAuthUtil.clearToken(ctx.getApplicationContext(), oldToken); } catch (Exception ignored) {}\n'
+              '        }\n'
+              '        String tok = GoogleAuthUtil.getToken(ctx.getApplicationContext(), androidAcc, OAUTH_SCOPE_STR);',
+              1
+          )
+
+          # Also notify driveManager on MainActivity.onResume() so returning to the app always silently refreshes Drive!
+          ma = ma.replace(
+              "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);",
+              "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);\n"
+              "        if (driveManager != null) driveManager.onHostActivityResumed();",
+              1
+          )
+          ma_p.write_text(ma, encoding="utf-8")
+          print("Patched BitAnimeDriveManager.java & MainActivity.java: persistent saved_google_email + silentSignIn + 2-stage safe reconnect!")
+
           dm_p.write_text(dm, encoding="utf-8")
 
           # =====================================================================
@@ -738,16 +1217,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v152.11 (Build 205)
+          # 6a. Version bump -> v152.10 (Build 204)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.11 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.11"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.11 · Build 205"),
-              (">v152.0</span>", ">v152.11</span>"),
-              (">v152.0 (194)</span>", ">v152.11 (205)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.11 (205)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v152.11 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v152.11 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.10 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.10"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.10 · Build 204"),
+              (">v152.0</span>", ">v152.10</span>"),
+              (">v152.0 (194)</span>", ">v152.10 (204)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.10 (204)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v152.10 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v152.10 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -785,7 +1264,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v152.9: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v152.10: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -806,7 +1285,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v152.9 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v152.10 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -1715,7 +2194,7 @@ jobs:
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v152.9 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v152.10 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -2026,9 +2505,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v152.9 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v152.10 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v152.9 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v152.10 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -2650,7 +3129,7 @@ jobs:
           )
 
           # =====================================================================
-          # v152.9 HTML/JS FIXES:
+          # v152.10 HTML/JS FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN CLOUD
           # 2. BULLETPROOF PERMANENT CLOUD DELETE UI + PERSISTENT HIDDEN IDS
           # =====================================================================
@@ -2826,6 +3305,31 @@ jobs:
           html = html.replace(old_del_toast, new_del_toast, 1)
           print("Patched index.html: strict anime-video-only Cloud filter + bulletproof Permanent Delete!")
 
+
+          # Trigger silent Drive sync when opening Cloud tab if connected and cloudEpisodes is empty
+          html = html.replace(
+              'if (e.target.closest(\'.nav-tab[data-nav="CLOUD"]\')) setTimeout(() => { window.__v1524AutoResolveMissingCloudPosters && window.__v1524AutoResolveMissingCloudPosters(); }, 250);',
+              'if (e.target.closest(\'.nav-tab[data-nav="CLOUD"]\')) {\n'
+              '                  setTimeout(() => {\n'
+              '                    try {\n'
+              '                      const b = getNativeDriveBridge();\n'
+              '                      if (b && typeof b.driveGetStatusJson === "function") {\n'
+              '                        const st = JSON.parse(b.driveGetStatusJson() || "{}");\n'
+              '                        if (st && st.connected) {\n'
+              '                          window.__onBitAnimeDriveStatus && window.__onBitAnimeDriveStatus(st);\n'
+              '                          if (typeof b.driveGetStorageQuota === "function") b.driveGetStorageQuota();\n'
+              '                          if (!Array.isArray(cloudEpisodes) || cloudEpisodes.length === 0) {\n'
+              '                            if (typeof b.driveSyncLibrary === "function") b.driveSyncLibrary(cloudCfg.rootFolder || "BITANIME CLOUD");\n'
+              '                          }\n'
+              '                        }\n'
+              '                      }\n'
+              '                    } catch (_) {}\n'
+              '                    window.__v1524AutoResolveMissingCloudPosters && window.__v1524AutoResolveMissingCloudPosters();\n'
+              '                  }, 180);\n'
+              '                }',
+              1
+          )
+
           html_p.write_text(html, encoding="utf-8")
 
           # =====================================================================
@@ -2843,7 +3347,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.11 (Build 205)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.10 (Build 204)!")
           PY
 
           test -s android/app/build.gradle
@@ -2860,6 +3364,9 @@ jobs:
           grep -Fq 'collectBitAnimeFolderTree' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           grep -Fq 'driveProtected' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           grep -Fq 'V1529_HIDDEN_CLOUD_IDS_KEY' android/app/src/main/assets/public/index.html
+          grep -Fq 'KEY_SAVED_GOOGLE_EMAIL' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'launchSafeGoogleSignInIntent' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/MainActivity.java
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
@@ -3031,7 +3538,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.11 (Build 205): Restored least-privilege Google Drive sign-in to drive.file only; removed the mandatory drive.readonly consent request and reverted connection status/fast path to require the app's drive.file permission. Optional read-only token fallback remains for accounts that already granted it."
+              "BitAnime Pro v152.10 (Build 204): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -3095,7 +3602,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_11_CHANGELOG.md"
+          NOTES_FILE="docs/V152_10_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

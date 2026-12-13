@@ -1310,21 +1310,29 @@ jobs:
                   resume_anchor + "\n        if (driveManager != null) driveManager.onHostActivityResumed();",
                   1
               )
-          # The first reconnect can finish before WebView JavaScript has loaded. Re-publish
-          # Drive status/library after onPageFinished so the connected state is not lost.
-          page_finish_start = ma.find("public void onPageFinished(")
-          assert page_finish_start >= 0, "Authoritative MainActivity onPageFinished() not found!"
-          page_snapshot_call = ma.find("pushCloudUploadSnapshot();", page_finish_start)
-          assert page_snapshot_call > page_finish_start, "onPageFinished upload snapshot anchor missing!"
+          # WebView onPageFinished in this source archive is not stable across source variants.
+          # Poll WebView readiness from onResume instead; once the bundled Cloud page is loaded,
+          # replay Drive status/quota/library so startup callbacks cannot be lost by early JS timing.
+          webview_ready_hook = """        if (webView != null && driveManager != null) {
+                      webView.postDelayed(new Runnable() {
+                          private int attempts = 0;
+                          @Override public void run() {
+                              if (webView == null || driveManager == null) return;
+                              if (webView.getProgress() >= 100) {
+                                  driveManager.onHostWebViewReady();
+                              } else if (++attempts < 32) {
+                                  webView.postDelayed(this, 250L);
+                              }
+                          }
+                      }, 250L);
+                  }"""
           if "driveManager.onHostWebViewReady();" not in ma:
-              page_line_start = ma.rfind("\n", 0, page_snapshot_call) + 1
-              page_indent = ma[page_line_start:page_snapshot_call]
-              page_line_end = ma.find("\n", page_snapshot_call)
-              assert page_line_end >= 0, "Could not locate end of onPageFinished snapshot line!"
-              ma = ma[:page_line_end] + "\n" + page_indent + "if (driveManager != null) driveManager.onHostWebViewReady();" + ma[page_line_end:]
+              resume_call = "        if (driveManager != null) driveManager.onHostActivityResumed();"
+              assert resume_call in ma, "Drive onResume hook missing before WebView-ready patch!"
+              ma = ma.replace(resume_call, resume_call + "\n" + webview_ready_hook, 1)
 
           ma_p.write_text(ma, encoding="utf-8")
-          print("Patched MainActivity lifecycle: Drive reconnect onResume + Cloud status/sync after WebView onPageFinished.")
+          print("Patched MainActivity lifecycle: silent Drive reconnect onResume + retry status/library publication when WebView reaches 100% load.")
 
           dm_p.write_text(dm, encoding="utf-8")
 
@@ -3495,6 +3503,7 @@ jobs:
           grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/MainActivity.java
           grep -Fq 'onHostWebViewReady' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           grep -Fq 'driveManager.onHostWebViewReady();' android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          grep -Fq 'webView.getProgress() >= 100' android/app/src/main/java/com/bitanime/pro/MainActivity.java
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"

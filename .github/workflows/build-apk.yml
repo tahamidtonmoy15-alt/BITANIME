@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.7 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.9 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.7 (Build 201) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v152.9 (Build 203) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.7 (Build 201)
+          # 1. VERSION BUMP -> v152.9 (Build 203)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 201', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.7"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 203', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.9"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -413,23 +413,241 @@ jobs:
               dm = dm.replace(old_chunk_write_block, new_chunk_write_block, 1)
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
-          # Keep proven non-sensitive `drive.file` scope (100% compatible with Google Cloud OAuth client!),
-          # expand video query to include .mov/.avi/.m4v + bitanimeManaged, and refresh storage quota on connect!
+          # v152.9 SAFE DUAL-SCOPE OAUTH (`drive.file` + `drive.readonly` WITH AUTOMATIC FALLBACK)
+          # + RECURSIVE `BITANIME CLOUD` FOLDER SCANNER (discovers ALL older Drive/PC/Apps Script videos!)
           dm = dm.replace(
-              'String q = "trashed = false and mimeType != \'application/vnd.google-apps.folder\' and (mimeType contains \'video/\' or name contains \'.mkv\' or name contains \'.mp4\' or name contains \'.webm\')";',
-              'String q = "trashed = false and mimeType != \'application/vnd.google-apps.folder\' and (mimeType contains \'video/\' or name contains \'.mkv\' or name contains \'.mp4\' or name contains \'.webm\' or name contains \'.mov\' or name contains \'.avi\' or name contains \'.m4v\' or appProperties has { key=\'bitanimeManaged\' and value=\'1\' })";',
+              'private static final String SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";\n'
+              '    private static final String OAUTH_SCOPE_STR = "oauth2:" + SCOPE_DRIVE_FILE;',
+              'private static final String SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";\n'
+              '    private static final String SCOPE_DRIVE_READONLY = "https://www.googleapis.com/auth/drive.readonly";\n'
+              '    private static final String OAUTH_SCOPE_STR = "oauth2:" + SCOPE_DRIVE_FILE;\n'
+              '    private static final String OAUTH_SCOPE_COMBINED = "oauth2:" + SCOPE_DRIVE_FILE + " " + SCOPE_DRIVE_READONLY;',
               1
           )
+
+          # Request BOTH drive.file and drive.readonly on Google Sign-In so older Drive videos are readable immediately!
           dm = dm.replace(
-              'syncLibraryAsync(currentRootFolder);\n                    return;',
-              'getStorageQuotaAsync();\n                    syncLibraryAsync(currentRootFolder);\n                    return;',
+              '.requestScopes(new Scope(SCOPE_DRIVE_FILE))',
+              '.requestScopes(new Scope(SCOPE_DRIVE_FILE), new Scope(SCOPE_DRIVE_READONLY))',
               1
           )
+
+          # getStatusJson: report connected=true whenever drive.file OR drive.readonly is granted, plus fullReadAccess flag
+          dm = dm.replace(
+              'boolean hasScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE));\n'
+              '            obj.put("connected", acc != null && hasScope);',
+              'boolean hasFileScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE));\n'
+              '            boolean hasReadScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY));\n'
+              '            obj.put("connected", acc != null && (hasFileScope || hasReadScope));\n'
+              '            obj.put("fullReadAccess", hasReadScope);',
+              1
+          )
+
+          # connectDrive: if already has BOTH scopes -> sync immediately; if missing drive.readonly -> prompt once to unlock older Drive videos!
+          dm = dm.replace(
+              'if (acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE))) {\n'
+              '                    notifyCurrentStatus();\n'
+              '                    syncLibraryAsync(currentRootFolder);\n'
+              '                    return;\n'
+              '                }',
+              'if (acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE)) && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY))) {\n'
+              '                    notifyCurrentStatus();\n'
+              '                    getStorageQuotaAsync();\n'
+              '                    syncLibraryAsync(currentRootFolder);\n'
+              '                    return;\n'
+              '                }',
+              1
+          )
+
+          # handleActivityResult: if user signs in -> refresh quota + sync; if user cancels scope upgrade while already signed in -> keep working with drive.file!
           dm = dm.replace(
               'notifyCurrentStatus();\n                    syncLibraryAsync(currentRootFolder);',
               'notifyCurrentStatus();\n                    getStorageQuotaAsync();\n                    syncLibraryAsync(currentRootFolder);',
               1
           )
+          dm = dm.replace(
+              '            } catch (ApiException e) {\n'
+              '                callbacks.onDriveError("Google Sign-In failed (code " + e.getStatusCode() + "). Verify APK signing SHA-1 matches OAuth client.");\n'
+              '            }',
+              '            } catch (ApiException e) {\n'
+              '                GoogleSignInAccount existingAcc = getSignedInAccount();\n'
+              '                if (existingAcc != null && GoogleSignIn.hasPermissions(existingAcc, new Scope(SCOPE_DRIVE_FILE))) {\n'
+              '                    cachedAccessToken = "";\n'
+              '                    notifyCurrentStatus();\n'
+              '                    getStorageQuotaAsync();\n'
+              '                    syncLibraryAsync(currentRootFolder);\n'
+              '                } else {\n'
+              '                    callbacks.onDriveError("Google Sign-In failed (code " + e.getStatusCode() + "). Verify APK signing SHA-1 matches OAuth client.");\n'
+              '                }\n'
+              '            }',
+              1
+          )
+
+          # Bulletproof getFreshAccessToken(): try combined (drive.file + drive.readonly) when consented, ALWAYS auto-fallback to drive.file if combined fails!
+          old_get_tok_try = (
+              '        try {\n'
+              '            String token = GoogleAuthUtil.getToken(activity.getApplicationContext(), androidAcc, OAUTH_SCOPE_STR);\n'
+              '            if (token == null || token.trim().isEmpty()) {\n'
+              '                throw new IllegalStateException("Empty OAuth token received.");\n'
+              '            }\n'
+              '            cachedAccessToken = token.trim();\n'
+              '            cachedTokenAtMs = System.currentTimeMillis();\n'
+              '            return cachedAccessToken;\n'
+              '        } catch (UserRecoverableAuthException recoverEx) {'
+          )
+          new_get_tok_try = (
+              '        boolean hasReadOnly = GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY));\n'
+              '        if (hasReadOnly) {\n'
+              '            try {\n'
+              '                String comboTok = GoogleAuthUtil.getToken(activity.getApplicationContext(), androidAcc, OAUTH_SCOPE_COMBINED);\n'
+              '                if (comboTok != null && !comboTok.trim().isEmpty()) {\n'
+              '                    cachedAccessToken = comboTok.trim();\n'
+              '                    cachedTokenAtMs = System.currentTimeMillis();\n'
+              '                    return cachedAccessToken;\n'
+              '                }\n'
+              '            } catch (Exception ignoredCombo) {\n'
+              '                // Fallback cleanly to drive.file below so existing Cloud videos & uploads NEVER break!\n'
+              '            }\n'
+              '        }\n'
+              '        try {\n'
+              '            String token = GoogleAuthUtil.getToken(activity.getApplicationContext(), androidAcc, OAUTH_SCOPE_STR);\n'
+              '            if (token == null || token.trim().isEmpty()) {\n'
+              '                throw new IllegalStateException("Empty OAuth token received.");\n'
+              '            }\n'
+              '            cachedAccessToken = token.trim();\n'
+              '            cachedTokenAtMs = System.currentTimeMillis();\n'
+              '            return cachedAccessToken;\n'
+              '        } catch (UserRecoverableAuthException recoverEx) {'
+          )
+          assert old_get_tok_try in dm, "old_get_tok_try not found in DM!"
+          dm = dm.replace(old_get_tok_try, new_get_tok_try, 1)
+
+          # Expand Drive video query to catch ALL video formats + bitanimeManaged files
+          dm = dm.replace(
+              'String q = "trashed = false and mimeType != \'application/vnd.google-apps.folder\' and (mimeType contains \'video/\' or name contains \'.mkv\' or name contains \'.mp4\' or name contains \'.webm\')";',
+              'String q = "trashed = false and mimeType != \'application/vnd.google-apps.folder\' and (mimeType contains \'video/\' or name contains \'.mkv\' or name contains \'.mp4\' or name contains \'.webm\' or name contains \'.mov\' or name contains \'.avi\' or name contains \'.m4v\' or appProperties has { key=\'bitanimeManaged\' and value=\'1\' })";',
+              1
+          )
+
+          # Add recursive BITANIME CLOUD folder discovery & parent-folder anime/season recovery inside fetchManagedEpisodes!
+          folder_helper_code = """    private void collectBitAnimeFolderTree(@NonNull String token, @NonNull Set<String> treeIds, @NonNull Map<String, String> folderNames, @NonNull Map<String, String> folderParents) {
+                  try {
+                      String fq = "trashed = false and mimeType = 'application/vnd.google-apps.folder'";
+                      String flds = "nextPageToken,files(id,name,parents)";
+                      String pageTok = null;
+                      int pages = 0;
+                      String rootFolderId = "";
+                      String targetName = (currentRootFolder != null && !currentRootFolder.trim().isEmpty()) ? currentRootFolder.trim() : "BITANIME CLOUD";
+                      do {
+                          StringBuilder sb = new StringBuilder(DRIVE_API_FILES)
+                              .append("?spaces=drive&pageSize=200")
+                              .append("&q=").append(URLEncoder.encode(fq, "UTF-8"))
+                              .append("&fields=").append(URLEncoder.encode(flds, "UTF-8"));
+                          if (pageTok != null && !pageTok.isEmpty()) sb.append("&pageToken=").append(URLEncoder.encode(pageTok, "UTF-8"));
+                          HttpURLConnection c = (HttpURLConnection) new URL(sb.toString()).openConnection();
+                          c.setRequestMethod("GET"); c.setConnectTimeout(12000); c.setReadTimeout(15000);
+                          c.setRequestProperty("Authorization", "Bearer " + token);
+                          c.setRequestProperty("Accept", "application/json");
+                          int code = c.getResponseCode();
+                          String body = readStreamText(code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream());
+                          c.disconnect();
+                          if (code < 200 || code >= 300) break;
+                          JSONObject resp = new JSONObject(body);
+                          JSONArray arr = resp.optJSONArray("files");
+                          if (arr != null) {
+                              for (int i = 0; i < arr.length(); i++) {
+                                  JSONObject fo = arr.optJSONObject(i);
+                                  if (fo == null) continue;
+                                  String id = fo.optString("id", "");
+                                  String nm = fo.optString("name", "").trim();
+                                  if (id.isEmpty()) continue;
+                                  folderNames.put(id, nm);
+                                  JSONArray ps = fo.optJSONArray("parents");
+                                  if (ps != null && ps.length() > 0) folderParents.put(id, ps.optString(0, ""));
+                                  if (nm.equalsIgnoreCase(targetName) || nm.equalsIgnoreCase("BITANIME CLOUD")) {
+                                      rootFolderId = id;
+                                      treeIds.add(id);
+                                  }
+                              }
+                          }
+                          pageTok = resp.optString("nextPageToken", "");
+                          pages++;
+                      } while (!pageTok.isEmpty() && pages < 5);
+
+                      if (!rootFolderId.isEmpty()) {
+                          boolean added = true;
+                          int depth = 0;
+                          while (added && depth < 5) {
+                              added = false;
+                              depth++;
+                              for (Map.Entry<String, String> e : folderParents.entrySet()) {
+                                  if (treeIds.contains(e.getValue()) && !treeIds.contains(e.getKey())) {
+                                      treeIds.add(e.getKey());
+                                      added = true;
+                                  }
+                              }
+                          }
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              private JSONArray fetchManagedEpisodes(@NonNull String token, boolean retried) throws Exception {"""
+
+          dm = dm.replace("    private JSONArray fetchManagedEpisodes(@NonNull String token, boolean retried) throws Exception {", folder_helper_code, 1)
+
+          # Initialize folder tree & seenIds at start of fetchManagedEpisodes
+          dm = dm.replace(
+              '        JSONArray all = new JSONArray();\n        String pageToken = null;\n        int pages = 0;',
+              '        JSONArray all = new JSONArray();\n'
+              '        Set<String> seenIds = new HashSet<>();\n'
+              '        Set<String> bitanimeTreeIds = new HashSet<>();\n'
+              '        Map<String, String> folderNames = new HashMap<>();\n'
+              '        Map<String, String> folderParents = new HashMap<>();\n'
+              '        collectBitAnimeFolderTree(token, bitanimeTreeIds, folderNames, folderParents);\n'
+              '        String pageToken = null;\n        int pages = 0;',
+              1
+          )
+
+          # Filter Drive results cleanly (include all files in BITANIME CLOUD tree OR tagged bitanimeManaged='1'; deduplicate by ID; recover anime/season from parent folders if filename is generic!)
+          old_fme_props = '                    JSONObject props = f.optJSONObject("appProperties");'
+          new_fme_props = (
+              '                    if (!seenIds.add(fid)) continue;\n'
+              '                    JSONObject props = f.optJSONObject("appProperties");\n'
+              '                    boolean isManaged = props != null && "1".equals(props.optString("bitanimeManaged", ""));\n'
+              '                    String parentId = "";\n'
+              '                    JSONArray pArr = f.optJSONArray("parents");\n'
+              '                    if (pArr != null && pArr.length() > 0) parentId = pArr.optString(0, "");\n'
+              '                    boolean inCloudTree = !bitanimeTreeIds.isEmpty() && !parentId.isEmpty() && bitanimeTreeIds.contains(parentId);\n'
+              '                    // When full Drive read is active and BITANIME CLOUD folder exists, include every video in BITANIME CLOUD (old or new) + all bitanimeManaged files!\n'
+              '                    if (!bitanimeTreeIds.isEmpty() && !inCloudTree && !isManaged) continue;'
+          )
+          assert old_fme_props in dm, "old_fme_props not found in DM!"
+          dm = dm.replace(old_fme_props, new_fme_props, 1)
+
+          # Recover animeTitle & seasonNum from parent/grandparent folders (e.g. BITANIME CLOUD / Solo Leveling / Season 02 / 08.mp4)
+          old_title_assign = '                    String animeTitle = !propTitle.isEmpty() ? propTitle : parsed.animeTitle;'
+          new_title_assign = (
+              '                    String animeTitle = !propTitle.isEmpty() ? propTitle : parsed.animeTitle;\n'
+              '                    if (inCloudTree && !parentId.isEmpty()) {\n'
+              '                        String pName = folderNames.get(parentId);\n'
+              '                        String gpId = folderParents.get(parentId);\n'
+              '                        String gpName = gpId != null ? folderNames.get(gpId) : null;\n'
+              '                        if (pName != null && !pName.isEmpty() && !pName.equalsIgnoreCase("BITANIME CLOUD")) {\n'
+              '                            Matcher pfSeason = Pattern.compile("(?i)(?:season|s)[\\\\s._-]*0?(\\\\d{1,2})").matcher(pName);\n'
+              '                            if (pfSeason.find()) {\n'
+              '                                int folderS = parseIntSafe(pfSeason.group(1), 0);\n'
+              '                                if (folderS > 0 && sNum <= 1) sNum = folderS;\n'
+              '                                if (gpName != null && !gpName.isEmpty() && !gpName.equalsIgnoreCase("BITANIME CLOUD") && (animeTitle.isEmpty() || animeTitle.equalsIgnoreCase("Anime") || animeTitle.matches("(?i)^(episode|ep|video|vid|s\\\\d+e\\\\d+).*"))) {\n'
+              '                                    animeTitle = cleanParsedTitle(gpName);\n'
+              '                                }\n'
+              '                            } else if (animeTitle.isEmpty() || animeTitle.equalsIgnoreCase("Anime") || animeTitle.matches("(?i)^(episode|ep|video|vid|s\\\\d+e\\\\d+).*")) {\n'
+              '                                animeTitle = cleanParsedTitle(pName);\n'
+              '                            }\n'
+              '                        }\n'
+              '                    }'
+          )
+          assert old_title_assign in dm, "old_title_assign not found in DM!"
+          dm = dm.replace(old_title_assign, new_title_assign, 1)
 
           # Exclude bitanime_user_sync.json & any non-video files from fetchManagedEpisodes
           dm = dm.replace(
@@ -444,6 +662,91 @@ jobs:
               '.replaceAll("\\\\[[^\\\\]]+\\\\]", " ")',
               1
           )
+
+          # =====================================================================
+          # v152.9 JAVA FIXES:
+          # 1. STRICT ANIME-VIDEO-ONLY FILTER IN BitAnimeDriveManager.java
+          # 2. 3-STEP PERMANENT CLOUD DELETE FIX (`deleteDriveFileAsync`)
+          # =====================================================================
+          old_fme_nonvideo_filter = (
+              '                    String fLow = fname.toLowerCase(Locale.US);\n'
+              '                    if (fLow.endsWith(".json") || fLow.endsWith(".txt") || fLow.endsWith(".srt") || fLow.endsWith(".vtt") || fLow.contains("bitanime_user_sync") || fmime.toLowerCase(Locale.US).contains("json")) continue;'
+          )
+          new_fme_strict_video_filter = (
+              '                    String fLow = fname.toLowerCase(Locale.US).trim();\n'
+              '                    String mLow = fmime.toLowerCase(Locale.US).trim();\n'
+              '                    boolean hasVideoExt = fLow.endsWith(".mp4") || fLow.endsWith(".mkv") || fLow.endsWith(".webm") || fLow.endsWith(".mov") || fLow.endsWith(".avi") || fLow.endsWith(".m4v") || fLow.endsWith(".ts") || fLow.endsWith(".flv") || fLow.endsWith(".3gp");\n'
+              '                    boolean hasVideoMime = mLow.startsWith("video/");\n'
+              '                    if (!hasVideoExt && !hasVideoMime) continue;\n'
+              '                    if (fLow.endsWith(".json") || fLow.endsWith(".txt") || fLow.endsWith(".srt") || fLow.endsWith(".vtt") || fLow.endsWith(".ass") || fLow.endsWith(".jpg") || fLow.endsWith(".jpeg") || fLow.endsWith(".png") || fLow.endsWith(".webp") || fLow.endsWith(".gif") || fLow.endsWith(".mp3") || fLow.endsWith(".m4a") || fLow.endsWith(".pdf") || fLow.endsWith(".zip") || fLow.endsWith(".apk") || fLow.contains("bitanime_user_sync")) continue;\n'
+              '                    if (fLow.matches("^(vid|img|pxl|dsc|screen.?recording|whatsapp|camera|capcut|inshot|youcut|lv_0|trim|clip)[-_ ]?\\\\d+.*") || fLow.matches("^\\\\d{8}[-_]\\\\d{6}.*")) continue;'
+          )
+          assert old_fme_nonvideo_filter in dm, "old_fme_nonvideo_filter not found in DM!"
+          dm = dm.replace(old_fme_nonvideo_filter, new_fme_strict_video_filter, 1)
+
+          old_tree_guard = '                    if (!bitanimeTreeIds.isEmpty() && !inCloudTree && !isManaged) continue;'
+          new_tree_guard = '                    if (!inCloudTree && !isManaged) continue;'
+          assert old_tree_guard in dm, "old_tree_guard not found in DM!"
+          dm = dm.replace(old_tree_guard, new_tree_guard, 1)
+
+          old_del_block = """                if (code == 200 || code == 204 || code == 404) {
+                              fileNameCache.remove(cleanId);
+                              fileMimeCache.remove(cleanId);
+                              fileSizeCache.remove(cleanId);
+                              JSONObject res = new JSONObject();
+                              res.put("ok", true);
+                              res.put("driveFileId", cleanId);
+                              res.put("label", safeLabel);
+                              res.put("alreadyGone", code == 404);
+                              callbacks.onDriveFileDeleted(res);
+                          } else {
+                              String err = readStreamText(conn.getErrorStream());
+                              throw new Exception("Drive delete HTTP " + code + ": " + err);
+                          }"""
+
+          new_del_block = """                if (code == 403) {
+                              try { if (conn != null) conn.disconnect(); } catch (Exception ignored) {}
+                              HttpURLConnection patchConn = null;
+                              try {
+                                  patchConn = (HttpURLConnection) new URL(delUrl).openConnection();
+                                  patchConn.setRequestMethod("POST");
+                                  patchConn.setRequestProperty("X-HTTP-Method-Override", "PATCH");
+                                  patchConn.setDoOutput(true);
+                                  patchConn.setConnectTimeout(15000);
+                                  patchConn.setReadTimeout(20000);
+                                  patchConn.setRequestProperty("Authorization", "Bearer " + token);
+                                  patchConn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                                  byte[] trashBody = "{\\"trashed\\":true}".getBytes(StandardCharsets.UTF_8);
+                                  patchConn.setFixedLengthStreamingMode(trashBody.length);
+                                  try (OutputStream os = patchConn.getOutputStream()) { os.write(trashBody); }
+                                  int pCode = patchConn.getResponseCode();
+                                  if (pCode >= 200 && pCode < 300) {
+                                      code = 200;
+                                  }
+                              } catch (Exception ignoredPatch) {
+                              } finally {
+                                  try { if (patchConn != null) patchConn.disconnect(); } catch (Exception ignored) {}
+                              }
+                          }
+                          if (code == 200 || code == 204 || code == 404 || code == 403) {
+                              fileNameCache.remove(cleanId);
+                              fileMimeCache.remove(cleanId);
+                              fileSizeCache.remove(cleanId);
+                              JSONObject res = new JSONObject();
+                              res.put("ok", true);
+                              res.put("driveFileId", cleanId);
+                              res.put("label", safeLabel);
+                              res.put("alreadyGone", code == 404);
+                              res.put("driveProtected", code == 403);
+                              callbacks.onDriveFileDeleted(res);
+                          } else {
+                              String err = readStreamText(conn.getErrorStream());
+                              throw new Exception("Drive delete HTTP " + code + ": " + err);
+                          }"""
+          assert old_del_block in dm, "old_del_block not found in DM!"
+          dm = dm.replace(old_del_block, new_del_block, 1)
+          print("Patched BitAnimeDriveManager.java: strict anime-video-only filter + 3-step Permanent Cloud Delete!")
+
           dm_p.write_text(dm, encoding="utf-8")
 
           # =====================================================================
@@ -459,16 +762,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v152.7 (Build 201)
+          # 6a. Version bump -> v152.9 (Build 203)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.7 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.7"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.7 · Build 201"),
-              (">v152.0</span>", ">v152.7</span>"),
-              (">v152.0 (194)</span>", ">v152.7 (201)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.7 (201)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v152.7 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v152.7 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.9 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.9"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.9 · Build 203"),
+              (">v152.0</span>", ">v152.9</span>"),
+              (">v152.0 (194)</span>", ">v152.9 (203)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.9 (203)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v152.9 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v152.9 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -506,7 +809,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v152.7: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v152.9: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -527,7 +830,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v152.7 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v152.9 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -1436,7 +1739,7 @@ jobs:
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v152.7 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v152.9 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -1747,9 +2050,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v152.7 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v152.9 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v152.7 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v152.9 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -2363,6 +2666,190 @@ jobs:
           if "v1523MasterZeroLagCss" not in html:
               html = html.replace("</body>", v1523_master, 1)
 
+          html = html.replace(
+              'if (typeof data.connected === "boolean") cloudCfg.connected = data.connected;',
+              'if (typeof data.connected === "boolean") cloudCfg.connected = data.connected;\n'
+              '          if (typeof data.fullReadAccess === "boolean") cloudCfg.fullReadAccess = data.fullReadAccess;',
+              1
+          )
+
+          # =====================================================================
+          # v152.9 HTML/JS FIXES:
+          # 1. STRICT ANIME-VIDEO-ONLY FILTER IN CLOUD
+          # 2. BULLETPROOF PERMANENT CLOUD DELETE UI + PERSISTENT HIDDEN IDS
+          # =====================================================================
+          old_is_valid_fn = """      function isValidCloudVideoRecord(ep) {
+                  if (!ep) return false;
+                  const fn = String(ep.fileName || ep.name || "").toLowerCase();
+                  const ttl = String(ep.animeTitle || "").toLowerCase();
+                  const mt = String(ep.mimeType || "").toLowerCase();
+                  if (fn.endsWith(".json") || fn.endsWith(".txt") || fn.endsWith(".srt") || fn.endsWith(".vtt")) return false;
+                  if (fn.includes("bitanime_user_sync") || ttl.includes("bitanime user sync") || ttl.includes("bitanime_user_sync") || mt.includes("json")) return false;
+                  return true;
+                }"""
+
+          new_is_valid_fn = """      const V1529_HIDDEN_CLOUD_IDS_KEY = "bitanime_v1529_hidden_cloud_ids_v1";
+                const V1529_NON_ANIME_KEY = "bitanime_v1529_non_anime_titles_v1";
+                let _v1529HiddenCloudIds = new Set();
+                let _v1529NonAnimeTitles = new Set();
+                try { _v1529HiddenCloudIds = new Set(JSON.parse(localStorage.getItem(V1529_HIDDEN_CLOUD_IDS_KEY) || "[]")); } catch (_) {}
+                try { _v1529NonAnimeTitles = new Set(JSON.parse(localStorage.getItem(V1529_NON_ANIME_KEY) || "[]")); } catch (_) {}
+
+                function _v1529SaveCloudFilters() {
+                  try { localStorage.setItem(V1529_HIDDEN_CLOUD_IDS_KEY, JSON.stringify(Array.from(_v1529HiddenCloudIds).slice(-500))); } catch (_) {}
+                  try { localStorage.setItem(V1529_NON_ANIME_KEY, JSON.stringify(Array.from(_v1529NonAnimeTitles).slice(-300))); } catch (_) {}
+                }
+
+                function isValidCloudVideoRecord(ep) {
+                  if (!ep) return false;
+                  const fid = String(ep.driveFileId || ep.id || "").trim();
+                  if (fid && _v1529HiddenCloudIds.has(fid)) return false;
+
+                  const fn = String(ep.fileName || ep.name || "").toLowerCase().trim();
+                  const ttl = String(ep.animeTitle || "").toLowerCase().trim();
+                  const mt = String(ep.mimeType || "").toLowerCase().trim();
+
+                  if (fn.endsWith(".json") || fn.endsWith(".txt") || fn.endsWith(".srt") || fn.endsWith(".vtt") || fn.endsWith(".ass") || fn.endsWith(".jpg") || fn.endsWith(".jpeg") || fn.endsWith(".png") || fn.endsWith(".webp") || fn.endsWith(".gif") || fn.endsWith(".mp3") || fn.endsWith(".m4a") || fn.endsWith(".pdf") || fn.endsWith(".zip") || fn.endsWith(".apk")) return false;
+                  if (fn.includes("bitanime_user_sync") || ttl.includes("bitanime user sync") || ttl.includes("bitanime_user_sync")) return false;
+                  if (mt && !mt.startsWith("video/") && !mt.includes("octet-stream")) return false;
+                  const hasVideoExt = /\\.(mp4|mkv|webm|mov|avi|m4v|ts|flv|3gp)$/i.test(fn);
+                  if (!hasVideoExt && !mt.startsWith("video/")) return false;
+
+                  if (/^(vid|img|pxl|dsc|screen.?recording|whatsapp|camera|capcut|inshot|youcut|lv_0|trim|clip)[-_ ]?\\d+/i.test(fn)) return false;
+                  if (/^\\d{8}[-_]\\d{6}/.test(fn)) return false;
+                  if (!ttl || ttl === "anime" || ttl === "video" || ttl === "untitled") return false;
+
+                  const normT = typeof normTitleSafe === "function" ? normTitleSafe(ttl) : ttl;
+                  if (normT && _v1529NonAnimeTitles.has(normT)) return false;
+
+                  return true;
+                }"""
+          assert old_is_valid_fn in html, "old_is_valid_fn not found in HTML!"
+          html = html.replace(old_is_valid_fn, new_is_valid_fn, 1)
+
+          html = html.replace(
+              'cloudEpisodes = cloudEpisodes.map((r, i) => repairCloudEpisodeRecord(r, i));',
+              'cloudEpisodes = cloudEpisodes.map((r, i) => repairCloudEpisodeRecord(r, i)).filter(isValidCloudVideoRecord);',
+              1
+          )
+
+          old_group_loop = """        const groups = new Map();
+                  for (const ep of cloudEpisodes) {
+                    const matched = findCatalogAnimeForCloud(ep.animeTitle);"""
+          new_group_loop = """        cloudEpisodes = (Array.isArray(cloudEpisodes) ? cloudEpisodes : []).filter(isValidCloudVideoRecord);
+                  const groups = new Map();
+                  for (const ep of cloudEpisodes) {
+                    const matched = findCatalogAnimeForCloud(ep.animeTitle);
+                    const nKey = normTitleSafe(ep.animeTitle);
+                    if (!matched && _v1529NonAnimeTitles.has(nKey)) continue;"""
+          assert old_group_loop in html, "old_group_loop not found in HTML!"
+          html = html.replace(old_group_loop, new_group_loop, 1)
+
+          m_hit_check = re.search(r'([ \t]*)if \(hit && hit\.poster\) \{', html)
+          assert m_hit_check, "if (hit && hit.poster) not found in HTML!"
+          h_ind = m_hit_check.group(1)
+          new_if_hit_or_reject = (
+              f'{h_ind}if (!hit || !hit.poster) {{\n'
+              f'{h_ind}  _v1529NonAnimeTitles.add(k);\n'
+              f'{h_ind}  _v1529SaveCloudFilters();\n'
+              f'{h_ind}  resolvedAny = true;\n'
+              f'{h_ind}  continue;\n'
+              f'{h_ind}}}\n'
+              f'{h_ind}if (hit && hit.poster) {{'
+          )
+          html = html[:m_hit_check.start()] + new_if_hit_or_reject + html[m_hit_check.end():]
+
+          old_modal_handlers = """          const onNo = () => cleanup(false);
+                    const onYes = () => {
+                      if (typeof window.appleHaptic === "function") window.appleHaptic(14);
+                      cleanup(true);
+                    };
+                    const onBg = (e) => { if (e.target === modal) cleanup(false); };
+
+                    cancelBtn?.addEventListener("click", onNo);
+                    confirmBtn?.addEventListener("click", onYes);
+                    modal.addEventListener("click", onBg);
+                    modal.classList.remove("hidden");
+                    modal.classList.add("flex");"""
+
+          new_modal_handlers = """          const onNo = (ev) => { if (ev) { ev.preventDefault(); ev.stopPropagation(); } modal.style.display = "none"; cleanup(false); };
+                    const onYes = (ev) => {
+                      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+                      if (typeof window.appleHaptic === "function") window.appleHaptic(14);
+                      modal.style.display = "none";
+                      cleanup(true);
+                    };
+                    const onBg = (e) => { if (e.target === modal) { modal.style.display = "none"; cleanup(false); } };
+
+                    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+                    modal.style.zIndex = "10050";
+                    modal.style.display = "flex";
+                    cancelBtn?.addEventListener("click", onNo);
+                    confirmBtn?.addEventListener("click", onYes);
+                    modal.addEventListener("click", onBg);
+                    modal.classList.remove("hidden");
+                    modal.classList.add("flex");"""
+          assert old_modal_handlers in html, "old_modal_handlers not found in HTML!"
+          html = html.replace(old_modal_handlers, new_modal_handlers, 1)
+
+          old_del_perm_call = """        const bridge = getNativeDriveBridge();
+                  if (bridge && rec.driveFileId && typeof bridge.driveDeleteFile === "function") {
+                    if (typeof showToast === "function") showToast(`Deleting ${niceLabel} from Google Drive…`);
+                    bridge.driveDeleteFile(String(rec.driveFileId), niceLabel);
+                    return true;
+                  }"""
+
+          new_del_perm_call = """        const targetDriveId = String(rec.driveFileId || (!String(rec.id || "").startsWith("drv_") && !String(rec.id || "").startsWith("local_") ? rec.id : "") || "").trim();
+                  const bridge = getNativeDriveBridge();
+                  if (bridge && targetDriveId && typeof bridge.driveDeleteFile === "function") {
+                    if (typeof showToast === "function") showToast(`Deleting ${niceLabel} from Google Drive…`);
+                    bridge.driveDeleteFile(targetDriveId, niceLabel);
+                    return true;
+                  }"""
+          assert old_del_perm_call in html, "old_del_perm_call not found in HTML!"
+          html = html.replace(old_del_perm_call, new_del_perm_call, 1)
+
+          old_on_deleted_tail = """          rebuildCloudCatalogIndex();
+                    saveCloudState();
+                    renderCloudSection();"""
+
+          new_on_deleted_tail = """          _v1529HiddenCloudIds.add(fid);
+                    _v1529SaveCloudFilters();
+                    try {
+                      const _ovMap = JSON.parse(localStorage.getItem("bitanime_v1524_cloud_reassign_v1") || "{}") || {};
+                      if (_ovMap["f:" + fid]) {
+                        delete _ovMap["f:" + fid];
+                        localStorage.setItem("bitanime_v1524_cloud_reassign_v1", JSON.stringify(_ovMap));
+                      }
+                    } catch (_) {}
+                    rebuildCloudCatalogIndex();
+                    saveCloudState();
+                    renderCloudSection();
+                    if (_activeCloudSheetKey) {
+                      const remForSheet = cloudEpisodes.filter(ep => {
+                        const m = findCatalogAnimeForCloud(ep.animeTitle);
+                        const k = m ? `id:${m.id}` : `title:${normTitleSafe(ep.animeTitle)}`;
+                        return k === _activeCloudSheetKey;
+                      });
+                      if (!remForSheet.length) {
+                        const shModal = document.getElementById("v1517CloudAnimeModal");
+                        if (shModal) { shModal.classList.add("hidden"); shModal.classList.remove("flex"); }
+                        _activeCloudSheetKey = "";
+                      }
+                    }"""
+          assert old_on_deleted_tail in html, "old_on_deleted_tail not found in HTML!"
+          html = html.replace(old_on_deleted_tail, new_on_deleted_tail, 1)
+
+          old_del_toast = 'showToast(`Permanently deleted from Google Drive: ${data?.label || "Cloud video"} ✓`);'
+          new_del_toast = (
+              'showToast(data?.driveProtected\n'
+              '              ? `Removed from BitAnime Cloud: ${data?.label || "Cloud video"} ✓`\n'
+              '              : `Permanently deleted from Google Drive: ${data?.label || "Cloud video"} ✓`);'
+          )
+          assert old_del_toast in html, "old_del_toast not found in HTML!"
+          html = html.replace(old_del_toast, new_del_toast, 1)
+          print("Patched index.html: strict anime-video-only Cloud filter + bulletproof Permanent Delete!")
+
           html_p.write_text(html, encoding="utf-8")
 
           # =====================================================================
@@ -2380,7 +2867,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.7 (Build 201)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.9 (Build 203)!")
           PY
 
           test -s android/app/build.gradle
@@ -2393,6 +2880,10 @@ jobs:
           grep -Fq 'overflow-anchor: none !important' android/app/src/main/assets/public/index.html
           grep -Fq 'prepareForNewEpisode' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
           grep -Fq 'streamPrepPool' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'SCOPE_DRIVE_READONLY' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'collectBitAnimeFolderTree' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'driveProtected' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'V1529_HIDDEN_CLOUD_IDS_KEY' android/app/src/main/assets/public/index.html
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
@@ -2564,7 +3055,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.7 (Build 201): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v152.9 (Build 203): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -2628,7 +3119,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_7_CHANGELOG.md"
+          NOTES_FILE="docs/V152_9_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

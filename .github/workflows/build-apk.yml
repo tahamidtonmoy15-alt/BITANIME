@@ -1240,64 +1240,16 @@ jobs:
               1
           )
 
-          # MainActivity's Connect button uses Google Identity AuthorizationClient; refresh that active path.
-          auth_helper = """    private boolean wasDriveAuthorizedBefore() {
-                  try {
-                      android.content.SharedPreferences prefs = getSharedPreferences("bitanime_drive_auth_state", MODE_PRIVATE);
-                      if (prefs.getBoolean("drive_authorized_before", false)) return true;
-                      // Migrate earlier installs that saved an encrypted access token before the marker existed.
-                      String oldToken = CloudUploadStateStore.readAccessToken(this);
-                      if (oldToken != null && !oldToken.trim().isEmpty()) {
-                          prefs.edit().putBoolean("drive_authorized_before", true).apply();
-                          return true;
-                      }
-                  } catch (Exception ignored) {}
-                  return false;
-              }
-
-          """
-          helper_anchor = "    private void requestGoogleDriveAccess(String action) {"
-          assert helper_anchor in ma, "MainActivity requestGoogleDriveAccess insertion point missing!"
-          if "private boolean wasDriveAuthorizedBefore()" not in ma:
-              ma = ma.replace(helper_anchor, auth_helper + helper_anchor, 1)
-
-          # Persist a marker only after MainActivity received a real access token.
-          marker_pattern = r'(?m)^(\s*)if \(driveManager != null\) driveManager\.setAccessToken\(token\);'
-          def add_drive_auth_marker(match):
-              indent = match.group(1)
-              return match.group(0) + "\n" + indent + 'try { getSharedPreferences("bitanime_drive_auth_state", MODE_PRIVATE).edit().putBoolean("drive_authorized_before", true).apply(); } catch (Exception ignored) {}'
-          ma, marker_count = re.subn(marker_pattern, add_drive_auth_marker, ma, count=1)
-          if marker_count == 0:
-              # Alternate formatting in source ZIP: place the marker beside the saved token.
-              save_pattern = r'(?m)^(\s*)try \{\s*CloudUploadStateStore\.saveAccessToken\(this,\s*token\);\s*\} catch \(Exception ignored\) \{\}'
-              def add_marker_after_save(match):
-                  indent = match.group(1)
-                  return match.group(0) + "\n" + indent + 'try { getSharedPreferences("bitanime_drive_auth_state", MODE_PRIVATE).edit().putBoolean("drive_authorized_before", true).apply(); } catch (Exception ignored) {}'
-              ma, marker_count = re.subn(save_pattern, add_marker_after_save, ma, count=1)
-          assert marker_count == 1, "Could not attach prior-authorization marker to onDriveAuthorized!"
-
-          # Refresh through the same Identity API as the visible Connect button.
-          resume_anchor = "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);"
-          assert resume_anchor in ma, "MainActivity onResume anchor missing!"
-          ma = ma.replace(
-              resume_anchor,
-              resume_anchor + "\n"
-              "        if (wasDriveAuthorizedBefore()) {\n"
-              "            android.content.SharedPreferences authPrefs = getSharedPreferences(\"bitanime_drive_auth_state\", MODE_PRIVATE);\n"
-              "            long now = System.currentTimeMillis();\n"
-              "            if (now - authPrefs.getLong(\"last_resume_auth_ms\", 0L) > 30000L && !driveAuthorizationInProgress) {\n"
-              "                authPrefs.edit().putLong(\"last_resume_auth_ms\", now).apply();\n"
-              "                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {\n"
-              "                    if (!isFinishing() && !isDestroyed() && wasDriveAuthorizedBefore() && !driveAuthorizationInProgress) {\n"
-              "                        requestGoogleDriveAccess(\"sync\");\n"
-              "                    }\n"
-              "                }, 1200L);\n"
-              "            }\n"
-              "        }",
-              1
-          )
-          ma_p.write_text(ma, encoding="utf-8")
-          print("Patched active Google Identity reconnect: saved authorization marker + fresh authorize and Cloud sync on app resume!")
+          # TEMPORARY SOURCE-ZIP DIAGNOSTIC: inspect the authoritative MainActivity before applying an auth patch.
+          print("=== BITANIME AUTHORITATIVE MAINACTIVITY AUTH DIAGNOSTIC BEGIN ===")
+          ma_lines = ma.splitlines()
+          interesting = ("drive", "authorization", "identity", "authorize", "accesstoken", "access_token", "onresume", "signin", "signedin", "cloud")
+          for line_no, line in enumerate(ma_lines, 1):
+              low = line.lower()
+              if any(token in low for token in interesting):
+                  print(f"MA_AUTH_LINE {line_no}: {line[:280]}")
+          print("=== BITANIME AUTHORITATIVE MAINACTIVITY AUTH DIAGNOSTIC END ===")
+          raise SystemExit("Diagnostic-only run: no APK built; awaiting exact authoritative source anchors.")
 
           dm_p.write_text(dm, encoding="utf-8")
 

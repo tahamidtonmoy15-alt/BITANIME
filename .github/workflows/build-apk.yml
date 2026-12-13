@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.10 (Build 204) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v152.10 (Build 206) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,11 +87,11 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.10 (Build 204)
+          # 1. VERSION BUMP -> v152.10 (Build 206)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 204', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 206', g, count=1)
           g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.10"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
@@ -492,8 +492,12 @@ jobs:
               '            }\n'
               '            cachedAccessToken = token.trim();\n'
               '            cachedTokenAtMs = System.currentTimeMillis();\n'
+              '            accessTokenValidated = true;\n'
+              '            notifyCurrentStatus();\n'
               '            return cachedAccessToken;\n'
-              '        } catch (UserRecoverableAuthException recoverEx) {'
+              '        } catch (UserRecoverableAuthException recoverEx) {\n'
+              '            accessTokenValidated = false;\n'
+              '            notifyCurrentStatus();'
           )
           new_get_tok_try = (
               '        boolean hasReadOnly = GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY));\n'
@@ -503,6 +507,8 @@ jobs:
               '                if (comboTok != null && !comboTok.trim().isEmpty()) {\n'
               '                    cachedAccessToken = comboTok.trim();\n'
               '                    cachedTokenAtMs = System.currentTimeMillis();\n'
+              '                    accessTokenValidated = true;\n'
+              '                    notifyCurrentStatus();\n'
               '                    return cachedAccessToken;\n'
               '                }\n'
               '            } catch (Exception ignoredCombo) {\n'
@@ -771,8 +777,7 @@ jobs:
               "        initSignInClient();\n"
               "        normalizeInterruptedTasksOnBoot(this.appContext);",
               "        initSignInClient();\n"
-              "        normalizeInterruptedTasksOnBoot(this.appContext);\n"
-              "        attemptSilentReconnectAsync(false);",
+              "        normalizeInterruptedTasksOnBoot(this.appContext);",
               1
           )
 
@@ -783,6 +788,8 @@ jobs:
 
           new_auth_methods = """    private static final String KEY_SAVED_GOOGLE_EMAIL = "saved_google_email_v15210";
               private volatile GoogleSignInClient safeFileSignInClient;
+              private volatile boolean accessTokenValidated = false;
+              private volatile boolean silentReconnectRunning = false;
 
               private static void persistConnectedEmail(@NonNull Context ctx, @Nullable String email) {
                   if (email == null || email.trim().isEmpty()) return;
@@ -868,17 +875,35 @@ jobs:
               }
 
               public void onHostActivityResumed() {
-                  attemptSilentReconnectAsync(false);
+                  // Do not trust a token restored from the previous Android process.
+                  if (accessTokenValidated && !cachedAccessToken.isEmpty()
+                          && System.currentTimeMillis() - cachedTokenAtMs < 35L * 60L * 1000L) {
+                      notifyCurrentStatus();
+                      return;
+                  }
+                  cachedAccessToken = "";
+                  cachedTokenAtMs = 0L;
+                  accessTokenValidated = false;
+                  attemptSilentReconnectAsync(true);
               }
 
               public void attemptSilentReconnectAsync(boolean triggerSyncOnSuccess) {
+                  synchronized (this) {
+                      if (silentReconnectRunning) return;
+                      silentReconnectRunning = true;
+                  }
                   try {
                       GoogleSignInClient client = safeFileSignInClient != null ? safeFileSignInClient : signInClient;
                       if (client == null) {
                           initSignInClient();
                           client = safeFileSignInClient != null ? safeFileSignInClient : signInClient;
                       }
-                      if (client == null) return;
+                      if (client == null) {
+                          silentReconnectRunning = false;
+                          accessTokenValidated = false;
+                          notifyCurrentStatus();
+                          return;
+                      }
                       client.silentSignIn().addOnCompleteListener(task -> {
                           try {
                               if (task != null && task.isSuccessful() && task.getResult() != null) {
@@ -886,22 +911,34 @@ jobs:
                                   if (acc.getEmail() != null && !acc.getEmail().trim().isEmpty()) {
                                       persistConnectedEmail(appContext, acc.getEmail());
                                   }
+                              } else if (getPersistedEmail(appContext).isEmpty()) {
+                                  accessTokenValidated = false;
                                   notifyCurrentStatus();
-                                  if (triggerSyncOnSuccess) {
-                                      getStorageQuotaAsync();
-                                      syncLibraryAsync(currentRootFolder);
-                                  }
-                              } else if (!getPersistedEmail(appContext).isEmpty()) {
-                                  // Even if silentSignIn UI cache cleared, saved Google account still holds valid OAuth grant!
-                                  notifyCurrentStatus();
-                                  if (triggerSyncOnSuccess) {
-                                      getStorageQuotaAsync();
-                                      syncLibraryAsync(currentRootFolder);
-                                  }
+                                  return;
                               }
-                          } catch (Exception ignored) {}
+
+                              // A process-restarted app must obtain a fresh token; saved email is not itself authorization.
+                              cachedAccessToken = "";
+                              cachedTokenAtMs = 0L;
+                              accessTokenValidated = false;
+                              if (triggerSyncOnSuccess) {
+                                  getStorageQuotaAsync();
+                                  syncLibraryAsync(currentRootFolder);
+                              } else {
+                                  notifyCurrentStatus();
+                              }
+                          } catch (Exception error) {
+                              accessTokenValidated = false;
+                              notifyCurrentStatus();
+                          } finally {
+                              silentReconnectRunning = false;
+                          }
                       });
-                  } catch (Exception ignored) {}
+                  } catch (Exception error) {
+                      silentReconnectRunning = false;
+                      accessTokenValidated = false;
+                      notifyCurrentStatus();
+                  }
               }
 
               public String getStatusJson() {
@@ -914,7 +951,7 @@ jobs:
                           : savedEmail;
                       boolean hasFileScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE));
                       boolean hasReadScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY));
-                      boolean isConnected = (acc != null && (hasFileScope || hasReadScope || !email.isEmpty())) || !savedEmail.isEmpty();
+                      boolean isConnected = accessTokenValidated;
                       obj.put("connected", isConnected);
                       obj.put("fullReadAccess", hasReadScope);
                       obj.put("accountEmail", email);
@@ -939,6 +976,10 @@ jobs:
                               // Try fast silent reconnect + token verification first so user never gets stuck!
                               ioPool.execute(() -> {
                                   try {
+                                      // Explicit reconnect must bypass a cached token from the previous process.
+                                      cachedAccessToken = "";
+                                      cachedTokenAtMs = 0L;
+                                      accessTokenValidated = false;
                                       String tok = getFreshAccessToken(false);
                                       if (tok != null && !tok.isEmpty()) {
                                           notifyCurrentStatus();
@@ -980,6 +1021,7 @@ jobs:
               public void disconnectDrive() {
                   cachedAccessToken = "";
                   cachedTokenAtMs = 0L;
+                  accessTokenValidated = false;
                   clearPersistedEmail(appContext);
                   activity.runOnUiThread(() -> {
                       try {
@@ -1104,8 +1146,10 @@ jobs:
               private synchronized String getFreshAccessToken(boolean forceRefresh) throws Exception {
                   long now = System.currentTimeMillis();
                   if (!forceRefresh && !cachedAccessToken.isEmpty() && (now - cachedTokenAtMs) < 40L * 60L * 1000L) {
+                      accessTokenValidated = true;
                       return cachedAccessToken;
                   }
+                  accessTokenValidated = false;
                   Account androidAcc = resolveAndroidAccountStatic(appContext);
                   if (androidAcc == null) {
                       throw new IllegalStateException("Google Drive is not connected. Tap Connect Drive.");
@@ -1217,11 +1261,11 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v152.10 (Build 204)
+          # 6a. Version bump -> v152.10 (Build 206)
           for old_v, new_v in [
               ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.10 — Premium Anime Library"),
               ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.10"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.10 · Build 204"),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.10 · Build 206"),
               (">v152.0</span>", ">v152.10</span>"),
               (">v152.0 (194)</span>", ">v152.10 (204)</span>"),
               ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.10 (204)"),
@@ -3347,7 +3391,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.10 (Build 204)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.10 (Build 206)!")
           PY
 
           test -s android/app/build.gradle
@@ -3538,7 +3582,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.10 (Build 204): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v152.10 (Build 206): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -3602,7 +3646,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_10_CHANGELOG.md"
+          NOTES_FILE="docs/V152_12_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

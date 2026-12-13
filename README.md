@@ -1,19 +1,23 @@
-# BitAnime Pro v152.10 (Build 204)
+# BitAnime Pro v152.12 (Build 206)
 
 Private Android anime library with Google Drive Cloud streaming and offline downloads.
 
 ## App metadata
 
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `152.10`
-- **Version Code:** `204`
+- **Version Name:** `152.12`
+- **Version Code:** `206`
 - **Android source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (kept unchanged; release fixes are applied in the workflow build workspace).
 
-## v152.10
+## v152.12 — Google Drive reconnect after app restart
 
-Persistent Google Drive account recovery and automatic reconnect after closing and reopening the app, with a safe two-stage Connect Drive flow. This release also retains the v152.9 anime-video-only Cloud filter and Permanent Delete fixes.
+- Clears any access token restored from the previous process before reconnecting, rather than treating a persisted token as newly issued.
+- Refreshes authorization from the saved Android Google account on app resume, then refreshes the Cloud quota and episode library.
+- Reports Cloud as connected only after a fresh OAuth token has been obtained.
+- Manual Connect Drive also bypasses the stale token cache and uses the existing safe sign-in fallback when necessary.
+- Keeps the saved Google account preference key compatible with v152.10 and leaves the source ZIP unchanged.
 
-See [docs/V152_10_CHANGELOG.md](docs/V152_10_CHANGELOG.md) for release notes.
+See [docs/V152_12_CHANGELOG.md](docs/V152_12_CHANGELOG.md) for release notes.
 
 ## GitHub Actions build
 

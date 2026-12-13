@@ -1,24 +1,23 @@
-# BitAnime Pro v152.15 (Build 209)
+# BitAnime Pro v152.16 (Build 210)
 
 Private Android anime library with Google Drive Cloud streaming and offline downloads.
 
 ## App metadata
 
 - **Application ID:** com.bitanime.pro
-- **Version Name:** 152.15
-- **Version Code:** 209
-- **Android source archive:** BitAnime_Pro_v152_0_GitHub_APK_Complete.zip (kept unchanged; release fixes are applied in the workflow build workspace).
+- **Version Name:** 152.16
+- **Version Code:** 210
+- **Cloud baseline:** verified v152.1 workflow behavior.
+- **Android source archive:** BitAnime_Pro_v152_0_GitHub_APK_Complete.zip (kept unchanged; the video-only Cloud filter is applied during CI).
 
-## v152.15 — Restore Drive Connected state after app restart
+## v152.16 — Restore v152.1 Cloud behavior and show videos only
 
-- Fixes the missing authorization-state transition: a freshly issued Google OAuth token now sets `accessTokenValidated=true` and publishes the connected status.
-- Reuses the saved Google account after app process death and obtains a fresh token silently from the existing Google authorization grant.
-- Keeps Cloud status synchronized after a successful Drive API library read.
-- Retains the single-authorization flow and WebView-ready sync from v152.14.
-- Keeps the same package ID, original source ZIP, and release-signing configuration.
-
-See docs/V152_15_CHANGELOG.md for release notes.
+- Restores the v152.1 Google Drive authorization and token restoration path instead of the later workflow's competing reconnect/token-validation rewrite.
+- Retains encrypted saved access-token persistence through the Android Keystore-backed CloudUploadStateStore in the authoritative ZIP.
+- Filters Cloud episode results to video MIME types or supported video filename extensions only.
+- Keeps the root source ZIP, package ID, and existing release-signing configuration unchanged.
+- Uses versionCode 210 for in-place update over v152.15 when signed with the same release key.
 
 ## GitHub Actions build
 
-The workflow extracts the existing source ZIP into the runner workspace, applies release fixes there, checks all inline JavaScript blocks, builds Debug and signed Release APKs, verifies package/version/signing metadata and checksums, and uploads the APK artifacts.
+The workflow is based on the successful v152.1 workflow, adds the strict video-only filter, checks inline JavaScript syntax, builds Debug and signed Release APKs, verifies package/version/signing metadata and checksums, and publishes APK and OTA metadata.

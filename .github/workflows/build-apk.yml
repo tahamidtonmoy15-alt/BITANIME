@@ -1240,33 +1240,19 @@ jobs:
               1
           )
 
-          # TEMPORARY SOURCE-ZIP DIAGNOSTIC: inspect exact Drive manager methods before patching.
-          def dump_java_method(source_label, source_text, method_name):
-              lines = source_text.splitlines()
-              for idx, line in enumerate(lines):
-                  if method_name in line and "(" in line and not line.lstrip().startswith("//"):
-                      start_at = idx
-                      brace_count = 0
-                      seen_open = False
-                      out = []
-                      for scan in range(idx, min(len(lines), idx + 120)):
-                          current_line = lines[scan]
-                          out.append(f"{source_label}:{scan + 1}: {current_line[:260]}")
-                          brace_count += current_line.count("{") - current_line.count("}")
-                          if "{" in current_line: seen_open = True
-                          if seen_open and brace_count <= 0: break
-                      print("\n".join(out))
-                      return
-              print(f"{source_label}: method not found: {method_name}")
-
-          print("=== AUTHORITATIVE BITANIME DRIVE MANAGER DIAGNOSTIC BEGIN ===")
-          for key in ("connectDrive", "initSignInClient", "attemptSilentReconnectAsync", "onHostActivityResumed", "getFreshAccessToken", "getStatusJson", "disconnectDrive", "getSignedInAccount", "resolveAndroidAccountStatic"):
-              print(f"--- DRIVE MANAGER METHOD {key} ---")
-              dump_java_method("DM", dm, key)
-          print("--- MAIN ACTIVITY onResume ---")
-          dump_java_method("MA", ma, "onResume()")
-          print("=== AUTHORITATIVE BITANIME DRIVE MANAGER DIAGNOSTIC END ===")
-          raise SystemExit("Diagnostic-only run: inspect authoritative ZIP auth code; no APK built.")
+          # ConnectDrive and saved-account recovery live in BitAnimeDriveManager.
+          # The ZIP MainActivity previously never called this resume hook, so app restarts
+          # skipped the fresh-token recovery path entirely.
+          resume_anchor = "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);"
+          assert resume_anchor in ma, "Authoritative MainActivity onResume hook anchor missing!"
+          if "driveManager.onHostActivityResumed();" not in ma:
+              ma = ma.replace(
+                  resume_anchor,
+                  resume_anchor + "\n        if (driveManager != null) driveManager.onHostActivityResumed();",
+                  1
+              )
+          ma_p.write_text(ma, encoding="utf-8")
+          print("Patched authoritative MainActivity.onResume(): BitAnimeDriveManager.onHostActivityResumed() now runs when app returns to foreground.")
 
           dm_p.write_text(dm, encoding="utf-8")
 

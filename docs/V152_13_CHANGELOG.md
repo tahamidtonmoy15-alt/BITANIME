@@ -1,19 +1,19 @@
 # BitAnime Pro v152.13 (Build 207)
 
-## Google Drive reconnect through MainActivity's active authorization path
+## Google Drive reconnect after closing and reopening BitAnime
 
-### Root cause addressed
-The Cloud Connect button is wired to Identity.getAuthorizationClient(...).authorize(...) in MainActivity.requestGoogleDriveAccess(). The previous automatic reconnect was added to a separate GoogleSignIn-based Drive manager. That was not the same authorization path the app's Connect button uses, so reopening the app could leave the active Identity access token expired without renewing it.
+### Root cause
+The authoritative source ZIP uses BitAnimeDriveManager for the Cloud Connect and Google Sign-In flow. It already contains saved-account recovery and a fresh-token path, but MainActivity.onResume() did not call BitAnimeDriveManager.onHostActivityResumed(). After Android recreated the app process, the manager's in-memory validation flag started false and the restored UI therefore showed Cloud as disconnected; more importantly, the silent reconnect code was never invoked when the app returned to the foreground.
 
-### Changes
-- Records an app-private marker after MainActivity successfully receives and saves a Drive access token.
-- Migrates existing installs by checking whether their encrypted access token can still be read.
-- On Activity resume, calls the same Google Identity authorization method used by the Connect button, with a short delay and a guard against duplicate requests.
-- Requests a fresh access token through the existing drive.file scope; if Google requires renewed consent, the existing authorization result flow handles the permission screen.
-- On successful automatic re-authorization, updates the encrypted saved token, emits a connected event, and syncs the Cloud library.
-- Leaves the original source ZIP, package ID, release signing key configuration, GitHub Secrets, and Google Cloud OAuth client setup unchanged.
+### Fix
+- Adds the missing BitAnimeDriveManager.onHostActivityResumed() call to the actual MainActivity.onResume() in the source ZIP build workspace.
+- On process restart, the manager clears the restored access-token cache and starts silent Google account recovery.
+- If silentSignIn cannot rebuild the GoogleSignInAccount but the saved email remains, the manager uses the saved Android account to request a fresh OAuth token.
+- After fresh token validation, refreshes Drive quota and syncs the Cloud episode library.
+- Keeps the existing Google Sign-In clients and their safe drive.file fallback; does not replace the active Cloud Connect implementation.
 
-## Build metadata
+## Preserved configuration
+- Application ID: com.bitanime.pro
 - Version Name: 152.13
 - Version Code: 207
-- Application ID: com.bitanime.pro
+- Existing source ZIP, GitHub Secrets, release keystore, and Google Cloud OAuth client configuration are unchanged.

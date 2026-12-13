@@ -9,13 +9,12 @@ Private Android anime library with Google Drive Cloud streaming and offline down
 - **Version Code:** 207
 - **Android source archive:** BitAnime_Pro_v152_0_GitHub_APK_Complete.zip (kept unchanged; release fixes are applied in the workflow build workspace).
 
-## v152.13 — Reconnect through the active Google Identity flow
+## v152.13 — Google Drive reconnect after app restart
 
-- Fixes the authorization path used by the Cloud Connect button in MainActivity.
-- Remembers that Drive authorization succeeded and migrates earlier installs that still have a readable encrypted saved token.
-- When the app resumes after being in the background or being closed, re-runs the existing Drive authorization request to obtain a fresh access token and sync the Cloud library.
-- Emits an explicit connected event after automatic re-authorization.
-- Keeps the same package ID, release signing configuration, and source ZIP.
+- Calls the existing BitAnimeDriveManager resume-recovery method from the authoritative ZIP MainActivity.onResume() lifecycle hook.
+- On process restart, discards any stale restored token cache and attempts silent Google account recovery.
+- If the saved account is available, obtains a fresh OAuth token and refreshes Drive storage quota and the Cloud episode library.
+- Keeps the same package ID, release-signing configuration, and source ZIP.
 
 See docs/V152_13_CHANGELOG.md for release notes.
 

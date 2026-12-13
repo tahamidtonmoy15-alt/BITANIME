@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.10 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.12 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.10 (Build 206) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v152.12 (Build 206) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.10 (Build 206)
+          # 1. VERSION BUMP -> v152.12 (Build 206)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
           g = re.sub(r'versionCode\s+\d+', 'versionCode 206', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.10"', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.12"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -413,7 +413,7 @@ jobs:
               dm = dm.replace(old_chunk_write_block, new_chunk_write_block, 1)
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
-          # v152.10 SAFE DUAL-SCOPE OAUTH (`drive.file` + `drive.readonly` WITH AUTOMATIC FALLBACK)
+          # v152.12 SAFE DUAL-SCOPE OAUTH (`drive.file` + `drive.readonly` WITH AUTOMATIC FALLBACK)
           # + RECURSIVE `BITANIME CLOUD` FOLDER SCANNER (discovers ALL older Drive/PC/Apps Script videos!)
           dm = dm.replace(
               'private static final String SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";\n'
@@ -670,7 +670,7 @@ jobs:
           )
 
           # =====================================================================
-          # v152.10 JAVA FIXES:
+          # v152.12 JAVA FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN BitAnimeDriveManager.java
           # 2. 3-STEP PERMANENT CLOUD DELETE FIX (`deleteDriveFileAsync`)
           # =====================================================================
@@ -755,7 +755,7 @@ jobs:
 
 
           # =====================================================================
-          # v152.10 PERSISTENT GOOGLE DRIVE SESSION & GUARANTEED RECONNECT FIX:
+          # v152.12 PERSISTENT GOOGLE DRIVE SESSION & GUARANTEED RECONNECT FIX:
           # 1. Persist `saved_google_email` in SharedPreferences so process death / app exit
           #    NEVER causes `getLastSignedInAccount() == null` disconnect!
           # 2. `resolveAndroidAccount(ctx)` restores `new Account(savedEmail, "com.google")`
@@ -1261,16 +1261,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v152.10 (Build 206)
+          # 6a. Version bump -> v152.12 (Build 206)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.10 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.10"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.10 · Build 206"),
-              (">v152.0</span>", ">v152.10</span>"),
-              (">v152.0 (194)</span>", ">v152.10 (204)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.10 (204)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v152.10 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v152.10 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.12 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.12"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.12 · Build 206"),
+              (">v152.0</span>", ">v152.12</span>"),
+              (">v152.0 (194)</span>", ">v152.12 (204)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.12 (204)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v152.12 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v152.12 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -1308,7 +1308,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v152.10: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v152.12: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -1329,7 +1329,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v152.10 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v152.12 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -2238,7 +2238,7 @@ jobs:
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v152.10 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v152.12 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -2549,9 +2549,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v152.10 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v152.12 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v152.10 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v152.12 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -3173,7 +3173,7 @@ jobs:
           )
 
           # =====================================================================
-          # v152.10 HTML/JS FIXES:
+          # v152.12 HTML/JS FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN CLOUD
           # 2. BULLETPROOF PERMANENT CLOUD DELETE UI + PERSISTENT HIDDEN IDS
           # =====================================================================
@@ -3391,7 +3391,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.10 (Build 206)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.12 (Build 206)!")
           PY
 
           test -s android/app/build.gradle
@@ -3582,7 +3582,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.10 (Build 206): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v152.12 (Build 206): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,

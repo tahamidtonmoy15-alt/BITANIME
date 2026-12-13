@@ -1240,28 +1240,15 @@ jobs:
               1
           )
 
-          # The Cloud Connect button uses MainActivity's Google Identity AuthorizationClient.
-          # Persist prior authorization and refresh it through the same API on app resume.
-          field_anchor = "    private volatile boolean driveAuthorizationInProgress = false;"
-          assert field_anchor in ma, "MainActivity Drive authorization field anchor missing!"
-          ma = ma.replace(
-              field_anchor,
-              field_anchor + "\n"
-              "    private volatile long lastDriveResumeAuthAttemptMs = 0L;\n"
-              "    private static final String PREFS_DRIVE_AUTH_STATE = \"bitanime_drive_auth_state\";\n"
-              "    private static final String KEY_DRIVE_AUTHORIZED_BEFORE = \"drive_authorized_before\";",
-              1
-          )
-
-          helper_anchor = "    private void requestGoogleDriveAccess(String action) {"
+          # MainActivity's Connect button uses Google Identity AuthorizationClient; refresh that active path.
           auth_helper = """    private boolean wasDriveAuthorizedBefore() {
                   try {
-                      android.content.SharedPreferences prefs = getSharedPreferences(PREFS_DRIVE_AUTH_STATE, MODE_PRIVATE);
-                      if (prefs.getBoolean(KEY_DRIVE_AUTHORIZED_BEFORE, false)) return true;
-                      // Migrate earlier installs that saved an encrypted token before this marker existed.
+                      android.content.SharedPreferences prefs = getSharedPreferences("bitanime_drive_auth_state", MODE_PRIVATE);
+                      if (prefs.getBoolean("drive_authorized_before", false)) return true;
+                      // Migrate earlier installs that saved an encrypted access token before the marker existed.
                       String oldToken = CloudUploadStateStore.readAccessToken(this);
                       if (oldToken != null && !oldToken.trim().isEmpty()) {
-                          prefs.edit().putBoolean(KEY_DRIVE_AUTHORIZED_BEFORE, true).apply();
+                          prefs.edit().putBoolean("drive_authorized_before", true).apply();
                           return true;
                       }
                   } catch (Exception ignored) {}
@@ -1269,31 +1256,37 @@ jobs:
               }
 
           """
-          assert helper_anchor in ma, "MainActivity authorization helper insertion point missing!"
+          helper_anchor = "    private void requestGoogleDriveAccess(String action) {"
+          assert helper_anchor in ma, "MainActivity requestGoogleDriveAccess insertion point missing!"
           if "private boolean wasDriveAuthorizedBefore()" not in ma:
               ma = ma.replace(helper_anchor, auth_helper + helper_anchor, 1)
 
-          save_anchor = "try { CloudUploadStateStore.saveAccessToken(this, token); } catch (Exception ignored) {}"
-          assert save_anchor in ma, "MainActivity token persistence anchor missing!"
-          ma = ma.replace(
-              save_anchor,
-              save_anchor + "\n"
-              "        try { getSharedPreferences(PREFS_DRIVE_AUTH_STATE, MODE_PRIVATE).edit().putBoolean(KEY_DRIVE_AUTHORIZED_BEFORE, true).apply(); } catch (Exception ignored) {}",
-              1
-          )
+          # Persist a marker only after MainActivity received a real access token.
+          marker_pattern = r'(?m)^(\s*)if \(driveManager != null\) driveManager\.setAccessToken\(token\);'
+          def add_drive_auth_marker(match):
+              indent = match.group(1)
+              return match.group(0) + "\n" + indent + 'try { getSharedPreferences("bitanime_drive_auth_state", MODE_PRIVATE).edit().putBoolean("drive_authorized_before", true).apply(); } catch (Exception ignored) {}'
+          ma, marker_count = re.subn(marker_pattern, add_drive_auth_marker, ma, count=1)
+          if marker_count == 0:
+              # Alternate formatting in source ZIP: place the marker beside the saved token.
+              save_pattern = r'(?m)^(\s*)try \{\s*CloudUploadStateStore\.saveAccessToken\(this,\s*token\);\s*\} catch \(Exception ignored\) \{\}'
+              def add_marker_after_save(match):
+                  indent = match.group(1)
+                  return match.group(0) + "\n" + indent + 'try { getSharedPreferences("bitanime_drive_auth_state", MODE_PRIVATE).edit().putBoolean("drive_authorized_before", true).apply(); } catch (Exception ignored) {}'
+              ma, marker_count = re.subn(save_pattern, add_marker_after_save, ma, count=1)
+          assert marker_count == 1, "Could not attach prior-authorization marker to onDriveAuthorized!"
 
-          old_sync_action = '        } else if ("sync".equals(action)) {\n            syncDriveLibrary();'
-          new_sync_action = '        } else if ("sync".equals(action)) {\n            emitDriveEvent("connected", "Google Drive reconnected securely.", null);\n            syncDriveLibrary();'
-          assert old_sync_action in ma, "MainActivity sync action anchor missing!"
-          ma = ma.replace(old_sync_action, new_sync_action, 1)
-
+          # Refresh through the same Identity API as the visible Connect button.
+          resume_anchor = "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);"
+          assert resume_anchor in ma, "MainActivity onResume anchor missing!"
           ma = ma.replace(
-              "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);",
-              "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);\n"
-              "        if (wasDriveAuthorizedBefore() && !driveAuthorizationInProgress) {\n"
+              resume_anchor,
+              resume_anchor + "\n"
+              "        if (wasDriveAuthorizedBefore()) {\n"
+              "            android.content.SharedPreferences authPrefs = getSharedPreferences(\"bitanime_drive_auth_state\", MODE_PRIVATE);\n"
               "            long now = System.currentTimeMillis();\n"
-              "            if (now - lastDriveResumeAuthAttemptMs > 30000L) {\n"
-              "                lastDriveResumeAuthAttemptMs = now;\n"
+              "            if (now - authPrefs.getLong(\"last_resume_auth_ms\", 0L) > 30000L && !driveAuthorizationInProgress) {\n"
+              "                authPrefs.edit().putLong(\"last_resume_auth_ms\", now).apply();\n"
               "                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {\n"
               "                    if (!isFinishing() && !isDestroyed() && wasDriveAuthorizedBefore() && !driveAuthorizationInProgress) {\n"
               "                        requestGoogleDriveAccess(\"sync\");\n"
@@ -1304,7 +1297,7 @@ jobs:
               1
           )
           ma_p.write_text(ma, encoding="utf-8")
-          print("Patched the active Google Identity Connect path: persist prior consent and silently re-authorize + sync Cloud on app resume!")
+          print("Patched active Google Identity reconnect: saved authorization marker + fresh authorize and Cloud sync on app resume!")
 
           dm_p.write_text(dm, encoding="utf-8")
 
@@ -1327,8 +1320,8 @@ jobs:
               ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.13"'),
               ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.13 · Build 207"),
               (">v152.0</span>", ">v152.13</span>"),
-              (">v152.0 (194)</span>", ">v152.13 (204)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.13 (204)"),
+              (">v152.0 (194)</span>", ">v152.13 (207)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.13 (207)"),
               ("v152.0 • Website &amp; Android APK Ready", "v152.13 • Website &amp; Android APK Ready"),
               ('"v152.0 (Web)"', '"v152.13 (Web)"'),
           ]:

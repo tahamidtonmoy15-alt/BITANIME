@@ -1,23 +1,23 @@
-# BitAnime Pro v152.12 (Build 206)
+# BitAnime Pro v152.13 (Build 207)
 
 Private Android anime library with Google Drive Cloud streaming and offline downloads.
 
 ## App metadata
 
-- **Application ID:** `com.bitanime.pro`
-- **Version Name:** `152.12`
-- **Version Code:** `206`
-- **Android source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (kept unchanged; release fixes are applied in the workflow build workspace).
+- **Application ID:** com.bitanime.pro
+- **Version Name:** 152.13
+- **Version Code:** 207
+- **Android source archive:** BitAnime_Pro_v152_0_GitHub_APK_Complete.zip (kept unchanged; release fixes are applied in the workflow build workspace).
 
-## v152.12 — Google Drive reconnect after app restart
+## v152.13 — Reconnect through the active Google Identity flow
 
-- Clears any access token restored from the previous process before reconnecting, rather than treating a persisted token as newly issued.
-- Refreshes authorization from the saved Android Google account on app resume, then refreshes the Cloud quota and episode library.
-- Reports Cloud as connected only after a fresh OAuth token has been obtained.
-- Manual Connect Drive also bypasses the stale token cache and uses the existing safe sign-in fallback when necessary.
-- Keeps the saved Google account preference key compatible with v152.10 and leaves the source ZIP unchanged.
+- Fixes the authorization path used by the Cloud Connect button in MainActivity.
+- Remembers that Drive authorization succeeded and migrates earlier installs that still have a readable encrypted saved token.
+- When the app resumes after being in the background or being closed, re-runs the existing Drive authorization request to obtain a fresh access token and sync the Cloud library.
+- Emits an explicit connected event after automatic re-authorization.
+- Keeps the same package ID, release signing configuration, and source ZIP.
 
-See [docs/V152_12_CHANGELOG.md](docs/V152_12_CHANGELOG.md) for release notes.
+See docs/V152_13_CHANGELOG.md for release notes.
 
 ## GitHub Actions build
 

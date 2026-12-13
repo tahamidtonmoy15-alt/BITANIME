@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.12 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.13 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.12 (Build 206) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v152.13 (Build 207) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.12 (Build 206)
+          # 1. VERSION BUMP -> v152.13 (Build 207)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 206', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.12"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 207', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.13"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -413,7 +413,7 @@ jobs:
               dm = dm.replace(old_chunk_write_block, new_chunk_write_block, 1)
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
-          # v152.12 SAFE DUAL-SCOPE OAUTH (`drive.file` + `drive.readonly` WITH AUTOMATIC FALLBACK)
+          # v152.13 SAFE DUAL-SCOPE OAUTH (`drive.file` + `drive.readonly` WITH AUTOMATIC FALLBACK)
           # + RECURSIVE `BITANIME CLOUD` FOLDER SCANNER (discovers ALL older Drive/PC/Apps Script videos!)
           dm = dm.replace(
               'private static final String SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";\n'
@@ -674,7 +674,7 @@ jobs:
           )
 
           # =====================================================================
-          # v152.12 JAVA FIXES:
+          # v152.13 JAVA FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN BitAnimeDriveManager.java
           # 2. 3-STEP PERMANENT CLOUD DELETE FIX (`deleteDriveFileAsync`)
           # =====================================================================
@@ -759,7 +759,7 @@ jobs:
 
 
           # =====================================================================
-          # v152.12 PERSISTENT GOOGLE DRIVE SESSION & GUARANTEED RECONNECT FIX:
+          # v152.13 PERSISTENT GOOGLE DRIVE SESSION & GUARANTEED RECONNECT FIX:
           # 1. Persist `saved_google_email` in SharedPreferences so process death / app exit
           #    NEVER causes `getLastSignedInAccount() == null` disconnect!
           # 2. `resolveAndroidAccount(ctx)` restores `new Account(savedEmail, "com.google")`
@@ -1240,15 +1240,71 @@ jobs:
               1
           )
 
-          # Also notify driveManager on MainActivity.onResume() so returning to the app always silently refreshes Drive!
+          # The Cloud Connect button uses MainActivity's Google Identity AuthorizationClient.
+          # Persist prior authorization and refresh it through the same API on app resume.
+          field_anchor = "    private volatile boolean driveAuthorizationInProgress = false;"
+          assert field_anchor in ma, "MainActivity Drive authorization field anchor missing!"
+          ma = ma.replace(
+              field_anchor,
+              field_anchor + "\n"
+              "    private volatile long lastDriveResumeAuthAttemptMs = 0L;\n"
+              "    private static final String PREFS_DRIVE_AUTH_STATE = \"bitanime_drive_auth_state\";\n"
+              "    private static final String KEY_DRIVE_AUTHORIZED_BEFORE = \"drive_authorized_before\";",
+              1
+          )
+
+          helper_anchor = "    private void requestGoogleDriveAccess(String action) {"
+          auth_helper = """    private boolean wasDriveAuthorizedBefore() {
+                  try {
+                      android.content.SharedPreferences prefs = getSharedPreferences(PREFS_DRIVE_AUTH_STATE, MODE_PRIVATE);
+                      if (prefs.getBoolean(KEY_DRIVE_AUTHORIZED_BEFORE, false)) return true;
+                      // Migrate earlier installs that saved an encrypted token before this marker existed.
+                      String oldToken = CloudUploadStateStore.readAccessToken(this);
+                      if (oldToken != null && !oldToken.trim().isEmpty()) {
+                          prefs.edit().putBoolean(KEY_DRIVE_AUTHORIZED_BEFORE, true).apply();
+                          return true;
+                      }
+                  } catch (Exception ignored) {}
+                  return false;
+              }
+
+          """
+          assert helper_anchor in ma, "MainActivity authorization helper insertion point missing!"
+          if "private boolean wasDriveAuthorizedBefore()" not in ma:
+              ma = ma.replace(helper_anchor, auth_helper + helper_anchor, 1)
+
+          save_anchor = "try { CloudUploadStateStore.saveAccessToken(this, token); } catch (Exception ignored) {}"
+          assert save_anchor in ma, "MainActivity token persistence anchor missing!"
+          ma = ma.replace(
+              save_anchor,
+              save_anchor + "\n"
+              "        try { getSharedPreferences(PREFS_DRIVE_AUTH_STATE, MODE_PRIVATE).edit().putBoolean(KEY_DRIVE_AUTHORIZED_BEFORE, true).apply(); } catch (Exception ignored) {}",
+              1
+          )
+
+          old_sync_action = '        } else if ("sync".equals(action)) {\n            syncDriveLibrary();'
+          new_sync_action = '        } else if ("sync".equals(action)) {\n            emitDriveEvent("connected", "Google Drive reconnected securely.", null);\n            syncDriveLibrary();'
+          assert old_sync_action in ma, "MainActivity sync action anchor missing!"
+          ma = ma.replace(old_sync_action, new_sync_action, 1)
+
           ma = ma.replace(
               "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);",
               "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);\n"
-              "        if (driveManager != null) driveManager.onHostActivityResumed();",
+              "        if (wasDriveAuthorizedBefore() && !driveAuthorizationInProgress) {\n"
+              "            long now = System.currentTimeMillis();\n"
+              "            if (now - lastDriveResumeAuthAttemptMs > 30000L) {\n"
+              "                lastDriveResumeAuthAttemptMs = now;\n"
+              "                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {\n"
+              "                    if (!isFinishing() && !isDestroyed() && wasDriveAuthorizedBefore() && !driveAuthorizationInProgress) {\n"
+              "                        requestGoogleDriveAccess(\"sync\");\n"
+              "                    }\n"
+              "                }, 1200L);\n"
+              "            }\n"
+              "        }",
               1
           )
           ma_p.write_text(ma, encoding="utf-8")
-          print("Patched BitAnimeDriveManager.java & MainActivity.java: persistent saved_google_email + silentSignIn + 2-stage safe reconnect!")
+          print("Patched the active Google Identity Connect path: persist prior consent and silently re-authorize + sync Cloud on app resume!")
 
           dm_p.write_text(dm, encoding="utf-8")
 
@@ -1265,16 +1321,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v152.12 (Build 206)
+          # 6a. Version bump -> v152.13 (Build 207)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.12 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.12"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.12 · Build 206"),
-              (">v152.0</span>", ">v152.12</span>"),
-              (">v152.0 (194)</span>", ">v152.12 (204)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.12 (204)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v152.12 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v152.12 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.13 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.13"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.13 · Build 207"),
+              (">v152.0</span>", ">v152.13</span>"),
+              (">v152.0 (194)</span>", ">v152.13 (204)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.13 (204)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v152.13 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v152.13 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -1312,7 +1368,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v152.12: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v152.13: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -1333,7 +1389,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v152.12 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v152.13 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -2242,7 +2298,7 @@ jobs:
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v152.12 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v152.13 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -2553,9 +2609,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v152.12 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v152.13 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v152.12 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v152.13 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -3177,7 +3233,7 @@ jobs:
           )
 
           # =====================================================================
-          # v152.12 HTML/JS FIXES:
+          # v152.13 HTML/JS FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN CLOUD
           # 2. BULLETPROOF PERMANENT CLOUD DELETE UI + PERSISTENT HIDDEN IDS
           # =====================================================================
@@ -3395,7 +3451,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.12 (Build 206)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.13 (Build 207)!")
           PY
 
           test -s android/app/build.gradle
@@ -3586,7 +3642,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.12 (Build 206): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v152.13 (Build 207): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -3650,7 +3706,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_12_CHANGELOG.md"
+          NOTES_FILE="docs/V152_13_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

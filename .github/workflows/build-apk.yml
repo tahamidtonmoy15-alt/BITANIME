@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.6 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.7 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.6 (Build 200) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v152.7 (Build 201) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.6 (Build 200)
+          # 1. VERSION BUMP -> v152.7 (Build 201)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 200', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.6"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 201', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.7"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -413,18 +413,8 @@ jobs:
               dm = dm.replace(old_chunk_write_block, new_chunk_write_block, 1)
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
-          # Upgrade Drive OAuth scope to full Drive access so ALL videos in BITANIME CLOUD are visible after reconnect/update!
-          dm = dm.replace(
-              'private static final String SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";',
-              'private static final String SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive";\n'
-              '    private static final String SCOPE_DRIVE_LEGACY = "https://www.googleapis.com/auth/drive.file";',
-              1
-          )
-          dm = dm.replace(
-              'boolean hasScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE));',
-              'boolean hasScope = acc != null && (GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE)) || GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_LEGACY)));',
-              1
-          )
+          # Keep proven non-sensitive `drive.file` scope (100% compatible with Google Cloud OAuth client!),
+          # expand video query to include .mov/.avi/.m4v + bitanimeManaged, and refresh storage quota on connect!
           dm = dm.replace(
               'String q = "trashed = false and mimeType != \'application/vnd.google-apps.folder\' and (mimeType contains \'video/\' or name contains \'.mkv\' or name contains \'.mp4\' or name contains \'.webm\')";',
               'String q = "trashed = false and mimeType != \'application/vnd.google-apps.folder\' and (mimeType contains \'video/\' or name contains \'.mkv\' or name contains \'.mp4\' or name contains \'.webm\' or name contains \'.mov\' or name contains \'.avi\' or name contains \'.m4v\' or appProperties has { key=\'bitanimeManaged\' and value=\'1\' })";',
@@ -438,19 +428,6 @@ jobs:
           dm = dm.replace(
               'notifyCurrentStatus();\n                    syncLibraryAsync(currentRootFolder);',
               'notifyCurrentStatus();\n                    getStorageQuotaAsync();\n                    syncLibraryAsync(currentRootFolder);',
-              1
-          )
-          dm = dm.replace(
-              '                callbacks.onDriveSynced(payload);',
-              '                if (episodes.length() == 0 && acc != null && !GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE))) {\n'
-              '                    activity.runOnUiThread(() -> {\n'
-              '                        try {\n'
-              '                            if (signInClient == null) initSignInClient();\n'
-              '                            if (signInClient != null) activity.startActivityForResult(signInClient.getSignInIntent(), REQ_DRIVE_SIGN_IN);\n'
-              '                        } catch (Exception ignored) {}\n'
-              '                    });\n'
-              '                }\n'
-              '                callbacks.onDriveSynced(payload);',
               1
           )
 
@@ -482,16 +459,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v152.6 (Build 200)
+          # 6a. Version bump -> v152.7 (Build 201)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.6 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.6"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.6 · Build 200"),
-              (">v152.0</span>", ">v152.6</span>"),
-              (">v152.0 (194)</span>", ">v152.6 (200)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.6 (200)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v152.6 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v152.6 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.7 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.7"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.7 · Build 201"),
+              (">v152.0</span>", ">v152.7</span>"),
+              (">v152.0 (194)</span>", ">v152.7 (201)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.7 (201)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v152.7 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v152.7 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -529,7 +506,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v152.6: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v152.7: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -550,7 +527,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v152.6 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v152.7 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -766,8 +743,8 @@ jobs:
 
                     if (changed) {
                       if (typeof window.appleHaptic === "function") window.appleHaptic(8);
-                      renderAll();
-                      window.scrollTo({ top: 0, behavior: "smooth" });
+                      renderAll({ fromTabSwitch: true });
+                      window.scrollTo(0, 0);
                     }
                   };
 
@@ -892,7 +869,8 @@ jobs:
               let _v1526HomeGridBuilt = false;
               let _v1526LastNavRendered = "";
 
-              function renderAll(forceFull = false) {
+              function renderAll(opts = null) {
+                const fromTabSwitch = Boolean(opts && opts.fromTabSwitch);
                 const isHome = activeNav === "HOME";
                 const isWeekly = activeNav === "WEEKLY";
                 const isCloud = activeNav === "CLOUD";
@@ -900,17 +878,19 @@ jobs:
                 const isWatching = activeNav === "WATCHING";
                 const showCatalog = isHome || isWatching;
 
-                // 1. INSTANT VISIBILITY TOGGLE (<2ms — ZERO blank frame, ZERO waiting for innerHTML!)
+                // 1. INSTANT VISIBILITY TOGGLE FOR EVERY SECTION (<2ms — ZERO New Episodes bleed on Downloads/Cloud!)
                 const toggleEl = (id, show) => {
                   const el = document.getElementById(id);
                   if (el) el.classList.toggle("hidden", !show);
                 };
                 toggleEl("heroSpotlight", isHome);
                 toggleEl("trendingShowcaseSection", isHome);
+                toggleEl("v110NewEpisodesSection", isHome);
                 toggleEl("allTimePopularSection", isHome);
                 toggleEl("topRatedShowcaseSection", isHome);
                 toggleEl("v35TrailersShowcaseSection", isHome);
                 toggleEl("v78SeasonalRadarSection", isHome);
+                toggleEl("v35BentoNewsSection", false);
                 toggleEl("recentlyWatchedSection", isHome && Array.isArray(recentWatched) && recentWatched.length > 0);
                 toggleEl("weeklySection", isWeekly);
                 toggleEl("cloudSection", isCloud);
@@ -934,12 +914,12 @@ jobs:
                 }
                 if (typeof updateNavBadges === "function") updateNavBadges();
 
-                // 2. DEFERRED PER-TAB RENDER (Only renders the ACTIVE tab on next rAF so Bottom Nav spring glides at 60fps!)
+                // 2. SMART PER-TAB WORK: Fast cached return on tab switch; FULL active-tab refresh on any data change!
                 const navSnapshot = activeNav;
                 const runTabWork = () => {
                   if (activeNav !== navSnapshot) return;
                   if (navSnapshot === "HOME") {
-                    if (forceFull || !_v1526HomeMounted) {
+                    if (!fromTabSwitch || !_v1526HomeMounted) {
                       _v1526HomeMounted = true;
                       renderCategoryStrip();
                       renderHeroSpotlight();
@@ -971,7 +951,7 @@ jobs:
                   _v1526LastNavRendered = navSnapshot;
                 };
 
-                if (forceFull || !_v1526HomeMounted) {
+                if (!fromTabSwitch || !_v1526HomeMounted) {
                   runTabWork();
                 } else {
                   requestAnimationFrame(runTabWork);
@@ -1172,9 +1152,14 @@ jobs:
               1
           )
 
-          # Apply persisted reassign map inside repairCloudEpisodeRecord (keeps exact seasonIdx & overrideEpNum across Sync Library & restarts!)
-          old_repair_ret = '        const epTag = isMovie'
-          new_repair_override = (
+          # Apply persisted reassign map STRICTLY inside `repairCloudEpisodeRecord` (NEVER inside `parseCloudVideoFilename`!)
+          rcer_s = html.find("function repairCloudEpisodeRecord(raw, idx) {")
+          rcer_e = html.find("cloudEpisodes = cloudEpisodes.map((r, i) => repairCloudEpisodeRecord(r, i));", rcer_s)
+          assert rcer_s > 0 and rcer_e > rcer_s, "repairCloudEpisodeRecord bounds not found!"
+          rcer_body = html[rcer_s:rcer_e]
+          rcer_anchor = "        const sTag = isMovie"
+          assert rcer_anchor in rcer_body, "sTag anchor not found inside repairCloudEpisodeRecord!"
+          rcer_override_code = (
               '        let _ovSeasonIdx = (raw.overrideSeasonIdx !== undefined && raw.overrideSeasonIdx !== null) ? Number(raw.overrideSeasonIdx) : null;\n'
               '        let _ovEpNum = Number(raw.overrideEpNum) || 0;\n'
               '        try {\n'
@@ -1189,17 +1174,16 @@ jobs:
               '            pNum = 0;\n'
               '          }\n'
               '        } catch (_) {}\n'
-              '        const epTag = isMovie'
+              '        const sTag = isMovie'
           )
-          if old_repair_ret in html:
-              html = html.replace(old_repair_ret, new_repair_override, 1)
-
-          # Persist overrideSeasonIdx & overrideEpNum on returned object of repairCloudEpisodeRecord
-          html = html.replace(
+          rcer_body = rcer_body.replace(rcer_anchor, rcer_override_code, 1)
+          rcer_body = rcer_body.replace(
               '          seasonHint,\n          sTag,',
               '          seasonHint,\n          overrideSeasonIdx: _ovSeasonIdx,\n          overrideEpNum: _ovEpNum || 0,\n          sTag,',
               1
           )
+          html = html[:rcer_s] + rcer_body + html[rcer_e:]
+          print("Safely patched repairCloudEpisodeRecord() ONLY (zero ReferenceError in parseCloudVideoFilename!)")
 
           old_cloud_export = '      window.__v151RenderCloudSection = renderCloudSection;'
           new_cloud_export = r"""      window.__v151RenderCloudSection = renderCloudSection;
@@ -1447,17 +1431,12 @@ jobs:
                   }
                 };
 
-                // Run automatically on startup, after Drive sync, and whenever Cloud renders a blank card!
-                const _origOnDriveSyncedV1524 = window.__onBitAnimeDriveSynced;
-                window.__onBitAnimeDriveSynced = function(payload) {
-                  if (typeof _origOnDriveSyncedV1524 === "function") _origOnDriveSyncedV1524(payload);
-                  setTimeout(() => { window.__v1524AutoResolveMissingCloudPosters && window.__v1524AutoResolveMissingCloudPosters(); }, 250);
-                };
+                          // Auto-poster resolver runs on startup, Cloud render, and after Drive sync!
                 setTimeout(() => { window.__v1524AutoResolveMissingCloudPosters && window.__v1524AutoResolveMissingCloudPosters(); }, 1200);
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v152.6 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v152.7 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -1768,9 +1747,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v152.6 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v152.7 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v152.6 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v152.7 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -2401,7 +2380,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.6 (Build 200)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.7 (Build 201)!")
           PY
 
           test -s android/app/build.gradle
@@ -2585,7 +2564,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.6 (Build 200): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v152.7 (Build 201): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -2649,7 +2628,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_6_CHANGELOG.md"
+          NOTES_FILE="docs/V152_7_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

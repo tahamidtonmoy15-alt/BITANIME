@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.5 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.6 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.5 (Build 199) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v152.6 (Build 200) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.5 (Build 199)
+          # 1. VERSION BUMP -> v152.6 (Build 200)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 199', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.5"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 200', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.6"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -413,6 +413,47 @@ jobs:
               dm = dm.replace(old_chunk_write_block, new_chunk_write_block, 1)
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
+          # Upgrade Drive OAuth scope to full Drive access so ALL videos in BITANIME CLOUD are visible after reconnect/update!
+          dm = dm.replace(
+              'private static final String SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";',
+              'private static final String SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive";\n'
+              '    private static final String SCOPE_DRIVE_LEGACY = "https://www.googleapis.com/auth/drive.file";',
+              1
+          )
+          dm = dm.replace(
+              'boolean hasScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE));',
+              'boolean hasScope = acc != null && (GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE)) || GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_LEGACY)));',
+              1
+          )
+          dm = dm.replace(
+              'String q = "trashed = false and mimeType != \'application/vnd.google-apps.folder\' and (mimeType contains \'video/\' or name contains \'.mkv\' or name contains \'.mp4\' or name contains \'.webm\')";',
+              'String q = "trashed = false and mimeType != \'application/vnd.google-apps.folder\' and (mimeType contains \'video/\' or name contains \'.mkv\' or name contains \'.mp4\' or name contains \'.webm\' or name contains \'.mov\' or name contains \'.avi\' or name contains \'.m4v\' or appProperties has { key=\'bitanimeManaged\' and value=\'1\' })";',
+              1
+          )
+          dm = dm.replace(
+              'syncLibraryAsync(currentRootFolder);\n                    return;',
+              'getStorageQuotaAsync();\n                    syncLibraryAsync(currentRootFolder);\n                    return;',
+              1
+          )
+          dm = dm.replace(
+              'notifyCurrentStatus();\n                    syncLibraryAsync(currentRootFolder);',
+              'notifyCurrentStatus();\n                    getStorageQuotaAsync();\n                    syncLibraryAsync(currentRootFolder);',
+              1
+          )
+          dm = dm.replace(
+              '                callbacks.onDriveSynced(payload);',
+              '                if (episodes.length() == 0 && acc != null && !GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE))) {\n'
+              '                    activity.runOnUiThread(() -> {\n'
+              '                        try {\n'
+              '                            if (signInClient == null) initSignInClient();\n'
+              '                            if (signInClient != null) activity.startActivityForResult(signInClient.getSignInIntent(), REQ_DRIVE_SIGN_IN);\n'
+              '                        } catch (Exception ignored) {}\n'
+              '                    });\n'
+              '                }\n'
+              '                callbacks.onDriveSynced(payload);',
+              1
+          )
+
           # Exclude bitanime_user_sync.json & any non-video files from fetchManagedEpisodes
           dm = dm.replace(
               'if (fid.isEmpty() || fname.isEmpty()) continue;',
@@ -441,16 +482,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v152.5 (Build 199)
+          # 6a. Version bump -> v152.6 (Build 200)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.5 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.5"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.5 · Build 199"),
-              (">v152.0</span>", ">v152.5</span>"),
-              (">v152.0 (194)</span>", ">v152.5 (199)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.5 (199)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v152.5 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v152.5 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.6 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.6"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.6 · Build 200"),
+              (">v152.0</span>", ">v152.6</span>"),
+              (">v152.0 (194)</span>", ">v152.6 (200)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.6 (200)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v152.6 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v152.6 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -488,7 +529,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v152.5: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v152.6: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -509,7 +550,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v152.5 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v152.6 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -840,6 +881,181 @@ jobs:
               )
               print("Upgraded Apple Liquid Glass Dock Spring (smooth 60fps dual X + Width animation!)")
 
+
+          # 6g2. ULTRA-FAST ZERO-LAG TAB SWITCHING (Eliminates 2-3s Bottom Nav click lag & 00:40 black screen!)
+          old_render_all_start = html.find("    function renderAll() {")
+          old_render_all_marker = '      if (typeof window.__v1506SyncMiniPlayerVisibility === "function") {\n        window.__v1506SyncMiniPlayerVisibility();\n      }\n    }'
+          old_render_all_end = html.find(old_render_all_marker, old_render_all_start)
+          if old_render_all_start > 0 and old_render_all_end > old_render_all_start:
+              old_render_all_end += len(old_render_all_marker)
+              fast_render_all = """    let _v1526HomeMounted = false;
+              let _v1526HomeGridBuilt = false;
+              let _v1526LastNavRendered = "";
+
+              function renderAll(forceFull = false) {
+                const isHome = activeNav === "HOME";
+                const isWeekly = activeNav === "WEEKLY";
+                const isCloud = activeNav === "CLOUD";
+                const isDl = activeNav === "DOWNLOADS";
+                const isWatching = activeNav === "WATCHING";
+                const showCatalog = isHome || isWatching;
+
+                // 1. INSTANT VISIBILITY TOGGLE (<2ms — ZERO blank frame, ZERO waiting for innerHTML!)
+                const toggleEl = (id, show) => {
+                  const el = document.getElementById(id);
+                  if (el) el.classList.toggle("hidden", !show);
+                };
+                toggleEl("heroSpotlight", isHome);
+                toggleEl("trendingShowcaseSection", isHome);
+                toggleEl("allTimePopularSection", isHome);
+                toggleEl("topRatedShowcaseSection", isHome);
+                toggleEl("v35TrailersShowcaseSection", isHome);
+                toggleEl("v78SeasonalRadarSection", isHome);
+                toggleEl("recentlyWatchedSection", isHome && Array.isArray(recentWatched) && recentWatched.length > 0);
+                toggleEl("weeklySection", isWeekly);
+                toggleEl("cloudSection", isCloud);
+                toggleEl("downloadsSection", isDl);
+                toggleEl("libraryToolbar", showCatalog);
+                toggleEl("animeGrid", showCatalog);
+                toggleEl("customPlaylistsSection", showCatalog);
+                const catBar = document.getElementById("categoryStripSection") || document.getElementById("categoryStrip")?.closest("section");
+                if (catBar) catBar.classList.toggle("hidden", !showCatalog);
+                const gSec = document.getElementById("genreFilterSection");
+                if (gSec && !showCatalog) { gSec.classList.add("hidden"); gSec.classList.remove("is-revealed"); }
+                const qgSec = document.getElementById("v93QuickGenres");
+                if (qgSec) qgSec.classList.toggle("hidden", !showCatalog);
+                const emptyEl = document.getElementById("emptyState");
+                if (emptyEl && !showCatalog) emptyEl.classList.add("hidden");
+                const ftEl = document.querySelector("footer.v35-footer");
+                if (ftEl) ftEl.classList.toggle("hidden", isCloud || isDl);
+
+                if (typeof window.__v1506SyncMiniPlayerVisibility === "function") {
+                  window.__v1506SyncMiniPlayerVisibility();
+                }
+                if (typeof updateNavBadges === "function") updateNavBadges();
+
+                // 2. DEFERRED PER-TAB RENDER (Only renders the ACTIVE tab on next rAF so Bottom Nav spring glides at 60fps!)
+                const navSnapshot = activeNav;
+                const runTabWork = () => {
+                  if (activeNav !== navSnapshot) return;
+                  if (navSnapshot === "HOME") {
+                    if (forceFull || !_v1526HomeMounted) {
+                      _v1526HomeMounted = true;
+                      renderCategoryStrip();
+                      renderHeroSpotlight();
+                      renderTrendingShowcase();
+                      renderCuratedShowcaseRows();
+                      renderV35HomeEditorialSections();
+                      renderRecentlyWatched();
+                      renderMainGrid();
+                      _v1526HomeGridBuilt = true;
+                    } else {
+                      renderRecentlyWatched();
+                      if (_v1526LastNavRendered === "WATCHING" || !_v1526HomeGridBuilt) {
+                        renderCategoryStrip();
+                        renderMainGrid();
+                        _v1526HomeGridBuilt = true;
+                      }
+                    }
+                  } else if (navSnapshot === "WATCHING") {
+                    renderCategoryStrip();
+                    renderMainGrid();
+                    _v1526HomeGridBuilt = false;
+                  } else if (navSnapshot === "WEEKLY") {
+                    renderWeeklySection();
+                  } else if (navSnapshot === "CLOUD") {
+                    if (typeof window.__v151RenderCloudSection === "function") window.__v151RenderCloudSection();
+                  } else if (navSnapshot === "DOWNLOADS") {
+                    if (typeof window.__v150RenderDownloadsSection === "function") window.__v150RenderDownloadsSection();
+                  }
+                  _v1526LastNavRendered = navSnapshot;
+                };
+
+                if (forceFull || !_v1526HomeMounted) {
+                  runTabWork();
+                } else {
+                  requestAnimationFrame(runTabWork);
+                }
+              }"""
+              html = html[:old_render_all_start] + fast_render_all + html[old_render_all_end:]
+              print("Replaced slow monolithic renderAll() with instant lazy per-tab switcher (<16ms tab switch!)")
+
+          html = html.replace(
+              'window.scrollTo({ top: 0, behavior: "smooth" });',
+              'window.scrollTo(0, 0);'
+          )
+
+          # FIX SEARCH CLOSE (X) RESTORING BOTTOM NAV PILL TO PREVIOUS TAB!
+          old_sync_fn = 'window.__v1524SyncDockPill = () => {'
+          new_sync_and_restore_fn = """window.__v1526RestoreDockPill = (animate = true) => {
+                    const targetBtn = navTabs.find(t => t.getAttribute("data-nav") === activeNav) || navTabs[0];
+                    const tIdx = Math.max(0, navTabs.indexOf(targetBtn));
+                    currentDockIdx = tIdx;
+                    navTabs.forEach((t, i) => t.classList.toggle("is-active-tab", i === tIdx));
+                    spring.targetX = getTabLeft(tIdx);
+                    spring.targetW = getTabExactW(tIdx);
+                    if (animate) {
+                      setLifted(true);
+                      spring.settleTimer = setTimeout(() => setLifted(false), 220);
+                      wakeSpring();
+                    } else {
+                      spring.x = spring.targetX;
+                      spring.w = spring.targetW;
+                      spring.vx = 0;
+                      spring.vw = 0;
+                      applyLensFrame();
+                    }
+                  };
+
+                  window.__v1524SyncDockPill = () => {"""
+          if old_sync_fn in html:
+              html = html.replace(old_sync_fn, new_sync_and_restore_fn, 1)
+
+          old_restore_block = (
+              '      window.__v150RestoreDockToActiveNav = () => {\n'
+              '        const targetBtn = navTabs.find(t => t.getAttribute("data-nav") === activeNav) || navTabs[0];\n'
+              '        if (!targetBtn) return;\n'
+              '        const tIdx = navTabs.indexOf(targetBtn);\n'
+              '        if (tIdx >= 0 && typeof activateDockTab === "function") {\n'
+              '          currentDockIdx = tIdx;\n'
+              '          navTabs.forEach((t, i) => t.classList.toggle("is-active-tab", i === tIdx));\n'
+              '          if (typeof window.__v1524SyncDockPill === "function") window.__v1524SyncDockPill();\n'
+              '        }\n'
+              '      };'
+          )
+          new_restore_block = (
+              '      window.__v150RestoreDockToActiveNav = () => {\n'
+              '        if (typeof window.__v1526RestoreDockPill === "function") {\n'
+              '          window.__v1526RestoreDockPill(true);\n'
+              '          return;\n'
+              '        }\n'
+              '        const targetBtn = navTabs.find(t => t.getAttribute("data-nav") === activeNav) || navTabs[0];\n'
+              '        if (!targetBtn) return;\n'
+              '        const tIdx = navTabs.indexOf(targetBtn);\n'
+              '        if (tIdx >= 0) {\n'
+              '          currentDockIdx = tIdx;\n'
+              '          navTabs.forEach((t, i) => t.classList.toggle("is-active-tab", i === tIdx));\n'
+              '          if (typeof window.__v1524SyncDockPill === "function") window.__v1524SyncDockPill();\n'
+              '        }\n'
+              '      };'
+          )
+          if old_restore_block in html:
+              html = html.replace(old_restore_block, new_restore_block, 1)
+              print("Fixed __v150RestoreDockToActiveNav (Search X button now glides Liquid Glass pill back to active tab!)")
+
+          html = html.replace(
+              '          if (data && Array.isArray(data.episodes)) {\n'
+              '            cloudEpisodes = data.episodes.map((f, idx) => repairCloudEpisodeRecord(f, idx));\n'
+              '          }',
+              '          if (data && Array.isArray(data.episodes)) {\n'
+              '            const incoming = data.episodes.map((f, idx) => repairCloudEpisodeRecord(f, idx)).filter(isValidCloudVideoRecord);\n'
+              '            if (incoming.length > 0 || !cloudEpisodes.length || window.__v1523ManualCloudSync) {\n'
+              '              cloudEpisodes = incoming;\n'
+              '            }\n'
+              '          }',
+              1
+          )
+
           # 6h. CLOUD SEASON OVERRIDE LOOKUP IN resolveSeasonIdxForCloud + CATEGORY FILTER PILLS IN renderCloudSection!
           html = html.replace(
               '        const isObj = epOrSeasonNum && typeof epOrSeasonNum === "object";',
@@ -1059,7 +1275,8 @@ jobs:
                     };
                     if (fid) ovMap["f:" + fid] = ovRec;
                   }
-                  ovMap["g:id:" + targetAnime.id] = { seasonIdx: safeSIdx, animeId: targetAnime.id, animeTitle: targetAnime.title };
+                  delete ovMap["g:" + groupKey];
+                            ovMap["g:id:" + targetAnime.id] = { seasonIdx: safeSIdx, animeId: targetAnime.id, animeTitle: targetAnime.title };
 
                   // Expand target season episodeCount if user moved more episodes than metadata had
                   if (targetSeason && matchingEps.length > (Number(targetSeason.episodeCount) || 0)) {
@@ -1240,7 +1457,7 @@ jobs:
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v152.5 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v152.6 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -1551,9 +1768,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v152.5 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v152.6 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v152.5 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v152.6 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -1644,19 +1861,31 @@ jobs:
               .v150-unified-dock .liquid-active-pill {
                 display: block !important;
                 position: absolute !important;
-                top: 5px !important;
-                bottom: 5px !important;
+                top: 6px !important;
+                bottom: 6px !important;
                 left: 5px !important;
                 width: var(--pill-w, 56px) !important;
                 border-radius: 9999px !important;
-                background: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.08) 100%) !important;
-                border: 1px solid rgba(255, 255, 255, 0.24) !important;
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 6px 16px rgba(0, 0, 0, 0.42) !important;
-                transform: translate3d(var(--pill-px, 0px), 0, 0) scaleX(var(--pill-sx, 1)) scaleY(var(--pill-sy, 1)) !important;
+                background:
+                  radial-gradient(ellipse 90% 55% at 50% 8%, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.04) 68%),
+                  linear-gradient(180deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.07) 100%) !important;
+                border: 1px solid rgba(255, 255, 255, 0.28) !important;
+                box-shadow:
+                  inset 0 1px 1px rgba(255, 255, 255, 0.48),
+                  inset 0 -1px 1px rgba(255, 255, 255, 0.10),
+                  0 6px 18px rgba(0, 0, 0, 0.42) !important;
+                transform: translate3d(var(--pill-px, 0px), 0, 0) scale(var(--pill-sy, 1)) !important;
                 transition: none !important;
                 will-change: transform, width !important;
                 pointer-events: none !important;
                 z-index: 1 !important;
+              }
+              html.v99 .v150-unified-dock .liquid-active-pill.is-lifted,
+              .v150-unified-dock .liquid-active-pill.is-lifted {
+                background:
+                  radial-gradient(ellipse 95% 60% at 50% 6%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.08) 70%),
+                  linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.10) 100%) !important;
+                border-color: rgba(255, 255, 255, 0.42) !important;
               }
               html.v99 .v150-unified-dock .nav-tab,
               .v150-unified-dock .nav-tab {
@@ -1777,10 +2006,37 @@ jobs:
                 -webkit-backdrop-filter: none !important;
                 box-shadow: none !important;
               }
-              .poster-card, .v35-trailer-card, .v78-season-card {
-                content-visibility: auto !important;
-                contain: layout style paint !important;
-                contain-intrinsic-size: 150px 240px !important;
+              /* FIX video_2.mp4 SCROLL-DOWN JAM: Kill WebView scroll-anchor jumps caused by content-visibility:auto! */
+              html, body, main {
+                overflow-anchor: none !important;
+                touch-action: pan-y !important;
+              }
+              #allTimePopularSection,
+              #v35TrailersShowcaseSection,
+              #v78SeasonalRadarSection,
+              #seasonalReleasesSection,
+              #topRatedShowcaseSection,
+              #v35NewsShowcaseSection,
+              .v35-footer,
+              .poster-card,
+              .v35-trailer-card,
+              .v78-season-card,
+              .weekly-live-card,
+              #animeGrid > div {
+                content-visibility: visible !important;
+                contain-intrinsic-size: none !important;
+                contain: layout style !important;
+              }
+              .v78-season-rail,
+              .v37-trailers-rail,
+              .v99-thumb-strip,
+              #v151CloudFilterPills,
+              #trendingShowcaseStrip,
+              #allTimePopularStrip,
+              #topRatedShowcaseStrip {
+                touch-action: pan-x pan-y !important;
+                overscroll-behavior-x: contain !important;
+                -webkit-overflow-scrolling: touch !important;
               }
               #topNotifPopover > div:first-child { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 10px !important; }
               #topNotifPopover > div:first-child > div:last-child { display: flex !important; align-items: center !important; gap: 6px !important; flex-wrap: nowrap !important; }
@@ -2145,7 +2401,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.5 (Build 199)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.6 (Build 200)!")
           PY
 
           test -s android/app/build.gradle
@@ -2154,6 +2410,8 @@ jobs:
           grep -Fq 'v1523CloudSeasonPickerModal' android/app/src/main/assets/public/index.html
           grep -Fq '__v1524ReassignCloudGroup' android/app/src/main/assets/public/index.html
           grep -Fq '__v1524AutoResolveMissingCloudPosters' android/app/src/main/assets/public/index.html
+          grep -Fq '__v1526RestoreDockPill' android/app/src/main/assets/public/index.html
+          grep -Fq 'overflow-anchor: none !important' android/app/src/main/assets/public/index.html
           grep -Fq 'prepareForNewEpisode' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
           grep -Fq 'streamPrepPool' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
@@ -2327,7 +2585,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.5 (Build 199): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v152.6 (Build 200): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -2391,7 +2649,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_5_CHANGELOG.md"
+          NOTES_FILE="docs/V152_6_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

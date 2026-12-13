@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.10 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.11 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.10 (Build 204) reconnect fix
+      - name: Extract source ZIP & apply BitAnime Pro v152.11 (Build 205) single-scope Drive reconnect fix
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.10 (Build 204)
+          # 1. VERSION BUMP -> v152.11 (Build 205)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 204', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.10"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 205', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.11"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -413,7 +413,7 @@ jobs:
               dm = dm.replace(old_chunk_write_block, new_chunk_write_block, 1)
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
-          # v152.9 SAFE DUAL-SCOPE OAUTH (`drive.file` + `drive.readonly` WITH AUTOMATIC FALLBACK)
+          # v152.11: keep Google Sign-In least-privilege (`drive.file` only); retain optional read-scope token fallback if already granted
           # + RECURSIVE `BITANIME CLOUD` FOLDER SCANNER (discovers ALL older Drive/PC/Apps Script videos!)
           dm = dm.replace(
               'private static final String SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";\n'
@@ -425,42 +425,15 @@ jobs:
               1
           )
 
-          # Request BOTH drive.file and drive.readonly on Google Sign-In so older Drive videos are readable immediately!
-          dm = dm.replace(
-              '.requestScopes(new Scope(SCOPE_DRIVE_FILE))',
-              '.requestScopes(new Scope(SCOPE_DRIVE_FILE), new Scope(SCOPE_DRIVE_READONLY))',
-              1
-          )
-
-          # getStatusJson: report connected=true whenever drive.file OR drive.readonly is granted, plus fullReadAccess flag
-          dm = dm.replace(
-              'boolean hasScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE));\n'
-              '            obj.put("connected", acc != null && hasScope);',
-              'boolean hasFileScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE));\n'
-              '            boolean hasReadScope = acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY));\n'
-              '            obj.put("connected", acc != null && (hasFileScope || hasReadScope));\n'
-              '            obj.put("fullReadAccess", hasReadScope);',
-              1
-          )
-
-          # connectDrive: reuse any already-granted Drive scope after relaunch; drive.readonly remains optional and file-scope fallback stays available.
-          dm = dm.replace(
-              'if (acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE))) {\n'
-              '                    notifyCurrentStatus();\n'
-              '                    syncLibraryAsync(currentRootFolder);\n'
-              '                    return;\n'
-              '                }',
-              'if (acc != null && (GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE)) || GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY)))) {\n'
-              '                    notifyCurrentStatus();\n'
-              '                    getStorageQuotaAsync();\n'
-              '                    syncLibraryAsync(currentRootFolder);\n'
-              '                    return;\n'
-              '                }',
-              1
-          )
-
-          assert 'if (acc != null && (GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE)) || GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY)))) {' in dm, "Drive reconnect either-scope guard was not applied!"
-          print("Patched Drive reconnect: reuses the saved account when either Drive permission is granted; read-only access is optional.")
+          # IMPORTANT v152.11 REGRESSION FIX:
+          # Keep the Google Sign-In consent request limited to drive.file, exactly as the original working flow.
+          # drive.readonly is NOT requested during connection; the optional token fallback below only uses it
+          # when it was already granted in a previous authorization.
+          assert '.requestScopes(new Scope(SCOPE_DRIVE_FILE))' in dm, "Original drive.file-only Google Sign-In scope is missing!"
+          assert '.requestScopes(new Scope(SCOPE_DRIVE_FILE), new Scope(SCOPE_DRIVE_READONLY))' not in dm, "Do not request drive.readonly during normal Google Sign-In!"
+          assert 'obj.put("connected", acc != null && hasScope);' in dm, "Cloud connection status must require the upload-capable drive.file scope!"
+          assert 'if (acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE))) {' in dm, "Cloud reconnect fast-path must require drive.file!"
+          print("Verified least-privilege Drive authorization: single drive.file consent; no mandatory drive.readonly request.")
 
           # handleActivityResult: if user signs in -> refresh quota + sync; if user cancels scope upgrade while already signed in -> keep working with drive.file!
           dm = dm.replace(
@@ -765,16 +738,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v152.10 (Build 204)
+          # 6a. Version bump -> v152.11 (Build 205)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.10 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.10"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.10 · Build 204"),
-              (">v152.0</span>", ">v152.10</span>"),
-              (">v152.0 (194)</span>", ">v152.10 (204)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.10 (204)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v152.10 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v152.10 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.11 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.11"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.11 · Build 205"),
+              (">v152.0</span>", ">v152.11</span>"),
+              (">v152.0 (194)</span>", ">v152.11 (205)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.11 (205)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v152.11 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v152.11 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -2870,7 +2843,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.10 (Build 204)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.11 (Build 205)!")
           PY
 
           test -s android/app/build.gradle
@@ -3058,7 +3031,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.10 (Build 204): Fixed Cloud reconnect after app restart by reusing a saved Google account when either drive.file or drive.readonly permission is already granted; drive.readonly remains optional and drive.file fallback is preserved."
+              "BitAnime Pro v152.11 (Build 205): Restored least-privilege Google Drive sign-in to drive.file only; removed the mandatory drive.readonly consent request and reverted connection status/fast path to require the app's drive.file permission. Optional read-only token fallback remains for accounts that already granted it."
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -3122,7 +3095,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_10_CHANGELOG.md"
+          NOTES_FILE="docs/V152_11_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

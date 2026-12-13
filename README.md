@@ -1,35 +1,33 @@
-# BitAnime Pro v152.3 (Build 197)
+# BitAnime Pro v152.5 (Build 199)
 
 Private Android anime library with Google Drive Cloud streaming and offline downloads.
 
 ## App metadata
 
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `152.3`
-- **Version Code:** `197`
+- **Version Name:** `152.5`
+- **Version Code:** `199`
 - **Android source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (kept unchanged; the workflow applies release fixes to its build workspace).
 
-## v152.3 highlights
+## v152.5 highlights
 
-- **Zero-lag performance:** removes the expensive document-body subtree MutationObserver and duplicate virtual-grid scroll updates; defers `saveState()` using a 1,600 ms debounce and `requestIdleCallback`; throttles background catalogue work to reduce UI-thread freezes.
-- **Cloud upload progress:** uses 2 MiB resumable chunks and calculates upload speed from confirmed Google Drive network acknowledgements, with a live ETA countdown and throttled UI updates.
-- **Apple Liquid Glass dock:** restores the animated sliding active pill and dynamically sizes/positions it for each tab.
-- **Cloud genre filters:** adds category pills such as All, Action, Romance, Fantasy, Adventure, Drama, Comedy, Mystery, Sci-Fi, and Hindi Dub.
-- **Cloud poster season switcher:** long-press a Cloud poster to select the correct season/poster without deleting uploaded videos.
-- **Hero banner:** restores a full-bleed 16:9 layout and removes conflicting layout behavior that caused the banner to jump or shrink.
-- **Player and library stability:** retains the episode-switch preparation safeguards, Cloud stream handling, and other established library features.
+- **Unified Cloud Season/Poster reassignment:** persist exact `overrideSeasonIdx` and episode-slot overrides, remap episodes to relative 1..N slots when needed, and rebuild the Cloud catalog index across Cloud, detail, main-grid, and weekly views.
+- **Cloud file filtering:** exclude `bitanime_user_sync.json` and other non-video metadata/text/subtitle files from Cloud episode catalogs.
+- **Apple Liquid Glass dock:** restore the smooth 60fps dual-axis sliding pill, animating both X position and width; derive the width from the tab label's `scrollWidth + 22px` so labels such as Downloads fit cleanly.
+- **Automatic Cloud poster/catalog recovery:** use a three-tier resolver (AniList, Jikan v4, then Kitsu) to find missing posters, enrich matching catalog entries, and add unmatched anime to the library.
+- **Upload and playback reliability:** retain 2 MiB resumable upload chunks, acknowledgement-based speed/ETA reporting, and guarded Cloud episode switching.
 
-See [docs/V152_3_CHANGELOG.md](docs/V152_3_CHANGELOG.md) for the detailed change list.
+See [docs/V152_5_CHANGELOG.md](docs/V152_5_CHANGELOG.md) for the detailed release notes.
 
 ## GitHub Actions build
 
 The `.github/workflows/build-apk.yml` workflow:
 
 1. Extracts the existing source ZIP into the runner workspace without editing the ZIP in the repository.
-2. Applies the v152.3 (Build 197) Android and web fixes in the workspace.
+2. Applies the v152.5 (Build 199) Android and web fixes in the workspace.
 3. Runs `node --check` on every non-empty inline script in the packaged `index.html`.
-4. Builds and verifies the Debug APK, then builds the signed Release APK when the existing signing secrets are available.
-5. Verifies the APK package/version metadata, the APK signatures, the signer certificate output, and SHA-256 checksums.
+4. Builds and verifies the Debug APK and signed Release APK using the existing signing configuration.
+5. Verifies APK package/version metadata, signatures, signing certificate output, and SHA-256 checksums.
 6. Uploads the Debug and signed Release APKs as a GitHub Actions artifact. Publishing a GitHub Release with `latest.json` is controlled by the workflow's `publish_release` dispatch input or a version tag.
 
 ## Signing and protected configuration
@@ -38,4 +36,4 @@ The workflow uses the existing GitHub Actions signing secrets and existing relea
 
 ## Device testing
 
-CI verifies the build and packaging pipeline. Actual episode switching, playback, Cloud upload progress, notification behavior, and scroll performance still require testing on the target Android device.
+CI verifies the build and packaging pipeline. Actual Cloud reassignment, poster lookup results, episode playback, upload progress, and dock interaction still require testing on the target Android device.

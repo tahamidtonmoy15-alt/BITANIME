@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.3 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.5 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.3 (Build 197) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v152.5 (Build 199) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.3 (Build 197)
+          # 1. VERSION BUMP -> v152.5 (Build 199)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 197', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.3"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 199', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.5"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -413,6 +413,14 @@ jobs:
               dm = dm.replace(old_chunk_write_block, new_chunk_write_block, 1)
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
+          # Exclude bitanime_user_sync.json & any non-video files from fetchManagedEpisodes
+          dm = dm.replace(
+              'if (fid.isEmpty() || fname.isEmpty()) continue;',
+              'if (fid.isEmpty() || fname.isEmpty()) continue;\n'
+              '                    String fLow = fname.toLowerCase(Locale.US);\n'
+              '                    if (fLow.endsWith(".json") || fLow.endsWith(".txt") || fLow.endsWith(".srt") || fLow.endsWith(".vtt") || fLow.contains("bitanime_user_sync") || fmime.toLowerCase(Locale.US).contains("json")) continue;',
+              1
+          )
           dm = dm.replace(
               '.replaceAll("^(\\\\s*\\\\[[^\\\\]]+\\\\]\\\\s*)+", "")',
               '.replaceAll("\\\\[[^\\\\]]+\\\\]", " ")',
@@ -433,16 +441,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v152.3 (Build 197)
+          # 6a. Version bump -> v152.5 (Build 199)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.3 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.3"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.3 · Build 197"),
-              (">v152.0</span>", ">v152.3</span>"),
-              (">v152.0 (194)</span>", ">v152.3 (197)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.3 (197)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v152.3 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v152.3 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.5 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.5"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.5 · Build 199"),
+              (">v152.0</span>", ">v152.5</span>"),
+              (">v152.0 (194)</span>", ">v152.5 (199)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.5 (199)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v152.5 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v152.5 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -480,7 +488,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v152.3: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v152.5: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -501,7 +509,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v152.3 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v152.5 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -509,44 +517,347 @@ jobs:
           html = html.replace('setInterval(syncZeroDockBadges, 1200);', 'setTimeout(syncZeroDockBadges, 800);', 1)
           html = html.replace('setInterval(enforceZeroBadges, 900);', 'setTimeout(enforceZeroBadges, 900);', 1)
 
-          # 6g. RESTORE ORIGINAL APPLE LIQUID GLASS SLIDING PILL WITH DYNAMIC PER-TAB WIDTH (Fixes Image 1!)
-          old_dock_spring = (
-              '        const applyLensFrame = () => {\n'
-              '          const safeX = clampX(spring.x);\n'
-              '          const tabW = getTabWidth();\n'
-              '          dock.style.setProperty("--pill-px", `${safeX.toFixed(2)}px`);'
-          )
-          new_dock_spring = (
-              '        const getTabLeft = (idx) => {\n'
-              '          const t = navTabs[Math.max(0, Math.min(navTabs.length - 1, idx))];\n'
-              '          return t ? Math.max(0, t.offsetLeft - PAD) : 0;\n'
-              '        };\n'
-              '        const getTabExactW = (idx) => {\n'
-              '          const t = navTabs[Math.max(0, Math.min(navTabs.length - 1, idx))];\n'
-              '          return t && t.offsetWidth > 20 ? t.offsetWidth : getTabWidth();\n'
-              '        };\n'
-              '        const applyLensFrame = () => {\n'
-              '          const maxLeft = getTabLeft(navTabs.length - 1);\n'
-              '          const safeX = Math.max(0, Math.min(maxLeft, spring.x));\n'
-              '          const tabW = getTabExactW(currentDockIdx);\n'
-              '          activePill.style.width = `${tabW.toFixed(1)}px`;\n'
-              '          dock.style.setProperty("--pill-px", `${safeX.toFixed(2)}px`);'
-          )
-          if old_dock_spring in html:
-              html = html.replace(old_dock_spring, new_dock_spring, 1)
+          # 6g. FULL DUAL-AXIS APPLE LIQUID GLASS SLIDING PILL (SMOOTH 60fps SPRING FOR BOTH X AND WIDTH!)
+          dock_s = html.find("const PAD = 5;")
+          dock_e = html.find("// Apple Liquid Glass press feedback on detached Search orb", dock_s)
+          if dock_s > 0 and dock_e > dock_s:
+              new_dock_js = """const PAD = 5;
+                  const getTabExactW = (idx) => {
+                    const t = navTabs[Math.max(0, Math.min(navTabs.length - 1, idx))];
+                    if (!t) return 56;
+                    const lbl = t.querySelector(".nav-tab-label");
+                    const lblW = lbl ? Math.ceil(lbl.scrollWidth || lbl.getBoundingClientRect().width || 0) : 0;
+                    const minForLabel = lblW > 0 ? (lblW + 22) : 48;
+                    return Math.max(t.offsetWidth + 4, minForLabel, 48);
+                  };
+                  const getTabLeft = (idx) => {
+                    const t = navTabs[Math.max(0, Math.min(navTabs.length - 1, idx))];
+                    if (!t) return 0;
+                    const w = getTabExactW(idx);
+                    const centerX = (t.offsetLeft - PAD) + (t.offsetWidth * 0.5);
+                    const maxLeft = Math.max(0, (dock.clientWidth - PAD * 2) - w);
+                    return Math.max(0, Math.min(maxLeft, centerX - w * 0.5));
+                  };
+                  const getTabWidth = () => getTabExactW(currentDockIdx);
+                  const getMaxX = () => Math.max(0, (dock.clientWidth - PAD * 2) - Math.max(44, spring ? spring.w : 48));
+                  const clampX = (val) => Math.max(0, Math.min(getMaxX(), val));
+                  const findTabIndexAtClientX = (clientX) => {
+                    const rect = dock.getBoundingClientRect();
+                    const localX = clientX - rect.left;
+                    let bestIdx = 0;
+                    let bestDist = Infinity;
+                    for (let i = 0; i < navTabs.length; i++) {
+                      const t = navTabs[i];
+                      if (!t) continue;
+                      if (localX >= t.offsetLeft && localX <= t.offsetLeft + t.offsetWidth) return i;
+                      const center = t.offsetLeft + t.offsetWidth * 0.5;
+                      const d = Math.abs(localX - center);
+                      if (d < bestDist) { bestDist = d; bestIdx = i; }
+                    }
+                    return bestIdx;
+                  };
+
+                  const spring = {
+                    x: 0,
+                    vx: 0,
+                    targetX: 0,
+                    w: 58,
+                    vw: 0,
+                    targetW: 58,
+                    scaleX: 1,
+                    scaleY: 1,
+                    targetScaleX: 1,
+                    targetScaleY: 1,
+                    dragging: false,
+                    rafId: null,
+                    lastTs: 0,
+                    settleTimer: null
+                  };
+
+                  const applyLensFrame = () => {
+                    const safeX = clampX(spring.x);
+                    const safeW = Math.max(42, spring.w || getTabExactW(currentDockIdx));
+                    dock.style.setProperty("--pill-px", `${safeX.toFixed(2)}px`);
+                    dock.style.setProperty("--pill-w", `${safeW.toFixed(2)}px`);
+                    dock.style.setProperty("--pill-sx", spring.scaleX.toFixed(4));
+                    dock.style.setProperty("--pill-sy", spring.scaleY.toFixed(4));
+                    const centerPct = ((PAD + safeX + safeW * 0.5) / Math.max(1, dock.clientWidth)) * 100;
+                    dock.style.setProperty("--catch-x", `${centerPct.toFixed(1)}%`);
+
+                    const dropCenter = PAD + safeX + safeW * 0.5;
+                    navTabs.forEach((tab) => {
+                      const tabCenter = tab.offsetLeft + tab.offsetWidth * 0.5;
+                      const dist = Math.abs(dropCenter - tabCenter);
+                      const proximity = Math.max(0, 1 - (dist / Math.max(44, tab.offsetWidth)));
+                      const iconWrap = tab.querySelector(".nav-tab-icon-wrap");
+                      if (iconWrap) {
+                        const sVal = 1 + proximity * 0.08;
+                        iconWrap.style.transform = `translate3d(0, ${(-proximity * 1.0).toFixed(2)}px, 0) scale(${sVal.toFixed(3)})`;
+                      }
+                      tab.style.transform = "";
+                      tab.style.opacity = "1";
+                    });
+                  };
+
+                  const stepSpring = (ts) => {
+                    const dt = spring.lastTs ? Math.min(0.025, Math.max(0.004, (ts - spring.lastTs) / 1000)) : 0.016;
+                    spring.lastTs = ts;
+
+                    const maxX = getMaxX();
+                    spring.targetX = clampX(spring.targetX);
+
+                    // Critically-damped Apple Spring for BOTH X position AND dynamic Pill Width!
+                    const k = spring.dragging ? 520 : 340;
+                    const d = spring.dragging ? 38 : 29;
+                    spring.vx += ((spring.targetX - spring.x) * k - spring.vx * d) * dt;
+                    spring.x = clampX(spring.x + spring.vx * dt);
+                    if ((spring.x <= 0 && spring.vx < 0) || (spring.x >= maxX && spring.vx > 0)) spring.vx = 0;
+
+                    spring.vw += ((spring.targetW - spring.w) * 320 - spring.vw * 28) * dt;
+                    spring.w = Math.max(42, spring.w + spring.vw * dt);
+
+                    const speedRatio = Math.min(0.14, Math.abs(spring.vx) / 2200);
+                    const goalSX = spring.targetScaleX + speedRatio;
+                    const goalSY = spring.targetScaleY - speedRatio * 0.25;
+                    const lerp = 1 - Math.exp(-16 * dt);
+                    spring.scaleX += (goalSX - spring.scaleX) * lerp;
+                    spring.scaleY += (goalSY - spring.scaleY) * lerp;
+
+                    applyLensFrame();
+
+                    const settled = !spring.dragging
+                      && Math.abs(spring.targetX - spring.x) < 0.25
+                      && Math.abs(spring.vx) < 1.2
+                      && Math.abs(spring.targetW - spring.w) < 0.25
+                      && Math.abs(spring.vw) < 1.2
+                      && Math.abs(spring.targetScaleX - spring.scaleX) < 0.002
+                      && Math.abs(spring.targetScaleY - spring.scaleY) < 0.002;
+
+                    if (settled) {
+                      spring.x = spring.targetX;
+                      spring.vx = 0;
+                      spring.w = spring.targetW;
+                      spring.vw = 0;
+                      spring.scaleX = spring.targetScaleX;
+                      spring.scaleY = spring.targetScaleY;
+                      applyLensFrame();
+                      spring.rafId = null;
+                      spring.lastTs = 0;
+                    } else {
+                      spring.rafId = requestAnimationFrame(stepSpring);
+                    }
+                  };
+
+                  const wakeSpring = () => {
+                    if (!spring.rafId) {
+                      spring.lastTs = 0;
+                      spring.rafId = requestAnimationFrame(stepSpring);
+                    }
+                  };
+
+                  const setLifted = (on) => {
+                    clearTimeout(spring.settleTimer);
+                    activePill.classList.toggle("is-lifted", on);
+                    spring.targetScaleX = on ? 1.04 : 1;
+                    spring.targetScaleY = on ? 1.04 : 1;
+                    wakeSpring();
+                  };
+
+                  const activateDockTab = (idx, withLensLift = true) => {
+                    const clamped = Math.max(0, Math.min(navTabs.length - 1, idx));
+                    const btn = navTabs[clamped];
+                    if (!btn) return;
+                    const nextNav = btn.getAttribute("data-nav");
+                    if (nextNav === "SEARCH") {
+                      const ov = document.getElementById("mobileSearchOverlay");
+                      if (ov && !ov.classList.contains("hidden")) {
+                        closeMobileSearchOverlay();
+                        return;
+                      }
+                      window._v150PrevDockIdx = currentDockIdx;
+                      currentDockIdx = clamped;
+                      spring.targetX = getTabLeft(clamped);
+                      spring.targetW = getTabExactW(clamped);
+                      if (withLensLift) {
+                        setLifted(true);
+                        spring.settleTimer = setTimeout(() => setLifted(false), 240);
+                      } else {
+                        spring.x = spring.targetX;
+                        spring.w = spring.targetW;
+                        applyLensFrame();
+                      }
+                      navTabs.forEach((t, i) => t.classList.toggle("is-active-tab", i === clamped));
+                      if (typeof window.appleHaptic === "function") window.appleHaptic(8);
+                      openMobileSearchOverlay("ALL");
+                      return;
+                    }
+                    if (typeof window.closeAllBitAnimeOverlays === "function") window.closeAllBitAnimeOverlays();
+                    const searchOv = document.getElementById("mobileSearchOverlay");
+                    if (searchOv && !searchOv.classList.contains("hidden")) closeMobileSearchOverlay(true);
+                    currentDockIdx = clamped;
+                    const changed = nextNav !== activeNav;
+                    activeNav = nextNav;
+
+                    spring.targetX = getTabLeft(clamped);
+                    spring.targetW = getTabExactW(clamped);
+
+                    if (withLensLift) {
+                      setLifted(true);
+                      spring.settleTimer = setTimeout(() => setLifted(false), 260);
+                    } else {
+                      setLifted(false);
+                      spring.vx = 0;
+                      spring.vw = 0;
+                      spring.x = spring.targetX;
+                      spring.w = spring.targetW;
+                      applyLensFrame();
+                    }
+
+                    navTabs.forEach((t, i) => {
+                      const isAct = i === clamped;
+                      t.classList.toggle("is-active-tab", isAct);
+                      if (isAct && withLensLift) {
+                        t.classList.remove("dock-pop");
+                        void t.offsetWidth;
+                        t.classList.add("dock-pop");
+                      }
+                    });
+
+                    if (changed) {
+                      if (typeof window.appleHaptic === "function") window.appleHaptic(8);
+                      renderAll();
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
+                  };
+
+                  window.__v1524SyncDockPill = () => {
+                    spring.targetX = getTabLeft(currentDockIdx);
+                    spring.targetW = getTabExactW(currentDockIdx);
+                    spring.x = spring.targetX;
+                    spring.w = spring.targetW;
+                    spring.vx = 0;
+                    spring.vw = 0;
+                    applyLensFrame();
+                  };
+
+                  window.addEventListener("resize", window.__v1524SyncDockPill, { passive: true });
+
+                  let pointerDown = false, startX = 0, moved = false, suppressClickUntil = 0;
+
+                  const beginScrub = (clientX) => {
+                    pointerDown = true;
+                    moved = false;
+                    startX = clientX;
+                  };
+
+                  const moveScrub = (clientX) => {
+                    if (!pointerDown) return;
+                    if (!moved && Math.abs(clientX - startX) > 14) {
+                      moved = true;
+                      spring.dragging = true;
+                      dock.classList.add("is-dragging");
+                      setLifted(true);
+                    }
+                    if (!moved) return;
+
+                    const hoverIdx = findTabIndexAtClientX(clientX);
+                    const rect = dock.getBoundingClientRect();
+                    const targetW = getTabExactW(hoverIdx);
+                    const rawX = (clientX - rect.left - PAD) - targetW * 0.5;
+                    spring.targetX = clampX(rawX);
+                    spring.targetW = targetW;
+                    wakeSpring();
+                    navTabs.forEach((t, i) => t.classList.toggle("is-active-tab", i === hoverIdx));
+                  };
+
+                  const endScrub = (clientX) => {
+                    if (!pointerDown) return;
+                    pointerDown = false;
+                    spring.dragging = false;
+                    dock.classList.remove("is-dragging");
+
+                    if (moved) {
+                      suppressClickUntil = Date.now() + 260;
+                      const targetIdx = findTabIndexAtClientX(clientX);
+                      spring.vx = 0;
+                      spring.vw = 0;
+                      activateDockTab(targetIdx, true);
+                    }
+                    moved = false;
+                  };
+
+                  navTabs.forEach((btn, idx) => {
+                    btn.addEventListener("click", () => {
+                      if (Date.now() < suppressClickUntil) return;
+                      activateDockTab(idx, true);
+                    });
+                  });
+
+                  dock.addEventListener("touchstart", (e) => {
+                    if (e.touches?.[0]) beginScrub(e.touches[0].clientX);
+                  }, { passive: true });
+                  dock.addEventListener("touchmove", (e) => {
+                    if (e.touches?.[0]) moveScrub(e.touches[0].clientX);
+                  }, { passive: true });
+                  dock.addEventListener("touchend", (e) => {
+                    if (e.changedTouches?.[0]) endScrub(e.changedTouches[0].clientX);
+                  }, { passive: true });
+                  dock.addEventListener("touchcancel", () => {
+                    if (pointerDown) {
+                      pointerDown = false;
+                      moved = false;
+                      spring.dragging = false;
+                      dock.classList.remove("is-dragging");
+                      setLifted(false);
+                      activateDockTab(currentDockIdx, false);
+                    }
+                  }, { passive: true });
+
+                  dock.addEventListener("mousedown", (e) => {
+                    if (e.button !== 0) return;
+                    beginScrub(e.clientX);
+                  });
+                  window.addEventListener("mousemove", (e) => {
+                    if (pointerDown) moveScrub(e.clientX);
+                  });
+                  window.addEventListener("mouseup", (e) => {
+                    if (pointerDown) endScrub(e.clientX);
+                  });
+
+                  requestAnimationFrame(() => {
+                    window.__v1524SyncDockPill();
+                    setTimeout(window.__v1524SyncDockPill, 220);
+                  });
+                }
+
+                """
+              html = html[:dock_s] + new_dock_js + html[dock_e:]
+              # Also fix __v150RestoreDockToActiveNav to use __v1524SyncDockPill
               html = html.replace(
-                  'spring.targetX = clampX(clamped * getTabWidth());',
-                  'spring.targetX = getTabLeft(clamped);'
+                  'const pillW = Math.max(1, (dock.clientWidth - 10) / navTabs.length);\n          dock.style.setProperty("--pill-px", `${(tIdx * pillW).toFixed(2)}px`);',
+                  'if (typeof window.__v1524SyncDockPill === "function") window.__v1524SyncDockPill();',
+                  1
               )
-              print("Patched Apple Liquid Glass sliding pill to dynamically fit every tab width (including Downloads)!")
+              print("Upgraded Apple Liquid Glass Dock Spring (smooth 60fps dual X + Width animation!)")
 
           # 6h. CLOUD SEASON OVERRIDE LOOKUP IN resolveSeasonIdxForCloud + CATEGORY FILTER PILLS IN renderCloudSection!
           html = html.replace(
               '        const isObj = epOrSeasonNum && typeof epOrSeasonNum === "object";',
               '        const isObj = epOrSeasonNum && typeof epOrSeasonNum === "object";\n'
-              '        if (isObj && typeof window.__v1523GetCloudSeasonOverride === "function") {\n'
-              '          const ovIdx = window.__v1523GetCloudSeasonOverride(anime, epOrSeasonNum);\n'
-              '          if (ovIdx !== null && ovIdx >= 0 && ovIdx < seasons.length) return ovIdx;\n'
+              '        if (isObj) {\n'
+              '          if (epOrSeasonNum.overrideSeasonIdx !== undefined && epOrSeasonNum.overrideSeasonIdx !== null) {\n'
+              '            const oi = Number(epOrSeasonNum.overrideSeasonIdx);\n'
+              '            if (isFinite(oi) && oi >= 0 && oi < seasons.length) return oi;\n'
+              '          }\n'
+              '          try {\n'
+              '            const _rm = JSON.parse(localStorage.getItem("bitanime_v1524_cloud_reassign_v1") || "{}") || {};\n'
+              '            const _fid = String(epOrSeasonNum.driveFileId || epOrSeasonNum.id || "").trim();\n'
+              '            const _hit = (_fid && _rm["f:" + _fid]) || _rm["g:id:" + anime.id];\n'
+              '            if (_hit && _hit.seasonIdx !== undefined && _hit.seasonIdx !== null) {\n'
+              '              const hi = Number(_hit.seasonIdx);\n'
+              '              if (isFinite(hi) && hi >= 0 && hi < seasons.length) return hi;\n'
+              '            }\n'
+              '          } catch (_) {}\n'
               '        }',
               1
           )
@@ -615,6 +926,351 @@ jobs:
           if old_cloud_pills_block in html:
               html = html.replace(old_cloud_pills_block, new_cloud_pills_block, 1)
               print("Replaced Cloud anime-name pills with Genre/Category filter pills (All, Action, Romance, etc.)!")
+
+
+          # 6h2. PERSISTENT CLOUD REASSIGNMENT ENGINE + PURGE bitanime_user_sync + 3-TIER AUTO-POSTER RESOLVER!
+          # Filter out bitanime_user_sync.json / non-video entries in rebuildCloudCatalogIndex & renderCloudSection!
+          html = html.replace(
+              '      function rebuildCloudCatalogIndex() {\n        _cloudCatalogMap = new Map();',
+              '      function isValidCloudVideoRecord(ep) {\n'
+              '        if (!ep) return false;\n'
+              '        const fn = String(ep.fileName || ep.name || "").toLowerCase();\n'
+              '        const ttl = String(ep.animeTitle || "").toLowerCase();\n'
+              '        const mt = String(ep.mimeType || "").toLowerCase();\n'
+              '        if (fn.endsWith(".json") || fn.endsWith(".txt") || fn.endsWith(".srt") || fn.endsWith(".vtt")) return false;\n'
+              '        if (fn.includes("bitanime_user_sync") || ttl.includes("bitanime user sync") || ttl.includes("bitanime_user_sync") || mt.includes("json")) return false;\n'
+              '        return true;\n'
+              '      }\n\n'
+              '      function rebuildCloudCatalogIndex() {\n'
+              '        cloudEpisodes = (Array.isArray(cloudEpisodes) ? cloudEpisodes : []).filter(isValidCloudVideoRecord);\n'
+              '        _cloudCatalogMap = new Map();',
+              1
+          )
+
+          # Also index overrideEpNum in rebuildCloudCatalogIndex so moved episodes ALWAYS light up on 01..N!
+          html = html.replace(
+              '          const epNum = Math.max(1, Number(ep.epNum) || 1);\n'
+              '          const fullKey = `${anime.id}_s${sIdx}_ep${epNum}`;',
+              '          const epNum = Math.max(1, Number(ep.overrideEpNum || ep.epNum) || 1);\n'
+              '          const fullKey = `${anime.id}_s${sIdx}_ep${epNum}`;',
+              1
+          )
+
+          # Apply persisted reassign map inside repairCloudEpisodeRecord (keeps exact seasonIdx & overrideEpNum across Sync Library & restarts!)
+          old_repair_ret = '        const epTag = isMovie'
+          new_repair_override = (
+              '        let _ovSeasonIdx = (raw.overrideSeasonIdx !== undefined && raw.overrideSeasonIdx !== null) ? Number(raw.overrideSeasonIdx) : null;\n'
+              '        let _ovEpNum = Number(raw.overrideEpNum) || 0;\n'
+              '        try {\n'
+              '          const _ovMap = JSON.parse(localStorage.getItem("bitanime_v1524_cloud_reassign_v1") || "{}") || {};\n'
+              '          const _fid = String(raw.driveFileId || raw.id || "").trim();\n'
+              '          const _ov = (_fid && _ovMap["f:" + _fid]) || _ovMap["t:" + normTitleSafe(title)];\n'
+              '          if (_ov && _ov.animeTitle) {\n'
+              '            title = String(_ov.animeTitle);\n'
+              '            if (Number(_ov.seasonNum) >= 1) sNum = Number(_ov.seasonNum);\n'
+              '            if (_ov.seasonIdx !== undefined && _ov.seasonIdx !== null) _ovSeasonIdx = Number(_ov.seasonIdx);\n'
+              '            if (Number(_ov.overrideEpNum) >= 1) _ovEpNum = Number(_ov.overrideEpNum);\n'
+              '            pNum = 0;\n'
+              '          }\n'
+              '        } catch (_) {}\n'
+              '        const epTag = isMovie'
+          )
+          if old_repair_ret in html:
+              html = html.replace(old_repair_ret, new_repair_override, 1)
+
+          # Persist overrideSeasonIdx & overrideEpNum on returned object of repairCloudEpisodeRecord
+          html = html.replace(
+              '          seasonHint,\n          sTag,',
+              '          seasonHint,\n          overrideSeasonIdx: _ovSeasonIdx,\n          overrideEpNum: _ovEpNum || 0,\n          sTag,',
+              1
+          )
+
+          old_cloud_export = '      window.__v151RenderCloudSection = renderCloudSection;'
+          new_cloud_export = r"""      window.__v151RenderCloudSection = renderCloudSection;
+                window.__v1524RebuildCloudAndRefreshAll = function() {
+                  rebuildCloudCatalogIndex();
+                  saveCloudState();
+                  renderCloudSection();
+                  syncCloudNavBadge();
+                  if (typeof saveState === "function") saveState();
+                  if (typeof currentDetailAnimeId !== "undefined" && currentDetailAnimeId && typeof refreshDetailModalUI === "function") {
+                    refreshDetailModalUI();
+                  }
+                  if (typeof renderMainGrid === "function") renderMainGrid();
+                  if (typeof renderWeeklySection === "function") renderWeeklySection();
+                };
+
+                // Atomically move ALL Cloud episodes of a poster card to the chosen Anime & Season EVERYWHERE!
+                window.__v1524ReassignCloudGroup = function(groupKey, targetAnimeId, targetSeasonIdx) {
+                  const targetAnime = Array.isArray(animeList) ? animeList.find(a => String(a.id) === String(targetAnimeId)) : null;
+                  if (!targetAnime) return 0;
+                  if (typeof ensureCuratedSeasonsForAnime === "function") {
+                    try { ensureCuratedSeasonsForAnime(targetAnime); } catch (_) {}
+                  }
+                  const seasons = Array.isArray(targetAnime.seasons) && targetAnime.seasons.length ? targetAnime.seasons : [{ name: "Season 1", episodeCount: 12 }];
+                  const safeSIdx = Math.max(0, Math.min(seasons.length - 1, Number(targetSeasonIdx) || 0));
+                  const targetSeason = seasons[safeSIdx];
+                  const targetSNum = safeSIdx + 1;
+                  const targetSTag = targetSeason?.name || `Season ${String(targetSNum).padStart(2, "0")}`;
+                  const targetMaxEp = Math.max(1, Number(targetSeason?.episodeCount) || 12);
+
+                  let ovMap = {};
+                  try { ovMap = JSON.parse(localStorage.getItem("bitanime_v1524_cloud_reassign_v1") || "{}") || {}; } catch (_) { ovMap = {}; }
+
+                  const matchingEps = [];
+                  for (let i = 0; i < cloudEpisodes.length; i++) {
+                    const ep = cloudEpisodes[i];
+                    if (!ep || !isValidCloudVideoRecord(ep)) continue;
+                    const m = findCatalogAnimeForCloud(ep.animeTitle);
+                    const k = m ? `id:${m.id}` : `title:${normTitleSafe(ep.animeTitle)}`;
+                    if (k === groupKey) matchingEps.push(ep);
+                  }
+                  if (!matchingEps.length) return 0;
+
+                  matchingEps.sort((a, b) => (Number(a.epNum) || 0) - (Number(b.epNum) || 0));
+                  // If episodes have absolute numbering > target season episode count (e.g. Bleach EP 27..36 moved to 14-ep season),
+                  // remap them cleanly to sequential slots 1..N so ALL episodes show as Uploaded & playable in that season!
+                  const minEpNum = Math.min(...matchingEps.map(e => Math.max(1, Number(e.epNum) || 1)));
+                  const maxEpNum = Math.max(...matchingEps.map(e => Math.max(1, Number(e.epNum) || 1)));
+                  const needsRelativeRemap = (minEpNum > targetMaxEp) || (maxEpNum > targetMaxEp && matchingEps.length <= targetMaxEp);
+
+                  for (let idx = 0; idx < matchingEps.length; idx++) {
+                    const ep = matchingEps[idx];
+                    const mappedEpNum = needsRelativeRemap ? (idx + 1) : Math.max(1, Number(ep.epNum) || (idx + 1));
+
+                    ep.animeTitle = targetAnime.title;
+                    ep.seasonNum = targetSNum;
+                    ep.overrideSeasonIdx = safeSIdx;
+                    ep.overrideEpNum = mappedEpNum;
+                    ep.partNum = 0;
+                    ep.isMovie = String(targetSeason?.format || "").toUpperCase() === "MOVIE";
+                    ep.sTag = targetSTag;
+                    ep.epTag = ep.isMovie ? "Movie" : `S${String(targetSNum).padStart(2, "0")}E${String(mappedEpNum).padStart(2, "0")}`;
+                    ep.seasonHint = targetSTag;
+
+                    const fid = String(ep.driveFileId || ep.id || "").trim();
+                    const ovRec = {
+                      animeId: targetAnime.id,
+                      animeTitle: targetAnime.title,
+                      seasonIdx: safeSIdx,
+                      seasonNum: targetSNum,
+                      overrideEpNum: mappedEpNum,
+                      sTag: targetSTag
+                    };
+                    if (fid) ovMap["f:" + fid] = ovRec;
+                  }
+                  ovMap["g:id:" + targetAnime.id] = { seasonIdx: safeSIdx, animeId: targetAnime.id, animeTitle: targetAnime.title };
+
+                  // Expand target season episodeCount if user moved more episodes than metadata had
+                  if (targetSeason && matchingEps.length > (Number(targetSeason.episodeCount) || 0)) {
+                    targetSeason.episodeCount = matchingEps.length;
+                  }
+
+                  try { localStorage.setItem("bitanime_v1524_cloud_reassign_v1", JSON.stringify(ovMap)); } catch (_) {}
+                  targetAnime.activeSeasonIndex = safeSIdx;
+                  if (_activeCloudSheetKey === groupKey) _activeCloudSheetKey = `id:${targetAnime.id}`;
+                  window.__v1524RebuildCloudAndRefreshAll();
+                  return matchingEps.length;
+                };
+
+                // 3-Tier Automatic Missing Cloud Poster & Catalog Resolver (AniList -> Jikan v4 -> Kitsu + short-title retry!)
+                const _v1524PosterAttemptAt = new Map();
+                let _v1524PosterJobRunning = false;
+                window.__v1524AutoResolveMissingCloudPosters = async function() {
+                  if (_v1524PosterJobRunning || navigator.onLine === false) return;
+                  cloudEpisodes = (Array.isArray(cloudEpisodes) ? cloudEpisodes : []).filter(isValidCloudVideoRecord);
+                  const missingTitles = new Map();
+                  for (const ep of cloudEpisodes) {
+                    if (!ep || !ep.animeTitle) continue;
+                    const matched = findCatalogAnimeForCloud(ep.animeTitle);
+                    const sIdx = matched ? resolveSeasonIdxForCloud(matched, ep) : 0;
+                    const existingPoster = matched ? getExactSeasonPosterForCloud(matched, sIdx) : "";
+                    if (!matched || !existingPoster || !/^https?:\/\//i.test(existingPoster)) {
+                      const rawT = String(ep.animeTitle).trim();
+                      const k = normTitleSafe(rawT);
+                      if (!k || k.includes("bitanime user sync")) continue;
+                      const lastTry = _v1524PosterAttemptAt.get(k) || 0;
+                      if (Date.now() - lastTry < 25000) continue;
+                      missingTitles.set(k, { rawTitle: rawT, matched });
+                    }
+                  }
+                  if (!missingTitles.size) return;
+                  _v1524PosterJobRunning = true;
+                  let resolvedAny = false;
+                  try {
+                    for (const [k, info] of missingTitles.entries()) {
+                      _v1524PosterAttemptAt.set(k, Date.now());
+                      const cleanFull = info.rawTitle
+                        .replace(/\b(season\s*\d+|s\d+|part\s*\d+|cour\s*\d+|hindi|dub|sub|1080p|720p|480p|hevc|x265|x264)\b/ig, " ")
+                        .replace(/[-_:|]+/g, " ")
+                        .replace(/\s+/g, " ")
+                        .trim() || info.rawTitle;
+                      const shortWords = cleanFull.split(" ").slice(0, 4).join(" ");
+                      const queries = shortWords && shortWords !== cleanFull ? [cleanFull, shortWords] : [cleanFull];
+
+                      let hit = null;
+                      for (const qStr of queries) {
+                        if (hit) break;
+                        // Tier 1: AniList GraphQL
+                        try {
+                          const q = `query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ id idMal title{english romaji} coverImage{extraLarge large} bannerImage episodes averageScore seasonYear format genres description(asHtml:false) } }`;
+                          const r = await fetch("https://graphql.anilist.co", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json", Accept: "application/json" },
+                            body: JSON.stringify({ query: q, variables: { s: qStr } })
+                          });
+                          if (r.ok) {
+                            const m = (await r.json())?.data?.Media;
+                            const pUrl = m?.coverImage?.extraLarge || m?.coverImage?.large || "";
+                            if (m && pUrl) {
+                              hit = {
+                                anilistId: Number(m.id) || 0,
+                                malId: Number(m.idMal) || 0,
+                                title: m.title?.english || m.title?.romaji || info.rawTitle,
+                                romaji: m.title?.romaji || "",
+                                poster: pUrl,
+                                banner: m.bannerImage || "",
+                                synopsis: String(m.description || "").replace(/<[^>]+>/g, " ").trim().slice(0, 300),
+                                episodes: Math.max(1, Number(m.episodes) || 12),
+                                score: m.averageScore ? (m.averageScore / 10).toFixed(1) : "7.8",
+                                year: m.seasonYear || "",
+                                format: m.format || "TV",
+                                genres: Array.isArray(m.genres) && m.genres.length ? m.genres : ["Romance"]
+                              };
+                              break;
+                            }
+                          }
+                        } catch (_) {}
+
+                        // Tier 2: Jikan MAL v4 API
+                        try {
+                          const r2 = await fetch(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(qStr)}&limit=3&sfw=true`);
+                          if (r2.ok) {
+                            const arr = (await r2.json())?.data || [];
+                            const m2 = arr.find(x => x?.images?.jpg?.large_image_url || x?.images?.jpg?.image_url);
+                            if (m2) {
+                              const p2 = m2.images?.jpg?.large_image_url || m2.images?.jpg?.image_url || "";
+                              hit = {
+                                anilistId: 0,
+                                malId: Number(m2.mal_id) || 0,
+                                title: m2.title_english || m2.title || info.rawTitle,
+                                romaji: m2.title || "",
+                                poster: p2,
+                                banner: "",
+                                synopsis: String(m2.synopsis || "").trim().slice(0, 300),
+                                episodes: Math.max(1, Number(m2.episodes) || 12),
+                                score: m2.score ? Number(m2.score).toFixed(1) : "7.8",
+                                year: m2.year || "",
+                                format: m2.type || "TV",
+                                genres: Array.isArray(m2.genres) && m2.genres.length ? m2.genres.map(g => g.name) : ["Romance"]
+                              };
+                              break;
+                            }
+                          }
+                        } catch (_) {}
+
+                        // Tier 3: Kitsu API
+                        try {
+                          const r3 = await fetch(`https://kitsu.io/api/edge/anime?filter[text]=${encodeURIComponent(qStr)}&page[limit]=2`);
+                          if (r3.ok) {
+                            const arr3 = (await r3.json())?.data || [];
+                            const m3 = arr3[0]?.attributes;
+                            const p3 = m3?.posterImage?.large || m3?.posterImage?.medium || m3?.posterImage?.original || "";
+                            if (m3 && p3) {
+                              hit = {
+                                anilistId: 0,
+                                malId: 0,
+                                title: m3.canonicalTitle || m3.titles?.en || info.rawTitle,
+                                romaji: m3.titles?.en_jp || "",
+                                poster: p3,
+                                banner: m3.coverImage?.large || "",
+                                synopsis: String(m3.synopsis || "").trim().slice(0, 300),
+                                episodes: Math.max(1, Number(m3.episodeCount) || 12),
+                                score: m3.averageRating ? (Number(m3.averageRating) / 10).toFixed(1) : "7.8",
+                                year: String(m3.startDate || "").slice(0, 4),
+                                format: "TV",
+                                genres: ["Anime"]
+                              };
+                              break;
+                            }
+                          }
+                        } catch (_) {}
+                      }
+
+                      if (hit && hit.poster) {
+                        if (info.matched) {
+                          info.matched.poster = hit.poster;
+                          info.matched.altPoster = hit.poster;
+                          if (!info.matched.alias) info.matched.alias = info.rawTitle;
+                          if (Array.isArray(info.matched.seasons) && info.matched.seasons[0] && !info.matched.seasons[0].poster) {
+                            info.matched.seasons[0].poster = hit.poster;
+                          }
+                          if (typeof posterCache !== "undefined") posterCache[info.matched.title] = hit.poster;
+                          resolvedAny = true;
+                        } else if (typeof ensureAnimeInLibrary === "function") {
+                          const added = ensureAnimeInLibrary({
+                            ...hit,
+                            altPoster: hit.poster,
+                            alias: info.rawTitle,
+                            status: "Unwatched"
+                          });
+                          if (added) {
+                            if (!added.alias) added.alias = info.rawTitle;
+                            if (typeof posterCache !== "undefined") posterCache[added.title] = hit.poster;
+                            resolvedAny = true;
+                          }
+                        }
+                      }
+                    }
+                    if (resolvedAny) {
+                      window.__v1524RebuildCloudAndRefreshAll();
+                    }
+                  } finally {
+                    _v1524PosterJobRunning = false;
+                  }
+                };
+
+                // Run automatically on startup, after Drive sync, and whenever Cloud renders a blank card!
+                const _origOnDriveSyncedV1524 = window.__onBitAnimeDriveSynced;
+                window.__onBitAnimeDriveSynced = function(payload) {
+                  if (typeof _origOnDriveSyncedV1524 === "function") _origOnDriveSyncedV1524(payload);
+                  setTimeout(() => { window.__v1524AutoResolveMissingCloudPosters && window.__v1524AutoResolveMissingCloudPosters(); }, 250);
+                };
+                setTimeout(() => { window.__v1524AutoResolveMissingCloudPosters && window.__v1524AutoResolveMissingCloudPosters(); }, 1200);
+          """
+          if old_cloud_export in html:
+              html = html.replace(old_cloud_export, new_cloud_export, 1)
+              print("Injected v152.5 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+
+          # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
+          html = html.replace(
+              '        listEl.innerHTML = filteredGroups.map(g => {',
+              '        let _hasMissingCloudPoster = false;\n        listEl.innerHTML = filteredGroups.map(g => {',
+              1
+          )
+          html = html.replace(
+              '          const poster = g.anime ? getExactSeasonPosterForCloud(g.anime, sIdx) : "";',
+              '          const poster = g.anime ? getExactSeasonPosterForCloud(g.anime, sIdx) : "";\n          if (!poster) _hasMissingCloudPoster = true;',
+              1
+          )
+          html = html.replace(
+              '        }).join("");\n      }\n      window.__v151RenderCloudSection',
+              '        }).join("");\n        if (_hasMissingCloudPoster && typeof window.__v1524AutoResolveMissingCloudPosters === "function") {\n          setTimeout(() => window.__v1524AutoResolveMissingCloudPosters(), 120);\n        }\n      }\n      window.__v151RenderCloudSection',
+              1
+          )
+
+          old_blank_div = '`<div class="w-full h-full flex items-center justify-center bg-slate-900 text-cyan-300 font-extrabold text-sm">${_hxEscape(latestEp.epTag)}</div>`'
+          new_blank_div = '`<div class="w-full h-full flex flex-col items-center justify-center p-2.5 text-center bg-slate-900 gap-1.5"><span class="w-6 h-6 rounded-full border-2 border-cyan-400/25 border-t-cyan-400 animate-spin"></span><span class="text-[10.5px] font-bold text-slate-200 line-clamp-2">${_hxEscape(g.title)}</span><span class="font-mono-tech text-[9px] text-cyan-300/80">Fetching poster…</span></div>`'
+          if old_blank_div in html:
+              html = html.replace(old_blank_div, new_blank_div, 1)
+
+          old_open_page_btn = '<button id="v1517OpenCatalogFromCloudBtn" type="button" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white shrink-0">Open Page</button>'
+          new_switch_and_open_btn = (
+              '<button id="v1524SwitchSeasonFromSheetBtn" type="button" class="px-2.5 py-1.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-[10.5px] font-bold text-cyan-200 shrink-0">Season ⇄</button>\n'
+              '        <button id="v1517OpenCatalogFromCloudBtn" type="button" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white shrink-0">Open Page</button>'
+          )
+          if old_open_page_btn in html:
+              html = html.replace(old_open_page_btn, new_switch_and_open_btn, 1)
 
           # 6i. REMOVE Skip +85s button & top floating upload bar & suppress startup Cloud Synced toast
           html = re.sub(r'<button id="v152SkipIntroBtn"[^>]*>.*?</button>', '', html, flags=re.S)
@@ -895,9 +1551,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v152.3 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v152.5 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v152.3 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v152.5 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -907,7 +1563,10 @@ jobs:
                   </div>
                   <button id="v1523CloseSeasonPickerBtn" type="button" style="width:32px;height:32px;border-radius:9999px;background:rgba(255,255,255,0.12);color:#fff;font-weight:800;flex-shrink:0;">✕</button>
                 </div>
-                <div id="v1523SeasonPickerGrid" style="padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;"></div>
+                <div style="padding:10px 14px 4px;">
+                  <input id="v1524SeasonPickerSearch" type="text" placeholder="Search another anime to move episodes..." style="width:100%;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;font-size:12px;" />
+                </div>
+                <div id="v1523SeasonPickerGrid" style="padding:12px 14px 16px;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;"></div>
               </div>
             </div>
 
@@ -988,23 +1647,26 @@ jobs:
                 top: 5px !important;
                 bottom: 5px !important;
                 left: 5px !important;
+                width: var(--pill-w, 56px) !important;
                 border-radius: 9999px !important;
                 background: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.08) 100%) !important;
                 border: 1px solid rgba(255, 255, 255, 0.24) !important;
                 box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 6px 16px rgba(0, 0, 0, 0.42) !important;
+                transform: translate3d(var(--pill-px, 0px), 0, 0) scaleX(var(--pill-sx, 1)) scaleY(var(--pill-sy, 1)) !important;
+                transition: none !important;
+                will-change: transform, width !important;
                 pointer-events: none !important;
-                transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
                 z-index: 1 !important;
               }
               html.v99 .v150-unified-dock .nav-tab,
               .v150-unified-dock .nav-tab {
                 position: relative !important;
                 z-index: 2 !important;
-                flex: 1 1 auto !important;
+                flex: 0 1 auto !important;
                 width: auto !important;
                 min-width: fit-content !important;
                 height: 48px !important;
-                padding: 4px 7px !important;
+                padding: 4px 8px !important;
                 border-radius: 9999px !important;
                 background: transparent !important;
                 border: 0 !important;
@@ -1146,7 +1808,7 @@ jobs:
                 pill.style.width = `${Math.max(44, act.offsetWidth)}px`;
                 dock.style.setProperty("--pill-px", `${x.toFixed(1)}px`);
               }
-              setTimeout(syncActiveDockPillWidth, 120);
+              setTimeout(() => { if (typeof window.__v1524SyncDockPill === 'function') window.__v1524SyncDockPill(); else syncActiveDockPillWidth(); }, 140);
               window.addEventListener("resize", syncActiveDockPillWidth, { passive: true });
               document.addEventListener("click", (e) => {
                 if (e.target.closest(".liquid-glass-dock .nav-tab")) {
@@ -1186,66 +1848,106 @@ jobs:
                 const modal = document.getElementById("v1523CloudSeasonPickerModal");
                 const titleEl = document.getElementById("v1523SeasonPickerTitle");
                 const gridEl = document.getElementById("v1523SeasonPickerGrid");
+                const searchEl = document.getElementById("v1524SeasonPickerSearch");
                 if (!modal || !gridEl) return;
 
-                let anime = null;
+                let currentAnime = null;
                 if (groupKey.startsWith("id:") && Array.isArray(animeList)) {
                   const targetId = groupKey.slice(3);
-                  anime = animeList.find(a => String(a.id) === targetId);
+                  currentAnime = animeList.find(a => String(a.id) === targetId);
                 }
-                if (!anime && cardTitleFallback && Array.isArray(animeList)) {
+                if (!currentAnime && cardTitleFallback && Array.isArray(animeList)) {
                   const low = cardTitleFallback.toLowerCase().trim();
-                  anime = animeList.find(a => a && a.title.toLowerCase().trim() === low);
-                }
-                if (!anime) {
-                  if (typeof showToast === "function") showToast("Sync anime metadata first to switch season posters");
-                  return;
+                  currentAnime = animeList.find(a => a && (a.title.toLowerCase().trim() === low || (a.alias && a.alias.toLowerCase().trim() === low)));
                 }
 
-                if (typeof ensureCuratedSeasonsForAnime === "function") {
-                  try { ensureCuratedSeasonsForAnime(anime); } catch (_) {}
+                if (searchEl) searchEl.value = "";
+                if (titleEl) titleEl.textContent = currentAnime ? `${currentAnime.title} · Choose Season` : `${cardTitleFallback || "Cloud Anime"} · Match Poster`;
+
+                function renderSeasonGridForAnime(targetAnime) {
+                  if (!targetAnime) {
+                    gridEl.innerHTML = `<div style="grid-column:1/-1;padding:18px;text-align:center;color:#94A3B8;font-size:12px;">Type an anime name above to pick its official poster &amp; season.</div>`;
+                    return;
+                  }
+                  if (typeof ensureCuratedSeasonsForAnime === "function") {
+                    try { ensureCuratedSeasonsForAnime(targetAnime); } catch (_) {}
+                  }
+                  const seasons = Array.isArray(targetAnime.seasons) && targetAnime.seasons.length ? targetAnime.seasons : [{ name: "Season 1", poster: targetAnime.poster }];
+                  const activeSIdx = Math.max(0, Number(targetAnime.activeSeasonIndex) || 0);
+                  gridEl.innerHTML = seasons.map((s, idx) => {
+                    const pUrl = (typeof window.__bitAnimeGetExactSeasonPoster === "function" ? window.__bitAnimeGetExactSeasonPoster(targetAnime, idx) : (s.poster || targetAnime.poster)) || targetAnime.poster || "";
+                    const isSel = (targetAnime === currentAnime && idx === activeSIdx);
+                    return `
+                      <button type="button" data-v1524-pick-aid="${String(targetAnime.id).replace(/"/g, "&quot;")}" data-v1524-pick-sidx="${idx}" style="text-align:left;padding:6px;border-radius:14px;background:${isSel ? "rgba(34,211,238,0.16)" : "rgba(255,255,255,0.04)"};border:1.5px solid ${isSel ? "#22D3EE" : "rgba(255,255,255,0.1)"};display:flex;flex-direction:column;gap:5px;">
+                        <img src="${String(pUrl).replace(/"/g, "&quot;")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:#0F172A;" />
+                        <span class="text-[11px] font-bold text-white line-clamp-2 leading-tight">${String(s.name || ("Season " + (idx + 1)))}</span>
+                        ${s.year ? `<span class="font-mono-tech text-[9.5px] text-slate-400">${s.year}</span>` : ""}
+                      </button>`;
+                  }).join("");
                 }
-                const seasons = Array.isArray(anime.seasons) && anime.seasons.length ? anime.seasons : [{ name: "Season 1", poster: anime.poster }];
-                if (titleEl) titleEl.textContent = `${anime.title} · Choose Season`;
 
-                const curOv = Object.prototype.hasOwnProperty.call(cloudSeasonOverrides, "g:" + groupKey) ? Number(cloudSeasonOverrides["g:" + groupKey]) : -1;
+                if (searchEl) {
+                  searchEl.oninput = () => {
+                    const q = String(searchEl.value || "").trim().toLowerCase();
+                    if (!q) { renderSeasonGridForAnime(currentAnime); return; }
+                    const hits = (Array.isArray(animeList) ? animeList : []).filter(a => a && a.title.toLowerCase().includes(q)).slice(0, 12);
+                    if (!hits.length) {
+                      gridEl.innerHTML = `<div style="grid-column:1/-1;padding:18px;text-align:center;color:#94A3B8;font-size:12px;">No matching anime in library.</div>`;
+                      return;
+                    }
+                    gridEl.innerHTML = hits.map(a => {
+                      const pUrl = (typeof window.__bitAnimeGetExactSeasonPoster === "function" ? window.__bitAnimeGetExactSeasonPoster(a, 0) : a.poster) || "";
+                      return `
+                        <button type="button" data-v1524-drill-aid="${String(a.id).replace(/"/g, "&quot;")}" style="text-align:left;padding:6px;border-radius:14px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;gap:5px;">
+                          <img src="${String(pUrl).replace(/"/g, "&quot;")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:#0F172A;" />
+                          <span class="text-[11px] font-bold text-white line-clamp-2 leading-tight">${String(a.title)}</span>
+                        </button>`;
+                    }).join("");
+                  };
+                }
 
-                gridEl.innerHTML = seasons.map((s, idx) => {
-                  const pUrl = (typeof window.__bitAnimeGetExactSeasonPoster === "function" ? window.__bitAnimeGetExactSeasonPoster(anime, idx) : (s.poster || anime.poster)) || anime.poster || "";
-                  const isSel = idx === curOv;
-                  return `
-                    <button type="button" data-v1523-pick-sidx="${idx}" style="text-align:left;padding:6px;border-radius:14px;background:${isSel ? "rgba(34,211,238,0.16)" : "rgba(255,255,255,0.04)"};border:1.5px solid ${isSel ? "#22D3EE" : "rgba(255,255,255,0.1)"};display:flex;flex-direction:column;gap:5px;">
-                      <img src="${String(pUrl).replace(/"/g, "&quot;")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:#0F172A;" />
-                      <span class="text-[11px] font-bold text-white line-clamp-2 leading-tight">${String(s.name || ("Season " + (idx + 1)))}</span>
-                      ${s.year ? `<span class="font-mono-tech text-[9.5px] text-slate-400">${s.year}</span>` : ""}
-                    </button>`;
-                }).join("");
+                renderSeasonGridForAnime(currentAnime);
 
                 gridEl.onclick = (ev) => {
-                  const btn = ev.target.closest("[data-v1523-pick-sidx]");
+                  const drillBtn = ev.target.closest("[data-v1524-drill-aid]");
+                  if (drillBtn) {
+                    const aid = drillBtn.getAttribute("data-v1524-drill-aid");
+                    const pickedA = Array.isArray(animeList) ? animeList.find(a => String(a.id) === String(aid)) : null;
+                    if (pickedA) {
+                      if (titleEl) titleEl.textContent = `${pickedA.title} · Choose Season`;
+                      renderSeasonGridForAnime(pickedA);
+                    }
+                    return;
+                  }
+                  const btn = ev.target.closest("[data-v1524-pick-sidx]");
                   if (!btn) return;
-                  const chosenIdx = Number(btn.getAttribute("data-v1523-pick-sidx")) || 0;
-                  const chosenSeason = seasons[chosenIdx];
-                  cloudSeasonOverrides["g:" + groupKey] = chosenIdx;
-                  saveSeasonOverrides();
-
-                  // Update anime activeSeasonIndex & rebuild Cloud index so poster/season changes EVERYWHERE!
-                  anime.activeSeasonIndex = chosenIdx;
-                  if (typeof saveState === "function") saveState();
-                  if (typeof window.__v151RenderCloudSection === "function") window.__v151RenderCloudSection();
-                  if (typeof refreshDetailModalUI === "function" && String(window.currentDetailAnimeId || "") === String(anime.id)) {
-                    refreshDetailModalUI();
+                  const targetAid = btn.getAttribute("data-v1524-pick-aid") || "";
+                  const chosenIdx = Number(btn.getAttribute("data-v1524-pick-sidx")) || 0;
+                  let moved = 0;
+                  if (typeof window.__v1524ReassignCloudGroup === "function") {
+                    moved = window.__v1524ReassignCloudGroup(groupKey, targetAid, chosenIdx);
                   }
                   modal.classList.add("hidden");
                   modal.style.display = "none";
+                  const targetA = Array.isArray(animeList) ? animeList.find(a => String(a.id) === String(targetAid)) : null;
+                  const sLbl = targetA?.seasons?.[chosenIdx]?.name || ("Season " + (chosenIdx + 1));
                   if (typeof showToast === "function") {
-                    showToast(`Updated to ${anime.title} · ${chosenSeason?.name || ("Season " + (chosenIdx + 1))} (No video deleted) ✓`);
+                    showToast(`Moved ${moved} EP${moved === 1 ? "" : "s"} to ${targetA?.title || "Anime"} · ${sLbl} (Synced Everywhere ✓)`);
                   }
                 };
 
                 modal.classList.remove("hidden");
                 modal.style.display = "flex";
               }
+
+              // Also wire the "Season ⇄" button inside Cloud Episode Sheet header!
+              document.getElementById("v1524SwitchSeasonFromSheetBtn")?.addEventListener("click", (e) => {
+                e.stopPropagation();
+                const ttl = document.getElementById("v1517CloudSheetTitle")?.textContent || "";
+                const matched = Array.isArray(animeList) ? animeList.find(a => a && a.title.toLowerCase().trim() === ttl.toLowerCase().trim()) : null;
+                const gk = matched ? ("id:" + matched.id) : ("title:" + ttl.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim());
+                openCloudSeasonPickerForGroup(gk, ttl);
+              });
 
               document.getElementById("v1523CloseSeasonPickerBtn")?.addEventListener("click", () => {
                 const m = document.getElementById("v1523CloudSeasonPickerModal");
@@ -1369,7 +2071,7 @@ jobs:
                 }
               }
               document.addEventListener("click", (e) => {
-                if (e.target.closest('.nav-tab[data-nav="CLOUD"]')) setTimeout(autoFixMissingCloudPosters, 400);
+                if (e.target.closest('.nav-tab[data-nav="CLOUD"]')) setTimeout(() => { window.__v1524AutoResolveMissingCloudPosters && window.__v1524AutoResolveMissingCloudPosters(); }, 250);
               }, true);
 
               // 6. Daily Live Trailers fetcher (idle once per day)
@@ -1443,13 +2145,15 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.3 (Build 197)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.5 (Build 199)!")
           PY
 
           test -s android/app/build.gradle
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
           grep -Fq 'v1523MasterZeroLagCss' android/app/src/main/assets/public/index.html
           grep -Fq 'v1523CloudSeasonPickerModal' android/app/src/main/assets/public/index.html
+          grep -Fq '__v1524ReassignCloudGroup' android/app/src/main/assets/public/index.html
+          grep -Fq '__v1524AutoResolveMissingCloudPosters' android/app/src/main/assets/public/index.html
           grep -Fq 'prepareForNewEpisode' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
           grep -Fq 'streamPrepPool' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
@@ -1623,7 +2327,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.3 (Build 197): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v152.5 (Build 199): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -1687,7 +2391,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_3_CHANGELOG.md"
+          NOTES_FILE="docs/V152_5_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

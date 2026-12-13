@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v152.9 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v152.10 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v152.9 (Build 203) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v152.10 (Build 204) reconnect fix
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v152.9 (Build 203)
+          # 1. VERSION BUMP -> v152.10 (Build 204)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 203', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.9"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 204', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "152.10"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -443,14 +443,14 @@ jobs:
               1
           )
 
-          # connectDrive: if already has BOTH scopes -> sync immediately; if missing drive.readonly -> prompt once to unlock older Drive videos!
+          # connectDrive: reuse any already-granted Drive scope after relaunch; drive.readonly remains optional and file-scope fallback stays available.
           dm = dm.replace(
               'if (acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE))) {\n'
               '                    notifyCurrentStatus();\n'
               '                    syncLibraryAsync(currentRootFolder);\n'
               '                    return;\n'
               '                }',
-              'if (acc != null && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE)) && GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY))) {\n'
+              'if (acc != null && (GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE)) || GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY)))) {\n'
               '                    notifyCurrentStatus();\n'
               '                    getStorageQuotaAsync();\n'
               '                    syncLibraryAsync(currentRootFolder);\n'
@@ -458,6 +458,9 @@ jobs:
               '                }',
               1
           )
+
+          assert 'if (acc != null && (GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_FILE)) || GoogleSignIn.hasPermissions(acc, new Scope(SCOPE_DRIVE_READONLY)))) {' in dm, "Drive reconnect either-scope guard was not applied!"
+          print("Patched Drive reconnect: reuses the saved account when either Drive permission is granted; read-only access is optional.")
 
           # handleActivityResult: if user signs in -> refresh quota + sync; if user cancels scope upgrade while already signed in -> keep working with drive.file!
           dm = dm.replace(
@@ -762,16 +765,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v152.9 (Build 203)
+          # 6a. Version bump -> v152.10 (Build 204)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.9 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.9"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.9 · Build 203"),
-              (">v152.0</span>", ">v152.9</span>"),
-              (">v152.0 (194)</span>", ">v152.9 (203)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.9 (203)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v152.9 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v152.9 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v152.10 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v152.10"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v152.10 · Build 204"),
+              (">v152.0</span>", ">v152.10</span>"),
+              (">v152.0 (194)</span>", ">v152.10 (204)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v152.10 (204)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v152.10 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v152.10 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -2867,7 +2870,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v152.9 (Build 203)!")
+          print("Successfully upgraded source tree to BitAnime Pro v152.10 (Build 204)!")
           PY
 
           test -s android/app/build.gradle
@@ -3055,7 +3058,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v152.9 (Build 203): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v152.10 (Build 204): Fixed Cloud reconnect after app restart by reusing a saved Google account when either drive.file or drive.readonly permission is already granted; drive.readonly remains optional and drive.file fallback is preserved."
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -3119,7 +3122,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V152_9_CHANGELOG.md"
+          NOTES_FILE="docs/V152_10_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

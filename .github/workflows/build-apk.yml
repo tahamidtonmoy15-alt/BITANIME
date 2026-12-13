@@ -383,55 +383,55 @@ jobs:
 
           # 6c. INJECT CRITICAL FIRST-PAINT CSS RIGHT IN <head> (Eliminates 00:04 3-icon dock flash & Hero startup glitch!)
           critical_head_css = """  <style id="v1522CriticalFirstPaintCss">
-          /* Frame-1 6-tab dock & 16:9 Hero lock — prevents old 3-icon dock & Hero jump during HTML parse! */
-          html, body { background: #0A0A0F !important; }
-          .liquid-glass-dock-shell,
-          .liquid-glass-dock-shell.v150-unified-dock-shell {
-          position: fixed !important;
-          left: 8px !important;
-          right: 8px !important;
-          bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
-          transform: none !important;
-          width: auto !important;
-          max-width: 448px !important;
-          margin: 0 auto !important;
-          z-index: 64 !important;
-          }
-          .liquid-glass-dock,
-          .liquid-glass-dock.v150-unified-dock {
-          display: flex !important;
-          align-items: center !important;
-          justify-content: space-between !important;
-          width: 100% !important;
-          height: 58px !important;
-          padding: 4px 5px !important;
-          gap: 2px !important;
-          border-radius: 9999px !important;
-          }
-          .liquid-active-pill { display: none !important; }
-          .liquid-glass-dock .nav-tab {
-          flex: 1 1 auto !important;
-          min-width: fit-content !important;
-          height: 48px !important;
-          padding: 4px 7px !important;
-          border-radius: 9999px !important;
-          white-space: nowrap !important;
-          }
-          #v99BgStage {
-          width: 100% !important;
-          aspect-ratio: 16 / 9 !important;
-          min-height: 202px !important;
-          max-height: 360px !important;
-          background: #0A0A0F !important;
-          overflow: hidden !important;
-          }
-          #v1518GlobalUploadPill,
-          #v151HeroDots,
-          .v110-hero-dots,
-          #v152SkipIntroBtn {
-          display: none !important;
-          }
-          </style>
+              /* Frame-1 6-tab dock & 16:9 Hero lock — prevents old 3-icon dock & Hero jump during HTML parse! */
+              html, body { background: #0A0A0F !important; }
+              .liquid-glass-dock-shell,
+              .liquid-glass-dock-shell.v150-unified-dock-shell {
+                position: fixed !important;
+                left: 8px !important;
+                right: 8px !important;
+                bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
+                transform: none !important;
+                width: auto !important;
+                max-width: 448px !important;
+                margin: 0 auto !important;
+                z-index: 64 !important;
+              }
+              .liquid-glass-dock,
+              .liquid-glass-dock.v150-unified-dock {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                width: 100% !important;
+                height: 58px !important;
+                padding: 4px 5px !important;
+                gap: 2px !important;
+                border-radius: 9999px !important;
+              }
+              .liquid-active-pill { display: none !important; }
+              .liquid-glass-dock .nav-tab {
+                flex: 1 1 auto !important;
+                min-width: fit-content !important;
+                height: 48px !important;
+                padding: 4px 7px !important;
+                border-radius: 9999px !important;
+                white-space: nowrap !important;
+              }
+              #v99BgStage {
+                width: 100% !important;
+                aspect-ratio: 16 / 9 !important;
+                min-height: 202px !important;
+                max-height: 360px !important;
+                background: #0A0A0F !important;
+                overflow: hidden !important;
+              }
+              #v1518GlobalUploadPill,
+              #v151HeroDots,
+              .v110-hero-dots,
+              #v152SkipIntroBtn {
+                display: none !important;
+              }
+            </style>
           </head>"""
           if "v1522CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
@@ -482,70 +482,70 @@ jobs:
           uq_e = html.find("      window.__onBitAnimeDriveUploadProgress = function", uq_s)
           if uq_s > 0 and uq_e > uq_s:
               new_uq_fn = """      function renderUploadQueueSnapshot(snap) {
-          if (!snap || typeof snap !== "object") return;
-          try { localStorage.setItem("bitanime_v1518_upload_snapshot", JSON.stringify(snap)); } catch (_) {}
+                  if (!snap || typeof snap !== "object") return;
+                  try { localStorage.setItem("bitanime_v1518_upload_snapshot", JSON.stringify(snap)); } catch (_) {}
 
-          const tasks = Array.isArray(snap.tasks) ? snap.tasks : [];
-          const totalCount = Number(snap.totalCount) || tasks.length;
-          const completedCount = Number(snap.completedCount) || 0;
-          const failedCount = Number(snap.failedCount) || 0;
-          const activeCount = Number(snap.activeCount) || 0;
-          const isRunning = Boolean(snap.isRunning || activeCount > 0);
-          const isAllDone = Boolean(totalCount > 0 && !isRunning && failedCount === 0 && completedCount >= totalCount);
-          const upBytes = Number(snap.uploadedBytes) || 0;
-          const totBytes = Number(snap.totalBytes) || 0;
-          const speedBps = Number(snap.speedBps) || 0;
-          const etaSec = Number(snap.etaSeconds);
-          const pct = isAllDone
+                  const tasks = Array.isArray(snap.tasks) ? snap.tasks : [];
+                  const totalCount = Number(snap.totalCount) || tasks.length;
+                  const completedCount = Number(snap.completedCount) || 0;
+                  const failedCount = Number(snap.failedCount) || 0;
+                  const activeCount = Number(snap.activeCount) || 0;
+                  const isRunning = Boolean(snap.isRunning || activeCount > 0);
+                  const isAllDone = Boolean(totalCount > 0 && !isRunning && failedCount === 0 && completedCount >= totalCount);
+                  const upBytes = Number(snap.uploadedBytes) || 0;
+                  const totBytes = Number(snap.totalBytes) || 0;
+                  const speedBps = Number(snap.speedBps) || 0;
+                  const etaSec = Number(snap.etaSeconds);
+                  const pct = isAllDone
           ? 100
           : (totBytes > 0
               ? Math.max(0, Math.min(99, Math.round((upBytes / totBytes) * 100)))
               : Math.max(0, Math.min(100, Number(snap.overallPercent ?? snap.percent) || Math.round((completedCount / Math.max(1, totalCount)) * 100))));
 
-          const qBox = document.getElementById("v151CloudUploadQueueBox");
-          const qTitle = document.getElementById("v151UploadQueueTitle");
-          const qMetrics = document.getElementById("v1518UploadMetricsLine");
-          const qFill = document.getElementById("v151UploadProgressFill");
-          const qLog = document.getElementById("v151UploadQueueLog");
-          const errBanner = document.getElementById("v1518UploadErrorBanner");
-          const retryAllBtn = document.getElementById("v1518RetryAllUploadsBtn");
-          const clearFinBtn = document.getElementById("v1518ClearFinishedUploadsBtn");
-          const cancelBtn = document.getElementById("v151CancelUploadBtn");
+                  const qBox = document.getElementById("v151CloudUploadQueueBox");
+                  const qTitle = document.getElementById("v151UploadQueueTitle");
+                  const qMetrics = document.getElementById("v1518UploadMetricsLine");
+                  const qFill = document.getElementById("v151UploadProgressFill");
+                  const qLog = document.getElementById("v151UploadQueueLog");
+                  const errBanner = document.getElementById("v1518UploadErrorBanner");
+                  const retryAllBtn = document.getElementById("v1518RetryAllUploadsBtn");
+                  const clearFinBtn = document.getElementById("v1518ClearFinishedUploadsBtn");
+                  const cancelBtn = document.getElementById("v151CancelUploadBtn");
 
-          if (!totalCount) { qBox?.classList.add("hidden"); return; }
+                  if (!totalCount) { qBox?.classList.add("hidden"); return; }
 
-          if (qBox) qBox.classList.remove("hidden");
-          if (qTitle) {
+                  if (qBox) qBox.classList.remove("hidden");
+                  if (qTitle) {
           qTitle.textContent = isAllDone
             ? `Upload Complete (${completedCount}/${totalCount}) ✓`
             : (isRunning
                 ? `Uploading ${Math.min(totalCount, completedCount + 1)} of ${totalCount} · ${pct}%`
                 : `Upload Paused (${completedCount}/${totalCount}) · ${pct}%`);
-          }
-          if (qMetrics) {
+                  }
+                  if (qMetrics) {
           qMetrics.textContent = "";
           qMetrics.classList.add("hidden");
-          }
-          if (qFill) {
+                  }
+                  if (qFill) {
           qFill.style.width = `${pct}%`;
           qFill.style.height = "100%";
           qFill.style.background = isAllDone
             ? "linear-gradient(90deg, #10B981 0%, #34D399 100%)"
             : "linear-gradient(90deg, #06B6D4 0%, #10B981 100%)";
           qFill.style.borderRadius = "9999px";
-          }
-          if (retryAllBtn) retryAllBtn.classList.toggle("hidden", failedCount <= 0);
-          if (clearFinBtn) clearFinBtn.classList.toggle("hidden", !isAllDone && completedCount <= 0 && failedCount <= 0);
-          if (cancelBtn) cancelBtn.classList.toggle("hidden", !isRunning);
+                  }
+                  if (retryAllBtn) retryAllBtn.classList.toggle("hidden", failedCount <= 0);
+                  if (clearFinBtn) clearFinBtn.classList.toggle("hidden", !isAllDone && completedCount <= 0 && failedCount <= 0);
+                  if (cancelBtn) cancelBtn.classList.toggle("hidden", !isRunning);
 
-          const firstErr = tasks.find(t => (t.status === "failed" || t.status === "paused") && t.errorMessage);
-          if (errBanner) {
+                  const firstErr = tasks.find(t => (t.status === "failed" || t.status === "paused") && t.errorMessage);
+                  if (errBanner) {
           if (firstErr && !isAllDone) { errBanner.textContent = firstErr.errorMessage; errBanner.classList.remove("hidden"); }
           else errBanner.classList.add("hidden");
-          }
+                  }
 
-          // Group tasks by Anime so the same anime name appears ONLY ONCE cleanly below the progress bar!
-          if (qLog) {
+                  // Group tasks by Anime so the same anime name appears ONLY ONCE cleanly below the progress bar!
+                  if (qLog) {
           const byAnime = new Map();
           for (const t of tasks) {
             const name = String(t.animeTitle || t.fileName || "Anime").trim();
@@ -599,8 +599,8 @@ jobs:
                 </div>
               </div>`;
           }).join("");
-          }
-          }
+                  }
+                }
 
           """
               html = html[:uq_s] + new_uq_fn + html[uq_e:]
@@ -1269,18 +1269,38 @@ jobs:
           import java.io.FileInputStream;
           import java.security.Key;
           import java.security.KeyStore;
+          import java.util.Enumeration;
           public final class VerifyBitAnimeKey {
               public static void main(String[] args) {
                   String file = System.getenv("BITANIME_KEYSTORE_FILE");
                   String storePassword = System.getenv("BITANIME_KEYSTORE_PASSWORD");
-                  String alias = System.getenv("BITANIME_KEY_ALIAS");
+                  String targetAlias = System.getenv("BITANIME_KEY_ALIAS");
                   String keyPassword = System.getenv("BITANIME_KEY_PASSWORD_CANDIDATE");
-                  for (String type : new String[] {"JKS", "PKCS12"}) {
+                  if (file == null || storePassword == null || targetAlias == null || keyPassword == null) {
+                      System.exit(1);
+                  }
+                  for (String type : new String[] {"PKCS12", "JKS"}) {
                       try {
                           KeyStore store = KeyStore.getInstance(type);
-                          try (FileInputStream in = new FileInputStream(file)) { store.load(in, storePassword.toCharArray()); }
-                          Key key = store.getKey(alias, keyPassword.toCharArray());
-                          if (key != null) { System.out.println("Private key decryption verified."); return; }
+                          try (FileInputStream in = new FileInputStream(file)) {
+                              store.load(in, storePassword.toCharArray());
+                          }
+                          String resolvedAlias = targetAlias;
+                          if (!store.containsAlias(resolvedAlias)) {
+                              Enumeration<String> en = store.aliases();
+                              while (en.hasMoreElements()) {
+                                  String a = en.nextElement();
+                                  if (a != null && a.equalsIgnoreCase(targetAlias)) {
+                                      resolvedAlias = a;
+                                      break;
+                                  }
+                              }
+                          }
+                          Key key = store.getKey(resolvedAlias, keyPassword.toCharArray());
+                          if (key != null) {
+                              System.out.println("Private key decryption verified (" + type + ").");
+                              return;
+                          }
                       } catch (Exception ignored) {}
                   }
                   System.exit(1);
@@ -1290,28 +1310,45 @@ jobs:
               javac -d /tmp /tmp/VerifyBitAnimeKey.java
 
               verify_private_key_password() {
+                local candidate="$1"
+                rm -f /tmp/keycheck.p12
+                [ -n "$candidate" ] || return 1
+                [ "$(printf '%s' "$candidate" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ] || return 1
                 BITANIME_KEYSTORE_FILE="signing/bitanime-release.keystore" \
                 BITANIME_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" \
                 BITANIME_KEY_ALIAS="$KEY_ALIAS" \
-                BITANIME_KEY_PASSWORD_CANDIDATE="$1" \
-                  java -cp /tmp VerifyBitAnimeKey >/dev/null 2>&1
+                BITANIME_KEY_PASSWORD_CANDIDATE="$candidate" \
+                  java -cp /tmp VerifyBitAnimeKey >/dev/null 2>&1 || return 1
+                keytool -importkeystore \
+                  -srckeystore signing/bitanime-release.keystore \
+                  -srcalias "$KEY_ALIAS" \
+                  -srcstorepass "$KEYSTORE_PASSWORD" \
+                  -srckeypass "$candidate" \
+                  -destkeystore /tmp/keycheck.p12 \
+                  -deststoretype PKCS12 \
+                  -deststorepass "check123" \
+                  -destkeypass "check123" >/dev/null 2>&1
+                local rc=$?
+                rm -f /tmp/keycheck.p12
+                return $rc
               }
 
-              if [ -n "${KEY_PASSWORD:-}" ] && [ "$(printf '%s' "$KEY_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ] \
-                && keytool -importkeystore -srckeystore signing/bitanime-release.keystore -srcalias "$KEY_ALIAS" -srcstorepass "$KEYSTORE_PASSWORD" -srckeypass "$KEY_PASSWORD" -destkeystore /tmp/keycheck.p12 -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" >/dev/null 2>&1 \
-                && verify_private_key_password "$KEY_PASSWORD"; then
-                rm -f /tmp/keycheck.p12
+              if verify_private_key_password "${KEY_PASSWORD:-}"; then
+                echo "Verified original BitAnime release signing key using KEY_PASSWORD."
                 SIGNING_READY=true
-              elif [ "$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ] \
-                && keytool -importkeystore -srckeystore signing/bitanime-release.keystore -srcalias "$KEY_ALIAS" -srcstorepass "$KEYSTORE_PASSWORD" -srckeypass "$KEYSTORE_PASSWORD" -destkeystore /tmp/keycheck.p12 -deststoretype PKCS12 -deststorepass "check123" -destkeypass "check123" >/dev/null 2>&1 \
-                && verify_private_key_password "$KEYSTORE_PASSWORD"; then
-                rm -f /tmp/keycheck.p12
+              elif verify_private_key_password "${KEYSTORE_PASSWORD:-}"; then
                 export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+                echo "Verified original BitAnime release signing key using KEYSTORE_PASSWORD fallback."
                 SIGNING_READY=true
               else
                 rm -f /tmp/keycheck.p12 signing/bitanime-release.keystore
-                echo "::warning::Release key password verification failed."
+                echo "::error::Release key password verification failed for both KEY_PASSWORD and KEYSTORE_PASSWORD."
+                exit 1
               fi
+            else
+              rm -f /tmp/keycheck.p12 signing/bitanime-release.keystore
+              echo "::error::Release keystore decoding or keytool -list verification failed."
+              exit 1
             fi
           fi
 

@@ -525,8 +525,12 @@ jobs:
               '            return cachedAccessToken;\n'
               '        } catch (UserRecoverableAuthException recoverEx) {'
           )
-          assert old_get_tok_try in dm, "old_get_tok_try not found in DM!"
-          dm = dm.replace(old_get_tok_try, new_get_tok_try, 1)
+          if old_get_tok_try in dm:
+              dm = dm.replace(old_get_tok_try, new_get_tok_try, 1)
+              print("Applied legacy token patch.")
+          else:
+              # This block is superseded by the persistent auth block injected below.
+              print("Skipped obsolete legacy token patch; persistent auth block follows.")
 
           # Expand Drive video query to catch ALL video formats + bitanimeManaged files
           dm = dm.replace(

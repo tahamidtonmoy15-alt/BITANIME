@@ -1327,7 +1327,7 @@ jobs:
               assert resume_call in ma, "Drive onResume hook missing before WebView-ready patch!"
               ma = ma.replace(resume_call, resume_call + "\n" + webview_ready_hook, 1)
 
-                    ma_p.write_text(ma, encoding="utf-8")
+          ma_p.write_text(ma, encoding="utf-8")
           print("Patched BitAnimeDriveManager.java & MainActivity.java: persistent saved_google_email + silentSignIn + 2-stage safe reconnect!")
 
 

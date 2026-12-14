@@ -1,26 +1,25 @@
-# BitAnime Pro v152.17 (Build 211)
+# BitAnime Pro v152.18 (Build 212)
 
-Private Android anime library with Google Drive Cloud streaming and offline downloads.
+Android private anime library with Google Drive Cloud streaming and offline copies.
 
 ## App metadata
 
-- **Application ID:** com.bitanime.pro
-- **Version Name:** 152.17
-- **Version Code:** 211
-- **Cloud baseline:** v152.1 authorization and app behavior retained.
-- **Android source archive:** BitAnime_Pro_v152_0_GitHub_APK_Complete.zip (unchanged; fixes are applied only in the CI build workspace).
+- **Application ID:** `com.bitanime.pro`
+- **Version Name:** `152.18`
+- **Version Code:** `212`
+- **Source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (unchanged)
 
-## v152.17 — Cloud-only fixes and scroll performance
+## v152.18 updates
 
-- Keeps the v152.1 Cloud authorization/state restoration flow; avoids the later reconnect/token rewrite.
-- Cloud episodes are restricted to video MIME types or supported video filename extensions.
-- Cloud anime poster cards are rendered in 32-item batches.
-- Cloud episode rows are rendered in 24-item batches as the sheet scrolls.
-- Mobile catalogue scrolling no longer runs the redundant full poster-grid scan; the existing desktop fallback remains.
-- Cloud download progress avoids rebuilding the entire Cloud page for every progress tick.
-- Upload progress snapshots are coalesced to reduce repeated queue DOM rendering and localStorage writes.
-- No unrelated page, player, theme, navigation, or catalog features are intentionally changed.
+- Restores the classic full-bleed Hero banner presentation from the earlier working UI.
+- Moves the Cloud anime episode sheet and Cloud permanent-delete confirmation directly under the document body and above the app header/dock, so tapping a Cloud poster reliably shows its season/episode actions.
+- Retains the Cloud poster actions: in-app PLAY, Offline Copy, Permanent Delete from Drive, and Open Page in the anime catalogue.
+- Keeps the v152.17 video-only Drive listing and incremental rendering: 32 Cloud poster cards per batch and 24 episode rows per batch.
+- Keeps progress-update coalescing and mobile scroll-work reductions to avoid unnecessary WebView redraws.
+- Does not change Google OAuth/token handling, player engine, app navigation, package identity, or release signing key.
 
 ## Build and verification
 
-GitHub Actions checks the source archive extraction, Cloud video filter, inserted performance markers, inline JavaScript syntax, Android compilation, APK package/version/signing metadata, and checksums. The app keeps package ID `com.bitanime.pro` and the existing release signing configuration. Actual Redmi 13C runtime smoothness and Cloud reconnection still require on-device testing.
+The workflow extracts only the unchanged source ZIP, applies the CI patches, checks every inline JavaScript block, builds Debug and signed Release APKs, verifies package/version metadata and the existing release signing identity, and uploads the APK/OTA artifacts.
+
+CI compilation and syntax checks do not prove zero lag on every phone. Final scrolling and Cloud poster interaction still need a real-device check on the Redmi 13C.

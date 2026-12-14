@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v153.4 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v153.1 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v153.4 (Build 218) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v153.1 (Build 215) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v153.4 (Build 218)
+          # 1. VERSION BUMP -> v153.1 (Build 215)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 218', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "153.4"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 215', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "153.1"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -413,142 +413,78 @@ jobs:
               dm = dm.replace(old_chunk_write_block, new_chunk_write_block, 1)
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
-          # Use the original Google Drive OAuth implementation from the authoritative source ZIP.
-          # Keep the Cloud folder discovery and video-indexing changes below without requesting new scopes.
+          # =====================================================================
+          # v153.1 PROVEN v152.0 `drive.file` OAUTH (UNCHANGED SCOPE — ZERO DISCONNECT / ZERO WHITE SCREEN!)
+          # + EXPANDED VIDEO-ONLY FILTER + 3-STEP PERMANENT CLOUD DELETE + SILENT SESSION REFRESH
+          # =====================================================================
+          dm = dm.replace(
+              "        initSignInClient();\n"
+              "        normalizeInterruptedTasksOnBoot(this.appContext);",
+              "        initSignInClient();\n"
+              "        normalizeInterruptedTasksOnBoot(this.appContext);\n"
+              "        refreshSignInSilentlyIfAvailable();",
+              1
+          )
 
-          # Expand Drive video query to catch ALL video formats + bitanimeManaged files
+          dm = dm.replace(
+              "    public void notifyCurrentStatus() {",
+              "    public void onHostActivityResumed() {\n"
+              "        refreshSignInSilentlyIfAvailable();\n"
+              "    }\n\n"
+              "    private void refreshSignInSilentlyIfAvailable() {\n"
+              "        try {\n"
+              "            GoogleSignInAccount existing = GoogleSignIn.getLastSignedInAccount(appContext);\n"
+              "            if (existing != null && GoogleSignIn.hasPermissions(existing, new Scope(SCOPE_DRIVE_FILE))) {\n"
+              "                notifyCurrentStatus();\n"
+              "                return;\n"
+              "            }\n"
+              "            if (signInClient == null) initSignInClient();\n"
+              "            if (signInClient == null) return;\n"
+              "            signInClient.silentSignIn().addOnCompleteListener(task -> {\n"
+              "                try {\n"
+              "                    if (task != null && task.isSuccessful() && task.getResult() != null) {\n"
+              "                        notifyCurrentStatus();\n"
+              "                    }\n"
+              "                } catch (Exception ignored) {}\n"
+              "            });\n"
+              "        } catch (Exception ignored) {}\n"
+              "    }\n\n"
+              "    public void notifyCurrentStatus() {",
+              1
+          )
+
+          dm = dm.replace(
+              'syncLibraryAsync(currentRootFolder);\n                    return;',
+              'getStorageQuotaAsync();\n                    syncLibraryAsync(currentRootFolder);\n                    return;',
+              1
+          )
+          dm = dm.replace(
+              'notifyCurrentStatus();\n                    syncLibraryAsync(currentRootFolder);',
+              'notifyCurrentStatus();\n                    getStorageQuotaAsync();\n                    syncLibraryAsync(currentRootFolder);',
+              1
+          )
+          dm = dm.replace(
+              "GoogleSignInAccount acc = GoogleSignIn.getLastSignedInAccount(activity);",
+              "GoogleSignInAccount acc = GoogleSignIn.getLastSignedInAccount(appContext);",
+              1
+          )
+
           dm = dm.replace(
               'String q = "trashed = false and mimeType != \'application/vnd.google-apps.folder\' and (mimeType contains \'video/\' or name contains \'.mkv\' or name contains \'.mp4\' or name contains \'.webm\')";',
               'String q = "trashed = false and mimeType != \'application/vnd.google-apps.folder\' and (mimeType contains \'video/\' or name contains \'.mkv\' or name contains \'.mp4\' or name contains \'.webm\' or name contains \'.mov\' or name contains \'.avi\' or name contains \'.m4v\' or appProperties has { key=\'bitanimeManaged\' and value=\'1\' })";',
               1
           )
 
-          # Add recursive BITANIME CLOUD folder discovery & parent-folder anime/season recovery inside fetchManagedEpisodes!
-          folder_helper_code = """    private void collectBitAnimeFolderTree(@NonNull String token, @NonNull Set<String> treeIds, @NonNull Map<String, String> folderNames, @NonNull Map<String, String> folderParents) {
-                  try {
-                      String fq = "trashed = false and mimeType = 'application/vnd.google-apps.folder'";
-                      String flds = "nextPageToken,files(id,name,parents)";
-                      String pageTok = null;
-                      int pages = 0;
-                      String rootFolderId = "";
-                      String targetName = (currentRootFolder != null && !currentRootFolder.trim().isEmpty()) ? currentRootFolder.trim() : "BITANIME CLOUD";
-                      do {
-                          StringBuilder sb = new StringBuilder(DRIVE_API_FILES)
-                              .append("?spaces=drive&pageSize=200")
-                              .append("&q=").append(URLEncoder.encode(fq, "UTF-8"))
-                              .append("&fields=").append(URLEncoder.encode(flds, "UTF-8"));
-                          if (pageTok != null && !pageTok.isEmpty()) sb.append("&pageToken=").append(URLEncoder.encode(pageTok, "UTF-8"));
-                          HttpURLConnection c = (HttpURLConnection) new URL(sb.toString()).openConnection();
-                          c.setRequestMethod("GET"); c.setConnectTimeout(12000); c.setReadTimeout(15000);
-                          c.setRequestProperty("Authorization", "Bearer " + token);
-                          c.setRequestProperty("Accept", "application/json");
-                          int code = c.getResponseCode();
-                          String body = readStreamText(code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream());
-                          c.disconnect();
-                          if (code < 200 || code >= 300) break;
-                          JSONObject resp = new JSONObject(body);
-                          JSONArray arr = resp.optJSONArray("files");
-                          if (arr != null) {
-                              for (int i = 0; i < arr.length(); i++) {
-                                  JSONObject fo = arr.optJSONObject(i);
-                                  if (fo == null) continue;
-                                  String id = fo.optString("id", "");
-                                  String nm = fo.optString("name", "").trim();
-                                  if (id.isEmpty()) continue;
-                                  folderNames.put(id, nm);
-                                  JSONArray ps = fo.optJSONArray("parents");
-                                  if (ps != null && ps.length() > 0) folderParents.put(id, ps.optString(0, ""));
-                                  if (nm.equalsIgnoreCase(targetName) || nm.equalsIgnoreCase("BITANIME CLOUD")) {
-                                      rootFolderId = id;
-                                      treeIds.add(id);
-                                  }
-                              }
-                          }
-                          pageTok = resp.optString("nextPageToken", "");
-                          pages++;
-                      } while (!pageTok.isEmpty() && pages < 5);
-
-                      if (!rootFolderId.isEmpty()) {
-                          boolean added = true;
-                          int depth = 0;
-                          while (added && depth < 5) {
-                              added = false;
-                              depth++;
-                              for (Map.Entry<String, String> e : folderParents.entrySet()) {
-                                  if (treeIds.contains(e.getValue()) && !treeIds.contains(e.getKey())) {
-                                      treeIds.add(e.getKey());
-                                      added = true;
-                                  }
-                              }
-                          }
-                      }
-                  } catch (Exception ignored) {}
-              }
-
-              private JSONArray fetchManagedEpisodes(@NonNull String token, boolean retried) throws Exception {"""
-
-          dm = dm.replace("    private JSONArray fetchManagedEpisodes(@NonNull String token, boolean retried) throws Exception {", folder_helper_code, 1)
-
-          # Initialize folder tree & seenIds at start of fetchManagedEpisodes
-          dm = dm.replace(
-              '        JSONArray all = new JSONArray();\n        String pageToken = null;\n        int pages = 0;',
-              '        JSONArray all = new JSONArray();\n'
-              '        Set<String> seenIds = new HashSet<>();\n'
-              '        Set<String> bitanimeTreeIds = new HashSet<>();\n'
-              '        Map<String, String> folderNames = new HashMap<>();\n'
-              '        Map<String, String> folderParents = new HashMap<>();\n'
-              '        collectBitAnimeFolderTree(token, bitanimeTreeIds, folderNames, folderParents);\n'
-              '        String pageToken = null;\n        int pages = 0;',
-              1
-          )
-
-          # Filter Drive results cleanly (include all files in BITANIME CLOUD tree OR tagged bitanimeManaged='1'; deduplicate by ID; recover anime/season from parent folders if filename is generic!)
-          old_fme_props = '                    JSONObject props = f.optJSONObject("appProperties");'
-          new_fme_props = (
-              '                    if (!seenIds.add(fid)) continue;\n'
-              '                    JSONObject props = f.optJSONObject("appProperties");\n'
-              '                    boolean isManaged = props != null && "1".equals(props.optString("bitanimeManaged", ""));\n'
-              '                    String parentId = "";\n'
-              '                    JSONArray pArr = f.optJSONArray("parents");\n'
-              '                    if (pArr != null && pArr.length() > 0) parentId = pArr.optString(0, "");\n'
-              '                    boolean inCloudTree = !bitanimeTreeIds.isEmpty() && !parentId.isEmpty() && bitanimeTreeIds.contains(parentId);\n'
-              '                    // When full Drive read is active and BITANIME CLOUD folder exists, include every video in BITANIME CLOUD (old or new) + all bitanimeManaged files!\n'
-              '                    if (!bitanimeTreeIds.isEmpty() && !inCloudTree && !isManaged) continue;'
-          )
-          assert old_fme_props in dm, "old_fme_props not found in DM!"
-          dm = dm.replace(old_fme_props, new_fme_props, 1)
-
-          # Recover animeTitle & seasonNum from parent/grandparent folders (e.g. BITANIME CLOUD / Solo Leveling / Season 02 / 08.mp4)
-          old_title_assign = '                    String animeTitle = !propTitle.isEmpty() ? propTitle : parsed.animeTitle;'
-          new_title_assign = (
-              '                    String animeTitle = !propTitle.isEmpty() ? propTitle : parsed.animeTitle;\n'
-              '                    if (inCloudTree && !parentId.isEmpty()) {\n'
-              '                        String pName = folderNames.get(parentId);\n'
-              '                        String gpId = folderParents.get(parentId);\n'
-              '                        String gpName = gpId != null ? folderNames.get(gpId) : null;\n'
-              '                        if (pName != null && !pName.isEmpty() && !pName.equalsIgnoreCase("BITANIME CLOUD")) {\n'
-              '                            Matcher pfSeason = Pattern.compile("(?i)(?:season|s)[\\\\s._-]*0?(\\\\d{1,2})").matcher(pName);\n'
-              '                            if (pfSeason.find()) {\n'
-              '                                int folderS = parseIntSafe(pfSeason.group(1), 0);\n'
-              '                                if (folderS > 0 && sNum <= 1) sNum = folderS;\n'
-              '                                if (gpName != null && !gpName.isEmpty() && !gpName.equalsIgnoreCase("BITANIME CLOUD") && (animeTitle.isEmpty() || animeTitle.equalsIgnoreCase("Anime") || animeTitle.matches("(?i)^(episode|ep|video|vid|s\\\\d+e\\\\d+).*"))) {\n'
-              '                                    animeTitle = cleanParsedTitle(gpName);\n'
-              '                                }\n'
-              '                            } else if (animeTitle.isEmpty() || animeTitle.equalsIgnoreCase("Anime") || animeTitle.matches("(?i)^(episode|ep|video|vid|s\\\\d+e\\\\d+).*")) {\n'
-              '                                animeTitle = cleanParsedTitle(pName);\n'
-              '                            }\n'
-              '                        }\n'
-              '                    }'
-          )
-          assert old_title_assign in dm, "old_title_assign not found in DM!"
-          dm = dm.replace(old_title_assign, new_title_assign, 1)
-
-          # Exclude bitanime_user_sync.json & any non-video files from fetchManagedEpisodes
           dm = dm.replace(
               'if (fid.isEmpty() || fname.isEmpty()) continue;',
               'if (fid.isEmpty() || fname.isEmpty()) continue;\n'
-              '                    String fLow = fname.toLowerCase(Locale.US);\n'
-              '                    if (fLow.endsWith(".json") || fLow.endsWith(".txt") || fLow.endsWith(".srt") || fLow.endsWith(".vtt") || fLow.contains("bitanime_user_sync") || fmime.toLowerCase(Locale.US).contains("json")) continue;',
+              '                    String fLow = fname.toLowerCase(Locale.US).trim();\n'
+              '                    String mLow = fmime.toLowerCase(Locale.US).trim();\n'
+              '                    boolean hasVideoExt = fLow.endsWith(".mp4") || fLow.endsWith(".mkv") || fLow.endsWith(".webm") || fLow.endsWith(".mov") || fLow.endsWith(".avi") || fLow.endsWith(".m4v") || fLow.endsWith(".ts") || fLow.endsWith(".flv") || fLow.endsWith(".3gp");\n'
+              '                    boolean hasVideoMime = mLow.startsWith("video/");\n'
+              '                    if (!hasVideoExt && !hasVideoMime) continue;\n'
+              '                    if (fLow.endsWith(".json") || fLow.endsWith(".txt") || fLow.endsWith(".srt") || fLow.endsWith(".vtt") || fLow.endsWith(".ass") || fLow.endsWith(".jpg") || fLow.endsWith(".jpeg") || fLow.endsWith(".png") || fLow.endsWith(".webp") || fLow.endsWith(".gif") || fLow.endsWith(".mp3") || fLow.endsWith(".m4a") || fLow.endsWith(".pdf") || fLow.endsWith(".zip") || fLow.endsWith(".apk") || fLow.contains("bitanime_user_sync")) continue;\n'
+              '                    if (fLow.matches("^(vid|img|pxl|dsc|screen.?recording|whatsapp|camera|capcut|inshot|youcut|lv_0|trim|clip)[-_ ]?\\\\d+.*") || fLow.matches("^\\\\d{8}[-_]\\\\d{6}.*")) continue;',
               1
           )
           dm = dm.replace(
@@ -556,32 +492,6 @@ jobs:
               '.replaceAll("\\\\[[^\\\\]]+\\\\]", " ")',
               1
           )
-
-          # =====================================================================
-          # v153.4 JAVA FIXES:
-          # 1. STRICT ANIME-VIDEO-ONLY FILTER IN BitAnimeDriveManager.java
-          # 2. 3-STEP PERMANENT CLOUD DELETE FIX (`deleteDriveFileAsync`)
-          # =====================================================================
-          old_fme_nonvideo_filter = (
-              '                    String fLow = fname.toLowerCase(Locale.US);\n'
-              '                    if (fLow.endsWith(".json") || fLow.endsWith(".txt") || fLow.endsWith(".srt") || fLow.endsWith(".vtt") || fLow.contains("bitanime_user_sync") || fmime.toLowerCase(Locale.US).contains("json")) continue;'
-          )
-          new_fme_strict_video_filter = (
-              '                    String fLow = fname.toLowerCase(Locale.US).trim();\n'
-              '                    String mLow = fmime.toLowerCase(Locale.US).trim();\n'
-              '                    boolean hasVideoExt = fLow.endsWith(".mp4") || fLow.endsWith(".mkv") || fLow.endsWith(".webm") || fLow.endsWith(".mov") || fLow.endsWith(".avi") || fLow.endsWith(".m4v") || fLow.endsWith(".ts") || fLow.endsWith(".flv") || fLow.endsWith(".3gp");\n'
-              '                    boolean hasVideoMime = mLow.startsWith("video/");\n'
-              '                    if (!hasVideoExt && !hasVideoMime) continue;\n'
-              '                    if (fLow.endsWith(".json") || fLow.endsWith(".txt") || fLow.endsWith(".srt") || fLow.endsWith(".vtt") || fLow.endsWith(".ass") || fLow.endsWith(".jpg") || fLow.endsWith(".jpeg") || fLow.endsWith(".png") || fLow.endsWith(".webp") || fLow.endsWith(".gif") || fLow.endsWith(".mp3") || fLow.endsWith(".m4a") || fLow.endsWith(".pdf") || fLow.endsWith(".zip") || fLow.endsWith(".apk") || fLow.contains("bitanime_user_sync")) continue;\n'
-              '                    if (fLow.matches("^(vid|img|pxl|dsc|screen.?recording|whatsapp|camera|capcut|inshot|youcut|lv_0|trim|clip)[-_ ]?\\\\d+.*") || fLow.matches("^\\\\d{8}[-_]\\\\d{6}.*")) continue;'
-          )
-          assert old_fme_nonvideo_filter in dm, "old_fme_nonvideo_filter not found in DM!"
-          dm = dm.replace(old_fme_nonvideo_filter, new_fme_strict_video_filter, 1)
-
-          old_tree_guard = '                    if (!bitanimeTreeIds.isEmpty() && !inCloudTree && !isManaged) continue;'
-          new_tree_guard = '                    if (!inCloudTree && !isManaged) continue;'
-          assert old_tree_guard in dm, "old_tree_guard not found in DM!"
-          dm = dm.replace(old_tree_guard, new_tree_guard, 1)
 
           old_del_block = """                if (code == 200 || code == 204 || code == 404) {
                               fileNameCache.remove(cleanId);
@@ -639,27 +549,18 @@ jobs:
                           }"""
           assert old_del_block in dm, "old_del_block not found in DM!"
           dm = dm.replace(old_del_block, new_del_block, 1)
-          print("Patched BitAnimeDriveManager.java: strict anime-video-only filter + 3-step Permanent Cloud Delete!")
 
-
-          # =====================================================================
-          # RESTORE THE ORIGINAL SOURCE-ZIP DRIVE AUTH (v152.19 / Build 213 baseline)
-          # Restore the native auth methods only. Keep the current Cloud scanner,
-          # upload logic, 4-thread downloader, player, Hero, Home UI and other features.
-          # =====================================================================
-          original_dm_p = Path("/tmp/bitanime-source/android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java")
-          original_dm = original_dm_p.read_text(encoding="utf-8")
-          orig_auth_start = original_dm.find("    private void initSignInClient() {")
-          orig_auth_end = original_dm.find("    private JSONArray fetchManagedEpisodes(", orig_auth_start)
-          current_auth_start = dm.find("    private void initSignInClient() {")
-          current_cloud_tree_start = dm.find("    private void collectBitAnimeFolderTree(", current_auth_start)
-          assert orig_auth_start >= 0 and orig_auth_end > orig_auth_start, "Original source ZIP Drive auth block not found!"
-          assert current_auth_start >= 0 and current_cloud_tree_start > current_auth_start, "Current auth block / Cloud folder scanner boundary not found!"
-          dm = dm[:current_auth_start] + original_dm[orig_auth_start:orig_auth_end] + dm[current_cloud_tree_start:]
-          print("PASS: Restored original Google Drive auth methods from the unchanged source ZIP (v152.19 baseline).")
+          ma = ma.replace(
+              "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);",
+              "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);\n"
+              "        if (driveManager != null) driveManager.onHostActivityResumed();",
+              1
+          )
+          ma_p.write_text(ma, encoding="utf-8")
+          print("Patched BitAnimeDriveManager.java: Restored EXACT v152.0 drive.file OAuth + silentSignIn + video-only filter + 3-step Permanent Delete!")
 
           # =====================================================================
-          # v153.4 PARALLEL 4-THREAD CHUNKED DOWNLOADER + RESUME SUPPORT (.part)
+          # v153.1 PARALLEL 4-THREAD CHUNKED DOWNLOADER + RESUME SUPPORT (.part)
           # =====================================================================
           for imp_line in [
               "import java.io.RandomAccessFile;",
@@ -995,16 +896,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v153.4 (Build 218)
+          # 6a. Version bump -> v153.1 (Build 215)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v153.4 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v153.4"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v153.4 · Build 218"),
-              (">v152.0</span>", ">v153.4</span>"),
-              (">v152.0 (194)</span>", ">v153.4 (217)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v153.4 (217)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v153.4 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v153.4 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v153.1 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v153.1"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v153.1 · Build 215"),
+              (">v152.0</span>", ">v153.1</span>"),
+              (">v152.0 (194)</span>", ">v153.1 (215)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v153.1 (215)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v153.1 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v153.1 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -1042,7 +943,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v153.4: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v153.1: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -1063,7 +964,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v153.4 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v153.1 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -1723,6 +1624,7 @@ jobs:
 
           old_cloud_export = '      window.__v151RenderCloudSection = renderCloudSection;'
           new_cloud_export = r"""      window.__v151RenderCloudSection = renderCloudSection;
+                window.__v153GetCloudEpisodeCount = function() { return Array.isArray(cloudEpisodes) ? cloudEpisodes.length : 0; };
                 window.__v1524RebuildCloudAndRefreshAll = function() {
                   rebuildCloudCatalogIndex();
                   saveCloudState();
@@ -1972,7 +1874,7 @@ jobs:
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v153.4 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v153.1 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -2283,9 +2185,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v153.4 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v153.1 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v153.4 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v153.1 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -2907,7 +2809,7 @@ jobs:
           )
 
           # =====================================================================
-          # v153.4 HTML/JS FIXES:
+          # v153.1 HTML/JS FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN CLOUD
           # 2. BULLETPROOF PERMANENT CLOUD DELETE UI + PERSISTENT HIDDEN IDS
           # =====================================================================
@@ -2921,19 +2823,25 @@ jobs:
                   return true;
                 }"""
 
-          new_is_valid_fn = """      const V1529_HIDDEN_CLOUD_IDS_KEY = "bitanime_v1529_hidden_cloud_ids_v1";
-                const V1529_NON_ANIME_KEY = "bitanime_v1529_non_anime_titles_v1";
-                let _v1529HiddenCloudIds = new Set();
-                let _v1529NonAnimeTitles = new Set();
-                try { _v1529HiddenCloudIds = new Set(JSON.parse(localStorage.getItem(V1529_HIDDEN_CLOUD_IDS_KEY) || "[]")); } catch (_) {}
-                try { _v1529NonAnimeTitles = new Set(JSON.parse(localStorage.getItem(V1529_NON_ANIME_KEY) || "[]")); } catch (_) {}
+          # CRITICAL FIX (v153.1): Declare V1529 filter Sets AT THE VERY TOP of bootV151MasterUpgrade()
+          # BEFORE `cloudEpisodes = cloudEpisodes.map(...).filter(isValidCloudVideoRecord)` runs on 2nd launch!
+          html = html.replace(
+              '      const CLOUD_STORE_KEY = "bitanime_v151_cloud_episodes_v1";',
+              '      const CLOUD_STORE_KEY = "bitanime_v151_cloud_episodes_v1";\n'
+              '      const V1529_HIDDEN_CLOUD_IDS_KEY = "bitanime_v1529_hidden_cloud_ids_v1";\n'
+              '      const V1529_NON_ANIME_KEY = "bitanime_v1529_non_anime_titles_v1";\n'
+              '      let _v1529HiddenCloudIds = new Set();\n'
+              '      let _v1529NonAnimeTitles = new Set();\n'
+              '      try { _v1529HiddenCloudIds = new Set(JSON.parse(localStorage.getItem(V1529_HIDDEN_CLOUD_IDS_KEY) || "[]")); } catch (_) {}\n'
+              '      try { _v1529NonAnimeTitles = new Set(JSON.parse(localStorage.getItem(V1529_NON_ANIME_KEY) || "[]")); } catch (_) {}\n'
+              '      function _v1529SaveCloudFilters() {\n'
+              '        try { localStorage.setItem(V1529_HIDDEN_CLOUD_IDS_KEY, JSON.stringify(Array.from(_v1529HiddenCloudIds).slice(-500))); } catch (_) {}\n'
+              '        try { localStorage.setItem(V1529_NON_ANIME_KEY, JSON.stringify(Array.from(_v1529NonAnimeTitles).slice(-300))); } catch (_) {}\n'
+              '      }',
+              1
+          )
 
-                function _v1529SaveCloudFilters() {
-                  try { localStorage.setItem(V1529_HIDDEN_CLOUD_IDS_KEY, JSON.stringify(Array.from(_v1529HiddenCloudIds).slice(-500))); } catch (_) {}
-                  try { localStorage.setItem(V1529_NON_ANIME_KEY, JSON.stringify(Array.from(_v1529NonAnimeTitles).slice(-300))); } catch (_) {}
-                }
-
-                function isValidCloudVideoRecord(ep) {
+          new_is_valid_fn = """      function isValidCloudVideoRecord(ep) {
                   if (!ep) return false;
                   const fid = String(ep.driveFileId || ep.id || "").trim();
                   if (fid && _v1529HiddenCloudIds.has(fid)) return false;
@@ -2962,7 +2870,7 @@ jobs:
 
           html = html.replace(
               'cloudEpisodes = cloudEpisodes.map((r, i) => repairCloudEpisodeRecord(r, i));',
-              'cloudEpisodes = cloudEpisodes.map((r, i) => repairCloudEpisodeRecord(r, i)).filter(isValidCloudVideoRecord);',
+              'try { cloudEpisodes = cloudEpisodes.map((r, i) => repairCloudEpisodeRecord(r, i)).filter(isValidCloudVideoRecord); } catch (_ce) { console.warn("Cloud init filter guard:", _ce); }',
               1
           )
 
@@ -3090,14 +2998,14 @@ jobs:
               'if (e.target.closest(\'.nav-tab[data-nav="CLOUD"]\')) {\n'
               '                  setTimeout(() => {\n'
               '                    try {\n'
-              '                      const b = getNativeDriveBridge();\n'
+              '                      const b = (window.BitAnimeDrive || window.BitAnimeAndroid);\n'
               '                      if (b && typeof b.driveGetStatusJson === "function") {\n'
               '                        const st = JSON.parse(b.driveGetStatusJson() || "{}");\n'
               '                        if (st && st.connected) {\n'
               '                          window.__onBitAnimeDriveStatus && window.__onBitAnimeDriveStatus(st);\n'
               '                          if (typeof b.driveGetStorageQuota === "function") b.driveGetStorageQuota();\n'
-              '                          if (!Array.isArray(cloudEpisodes) || cloudEpisodes.length === 0) {\n'
-              '                            if (typeof b.driveSyncLibrary === "function") b.driveSyncLibrary(cloudCfg.rootFolder || "BITANIME CLOUD");\n'
+              '                          if (typeof window.__v153GetCloudEpisodeCount !== "function" || window.__v153GetCloudEpisodeCount() === 0) {\n'
+              '                            if (typeof b.driveSyncLibrary === "function") b.driveSyncLibrary("BITANIME CLOUD");\n'
               '                          }\n'
               '                        }\n'
               '                      }\n'
@@ -3110,13 +3018,13 @@ jobs:
 
 
           # =====================================================================
-          # v153.4 COMPLETE 22-POINT UI, UX, CLOUD SYNC & ZERO-LAG PERFORMANCE PATCH
+          # v153.1 COMPLETE 22-POINT UI, UX, CLOUD SYNC & ZERO-LAG PERFORMANCE PATCH
           # =====================================================================
 
           # A. TOP BAR (#10): Remove Notification Bell icon -> Replace with Search icon button!
           old_notif_bell = """          <!-- v151.7 Daily Release Notification Bell (Today & Yesterday Auto-Pruning) -->
                     <button id="topNotifBellBtn" type="button" title="Daily Releases & Hindi Dub Notifications (Today & Yesterday)" aria-label="Notifications" class="relative h-8 w-8 rounded-full liquid-pill-surface flex items-center justify-center text-white active:scale-95 transition">"""
-          new_top_search_btn = """          <!-- v153.4 Top Header Search Button (Replaces Notification Bell) -->
+          new_top_search_btn = """          <!-- v153.1 Top Header Search Button (Replaces Notification Bell) -->
                     <button id="v153TopSearchBtn" type="button" title="Search Anime & Watch Order" aria-label="Search" class="relative h-8 w-8 rounded-full flex items-center justify-center text-white active:scale-95 transition" style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.16);">
                       <svg class="w-4 h-4 text-slate-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="11" cy="11" r="7.5"/>
@@ -3263,7 +3171,7 @@ jobs:
           # E. SEASONAL RELEASES (#5): Auto-include next year (e.g. 2027) dynamically + Winter/Spring/Summer/Fall upcoming + "Not Found" empty state!
           html = html.replace(
               '        // v150.4: Strictly up to the current/recent year (no future years cluttering the year picker!)\n        const maxY = curNow.year;',
-              '        // v153.4: Automatically include current year + upcoming year (e.g., 2027) so future seasons work seamlessly!\n        const maxY = curNow.year + 1;',
+              '        // v153.1: Automatically include current year + upcoming year (e.g., 2027) so future seasons work seamlessly!\n        const maxY = curNow.year + 1;',
               1
           )
           html = html.replace(
@@ -3424,7 +3332,7 @@ jobs:
           old_reassign_save = 'try { localStorage.setItem("bitanime_v1524_cloud_reassign_v1", JSON.stringify(ovMap)); } catch (_) {}'
           new_reassign_save = (
               'try { localStorage.setItem("bitanime_v1524_cloud_reassign_v1", JSON.stringify(ovMap)); } catch (_) {}\n'
-              '                  try { if (typeof backupUserSyncToDriveNow === "function") backupUserSyncToDriveNow(); } catch (_) {}'
+              '                  try { if (typeof window.__v153BackupUserSyncNow === "function") window.__v153BackupUserSyncNow(); else if (typeof backupUserSyncToDriveNow === "function") backupUserSyncToDriveNow(); } catch (_) {}'
           )
           assert old_reassign_save in html, "old_reassign_save not found!"
           html = html.replace(old_reassign_save, new_reassign_save, 1)
@@ -3455,7 +3363,7 @@ jobs:
           html, n_pk = picker_re.subn(new_picker_modal, html, count=1)
           assert n_pk == 1, "v1523SeasonPickerGrid modal regex did not match!"
 
-          # L. INJECT v153.4 PERFORMANCE & ZERO-LAG CATEGORY FILTER CSS + RUNTIME HOOKS
+          # L. INJECT v153.1 PERFORMANCE & ZERO-LAG CATEGORY FILTER CSS + RUNTIME HOOKS
           v1530_addon = """
             <style id="v1530ZeroLagAndVisualCss">
               /* 1. REMOVE NOTIFICATION POPOVER & TOP BAR CLEANUP */
@@ -3555,7 +3463,7 @@ jobs:
                   }
                 }
                 try { localStorage.setItem("bitanime_v1524_cloud_reassign_v1", JSON.stringify(ovMap)); } catch (_) {}
-                try { if (typeof backupUserSyncToDriveNow === "function") backupUserSyncToDriveNow(); } catch (_) {}
+                try { if (typeof window.__v153BackupUserSyncNow === "function") window.__v153BackupUserSyncNow(); else if (typeof backupUserSyncToDriveNow === "function") backupUserSyncToDriveNow(); } catch (_) {}
                 try {
                   const b = (window.BitAnimeDrive || window.BitAnimeAndroid);
                   if (b && typeof b.driveSyncLibrary === "function") b.driveSyncLibrary("BITANIME CLOUD");
@@ -3673,494 +3581,14 @@ jobs:
 
           if "v1530ZeroLagAndVisualCss" not in html:
               html = html.replace("</body>", v1530_addon, 1)
-          print("Applied v153.4 22-point Home, Search, Watch Order, Permanent Cloud Poster Sync & Zero-Lag patch!")
+          print("Applied v153.1 22-point Home, Search, Watch Order, Permanent Cloud Poster Sync & Zero-Lag patch!")
 
-          html_p.write_text(html, encoding="utf-8")
-
-          # =====================================================================
-          # 6g. PERSISTENT DRIVE SESSION RESTORE (v153.4 / Build 218)
-          # - Keep the original drive.file-only account and token flow.
-          # - Restore the cached Google Sign-In silently after process/activity restart.
-          # - Replay status only after the bundled WebView page has loaded.
-          # - Preserve the last UI connected state while silent restore is pending.
-          # - Respect an explicit user disconnect.
-          # =====================================================================
-          dm_p = Path("android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java")
-          dm = dm_p.read_text(encoding="utf-8")
-
-          field_anchor = "    private volatile long cachedTokenAtMs = 0L;"
-          if "sessionRestoreRunning" not in dm:
-              assert field_anchor in dm, "Drive session field anchor missing!"
-              dm = dm.replace(
-                  field_anchor,
-                  field_anchor + "\n"
-                  "    private final AtomicBoolean sessionRestoreRunning = new AtomicBoolean(false);\n"
-                  "    private volatile boolean sessionRestorePending = true;\n"
-                  "    private volatile long lastSessionSyncAtMs = 0L;\n"
-                  "    private static final String KEY_DRIVE_USER_DISCONNECTED = \"drive_user_disconnected_v1533\";",
-                  1
-              )
-
-          ctor_anchor = (
-              "        initSignInClient();\n"
-              "        normalizeInterruptedTasksOnBoot(this.appContext);"
-          )
-          if "onHostActivityResumed();" not in dm:
-              assert ctor_anchor in dm, "Drive manager constructor anchor missing!"
-              dm = dm.replace(
-                  ctor_anchor,
-                  ctor_anchor + "\n        onHostActivityResumed();",
-                  1
-              )
-
-          if "public void onHostActivityResumed()" not in dm:
-              status_anchor = "    public String getStatusJson() {"
-              restore_methods = """    private boolean isDriveExplicitlyDisconnected() {
-                  try {
-                      return appContext.getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE)
-                          .getBoolean(KEY_DRIVE_USER_DISCONNECTED, false);
-                  } catch (Exception ignored) {
-                      return false;
-                  }
-              }
-
-              private void setDriveExplicitlyDisconnected(boolean value) {
-                  try {
-                      appContext.getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE)
-                          .edit().putBoolean(KEY_DRIVE_USER_DISCONNECTED, value).apply();
-                  } catch (Exception ignored) {}
-              }
-
-              private void finishDriveSessionRestore(boolean syncLibrary) {
-                  sessionRestorePending = false;
-                  notifyCurrentStatus();
-                  long now = System.currentTimeMillis();
-                  if (syncLibrary && now - lastSessionSyncAtMs >= 12000L) {
-                      lastSessionSyncAtMs = now;
-                      getStorageQuotaAsync();
-                      syncLibraryAsync(currentRootFolder);
-                  }
-              }
-
-              public void onHostActivityResumed() {
-                  if (isDriveExplicitlyDisconnected()) {
-                      sessionRestorePending = false;
-                      notifyCurrentStatus();
-                      return;
-                  }
-                  if (!sessionRestoreRunning.compareAndSet(false, true)) return;
-                  sessionRestorePending = true;
-                  try {
-                      if (signInClient == null) initSignInClient();
-                      GoogleSignInAccount cached = getSignedInAccount();
-                      if (cached != null && GoogleSignIn.hasPermissions(cached, new Scope(SCOPE_DRIVE_FILE))) {
-                          sessionRestoreRunning.set(false);
-                          finishDriveSessionRestore(true);
-                          return;
-                      }
-                      final GoogleSignInClient client = signInClient;
-                      if (client == null) {
-                          sessionRestorePending = false;
-                          sessionRestoreRunning.set(false);
-                          notifyCurrentStatus();
-                          return;
-                      }
-                      client.silentSignIn().addOnCompleteListener(task -> {
-                          try {
-                              GoogleSignInAccount restored = null;
-                              if (task != null && task.isSuccessful()) restored = task.getResult();
-                              if (restored == null) restored = getSignedInAccount();
-                              boolean hasDriveAccess = restored != null
-                                  && GoogleSignIn.hasPermissions(restored, new Scope(SCOPE_DRIVE_FILE));
-                              if (hasDriveAccess) {
-                                  cachedAccessToken = "";
-                                  cachedTokenAtMs = 0L;
-                                  finishDriveSessionRestore(true);
-                              } else {
-                                  finishDriveSessionRestore(false);
-                              }
-                          } catch (Exception error) {
-                              finishDriveSessionRestore(false);
-                          } finally {
-                              sessionRestoreRunning.set(false);
-                          }
-                      });
-                  } catch (Exception error) {
-                      sessionRestorePending = false;
-                      sessionRestoreRunning.set(false);
-                      notifyCurrentStatus();
-                  }
-              }
-
-              public void onHostWebViewReady() {
-                  if (sessionRestoreRunning.get()) {
-                      notifyCurrentStatus();
-                      return;
-                  }
-                  GoogleSignInAccount account = getSignedInAccount();
-                  boolean hasDriveAccess = account != null
-                      && GoogleSignIn.hasPermissions(account, new Scope(SCOPE_DRIVE_FILE));
-                  if (!hasDriveAccess && !isDriveExplicitlyDisconnected()) {
-                      onHostActivityResumed();
-                      return;
-                  }
-                  sessionRestorePending = false;
-                  notifyCurrentStatus();
-                  if (hasDriveAccess && System.currentTimeMillis() - lastSessionSyncAtMs >= 12000L) {
-                      finishDriveSessionRestore(true);
-                  }
-              }
-
-          """
-              assert status_anchor in dm, "Drive status method anchor missing!"
-              dm = dm.replace(status_anchor, restore_methods + status_anchor, 1)
-
-          # An explicit user action is the only thing that disables silent reconnect.
-          disconnect_anchor = "    public void disconnectDrive() {\n        cachedAccessToken = \"\";"
-          if disconnect_anchor in dm and "setDriveExplicitlyDisconnected(true);" not in dm:
-              dm = dm.replace(
-                  disconnect_anchor,
-                  "    public void disconnectDrive() {\n        setDriveExplicitlyDisconnected(true);\n        cachedAccessToken = \"\";",
-                  1
-              )
-
-          connect_anchor = (
-              "    public void connectDrive() {\n"
-              "        activity.runOnUiThread(() -> {\n"
-              "            try {\n"
-              "                GoogleSignInAccount acc = getSignedInAccount();"
-          )
-          if connect_anchor in dm:
-              dm = dm.replace(
-                  connect_anchor,
-                  connect_anchor.replace(
-                      "                GoogleSignInAccount acc = getSignedInAccount();",
-                      "                setDriveExplicitlyDisconnected(false);\n"
-                      "                GoogleSignInAccount acc = getSignedInAccount();"
-                  ),
-                  1
-              )
-
-          result_anchor = (
-              "                GoogleSignInAccount acc = task.getResult(ApiException.class);\n"
-              "                if (acc != null) {\n"
-              "                    cachedAccessToken = \"\";"
-          )
-          if result_anchor in dm:
-              dm = dm.replace(
-                  result_anchor,
-                  "                GoogleSignInAccount acc = task.getResult(ApiException.class);\n"
-                  "                if (acc != null) {\n"
-                  "                    setDriveExplicitlyDisconnected(false);\n"
-                  "                    cachedAccessToken = \"\";",
-                  1
-              )
-
-          # Expose a pending-restore state so startup UI does not erase the last saved Cloud state.
-          status_connected_anchor = '            obj.put("connected", acc != null && hasScope);'
-          assert status_connected_anchor in dm, "Drive status connected field anchor missing!"
-          if 'obj.put("reconnecting", sessionRestorePending && !hasScope);' not in dm:
-              dm = dm.replace(
-                  status_connected_anchor,
-                  status_connected_anchor + '\n            obj.put("reconnecting", sessionRestorePending && !hasScope);',
-                  1
-              )
-          dm_p.write_text(dm, encoding="utf-8")
-
-          # MainActivity must retry status delivery on every resume and after WebView JS is ready.
-          ma_p = Path("android/app/src/main/java/com/bitanime/pro/MainActivity.java")
-          ma = ma_p.read_text(encoding="utf-8")
-
-          if "driveManager.onHostActivityResumed();" not in ma:
-              resume_anchor = (
-                  "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);\n"
-                  "        notifyWebNetworkState();\n"
-                  "    }"
-              )
-              assert resume_anchor in ma, "MainActivity onResume anchor missing!"
-              ma = ma.replace(
-                  resume_anchor,
-                  "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);\n"
-                  "        notifyWebNetworkState();\n"
-                  "        if (driveManager != null) driveManager.onHostActivityResumed();\n"
-                  "    }",
-                  1
-              )
-
-          if "driveManager.onHostWebViewReady();" not in ma:
-              client_anchor = "        webView.setWebViewClient(new WebViewClient() {\n"
-              assert client_anchor in ma, "MainActivity WebViewClient anchor missing!"
-              page_finished = """            @Override
-              public void onPageFinished(WebView view, String url) {
-                  super.onPageFinished(view, url);
-                  if (view != webView || url == null || !url.contains("/public/index.html")) return;
-                  view.postDelayed(() -> {
-                      if (webView == view && driveManager != null) driveManager.onHostWebViewReady();
-                  }, 350L);
-              }
-
-          """
-              ma = ma.replace(client_anchor, client_anchor + page_finished, 1)
-
-          ma_p.write_text(ma, encoding="utf-8")
-
-          # During silent restore, retain the last Cloud connected badge until Google responds.
-          status_fn_anchor = "      window.__onBitAnimeDriveStatus = function(st) {"
-          status_fn_pos = html.find(status_fn_anchor)
-          assert status_fn_pos >= 0, "Cloud status callback anchor missing in index.html!"
-          status_update_anchor = "          cloudCfg.connected = Boolean(data.connected);"
-          status_update_pos = html.find(status_update_anchor, status_fn_pos)
-          assert status_update_pos >= 0, "Cloud status update anchor missing in index.html!"
-          if "data.reconnecting && !data.connected" not in html:
-              preserve_pending = (
-                  "          if (data.reconnecting && !data.connected) {\n"
-                  "            if (data.accountEmail) cloudCfg.accountEmail = String(data.accountEmail);\n"
-                  "            if (data.rootFolder) cloudCfg.rootFolder = String(data.rootFolder);\n"
-                  "            saveCloudState();\n"
-                  "            renderCloudSection();\n"
-                  "            return;\n"
-                  "          }\n"
-              )
-              html = html[:status_update_pos] + preserve_pending + html[status_update_pos:]
-          html_p.write_text(html, encoding="utf-8")
-          print("Applied v153.4 persistent Drive silent restore + WebView-ready status replay + reconnect-pending UI guard.")
-          # =====================================================================
-          # 6h. PERSIST ACCOUNT EMAIL + TOKEN RESTORE (v153.4 / Build 218)
-          # - Persist the Drive account identifier after successful Google sign-in.
-          # - Recreate the Android Account from that saved email if Play Services
-          #   returns no cached GoogleSignInAccount after process death.
-          # - Get a fresh drive.file token before marking Cloud Connected.
-          # - Only an explicit Disconnect clears the saved account identifier.
-          # =====================================================================
-          dm_p = Path("android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java")
-          dm = dm_p.read_text(encoding="utf-8")
-
-          user_disconnect_field = '    private static final String KEY_DRIVE_USER_DISCONNECTED = "drive_user_disconnected_v1533";'
-          assert user_disconnect_field in dm, "v153.4 explicit-disconnect field missing!"
-          if "KEY_PERSISTED_DRIVE_EMAIL" not in dm:
-              dm = dm.replace(
-                  user_disconnect_field,
-                  user_disconnect_field + "\n"
-                  '    private static final String KEY_PERSISTED_DRIVE_EMAIL = "bitanime_cloud_google_email_v1534";\n'
-                  "    private volatile boolean accessTokenValidated = false;",
-                  1
-              )
-
-          account_helpers = """    private void rememberDriveEmail(@Nullable String email) {
-              if (email == null || email.trim().isEmpty()) return;
-              try {
-                  appContext.getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE)
-                      .edit().putString(KEY_PERSISTED_DRIVE_EMAIL, email.trim()).apply();
-              } catch (Exception ignored) {}
-          }
-
-          @NonNull
-          private String getSavedDriveEmail() {
-              try {
-                  String email = appContext.getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE)
-                      .getString(KEY_PERSISTED_DRIVE_EMAIL, "");
-                  return email != null ? email.trim() : "";
-              } catch (Exception ignored) {
-                  return "";
-              }
-          }
-
-          private boolean hasSavedDriveEmail() {
-              return !getSavedDriveEmail().isEmpty();
-          }
-
-          @Nullable
-          private Account resolveDriveTokenAccount() {
-              try {
-                  GoogleSignInAccount account = getSignedInAccount();
-                  if (account != null) {
-                      if (account.getEmail() != null && !account.getEmail().trim().isEmpty()) {
-                          rememberDriveEmail(account.getEmail());
-                      }
-                      if (account.getAccount() != null) return account.getAccount();
-                      if (account.getEmail() != null && !account.getEmail().trim().isEmpty()) {
-                          return new Account(account.getEmail().trim(), "com.google");
-                      }
-                  }
-              } catch (Exception ignored) {}
-              String saved = getSavedDriveEmail();
-              return saved.isEmpty() ? null : new Account(saved, "com.google");
-          }
-
-          """
-          if "private Account resolveDriveTokenAccount()" not in dm:
-              helper_anchor = "    private boolean isDriveExplicitlyDisconnected() {"
-              assert helper_anchor in dm, "Drive session helper insertion anchor missing!"
-              dm = dm.replace(helper_anchor, account_helpers + helper_anchor, 1)
-
-          # Connected means a validated OAuth token or a currently cached, correctly scoped Google account.
-          old_status = (
-              '            obj.put("connected", acc != null && hasScope);\n'
-              '            obj.put("reconnecting", sessionRestorePending && !hasScope);\n'
-              '            obj.put("accountEmail", acc != null && acc.getEmail() != null ? acc.getEmail() : "");'
-          )
-          new_status = (
-              '            boolean connected = !isDriveExplicitlyDisconnected() && (accessTokenValidated || (acc != null && hasScope));\n'
-              '            obj.put("connected", connected);\n'
-              '            obj.put("reconnecting", sessionRestorePending && !connected && !isDriveExplicitlyDisconnected());\n'
-              '            String savedEmail = getSavedDriveEmail();\n'
-              '            obj.put("accountEmail", acc != null && acc.getEmail() != null ? acc.getEmail() : savedEmail);'
-          )
-          assert old_status in dm, "Drive status JSON block not found for persistent token state!"
-          dm = dm.replace(old_status, new_status, 1)
-
-          # Use the persisted email as a fallback when GoogleSignIn has no cached account object.
-          old_account_guard = (
-              '        GoogleSignInAccount acc = getSignedInAccount();\n'
-              '        if (acc == null || acc.getAccount() == null) {\n'
-              '            throw new IllegalStateException("Google Drive is not connected. Tap Connect Drive.");\n'
-              '        }\n'
-              '        Account androidAcc = acc.getAccount();'
-          )
-          new_account_guard = (
-              '        Account androidAcc = resolveDriveTokenAccount();\n'
-              '        if (androidAcc == null) {\n'
-              '            throw new IllegalStateException("No saved Google Drive account is available. Tap Connect Drive.");\n'
-              '        }'
-          )
-          assert old_account_guard in dm, "Fresh-token account lookup block not found!"
-          dm = dm.replace(old_account_guard, new_account_guard, 1)
-
-          old_cached_token = (
-              '        if (!forceRefresh && !cachedAccessToken.isEmpty() && (now - cachedTokenAtMs) < 40L * 60L * 1000L) {\n'
-              '            return cachedAccessToken;\n'
-              '        }'
-          )
-          new_cached_token = (
-              '        if (!forceRefresh && !cachedAccessToken.isEmpty() && (now - cachedTokenAtMs) < 40L * 60L * 1000L) {\n'
-              '            accessTokenValidated = true;\n'
-              '            sessionRestorePending = false;\n'
-              '            notifyCurrentStatus();\n'
-              '            return cachedAccessToken;\n'
-              '        }'
-          )
-          assert old_cached_token in dm, "Cached-token validation block not found!"
-          dm = dm.replace(old_cached_token, new_cached_token, 1)
-
-          old_token_success = (
-              '            cachedAccessToken = token.trim();\n'
-              '            cachedTokenAtMs = System.currentTimeMillis();\n'
-              '            return cachedAccessToken;'
-          )
-          new_token_success = (
-              '            cachedAccessToken = token.trim();\n'
-              '            cachedTokenAtMs = System.currentTimeMillis();\n'
-              '            accessTokenValidated = true;\n'
-              '            sessionRestorePending = false;\n'
-              '            notifyCurrentStatus();\n'
-              '            return cachedAccessToken;'
-          )
-          assert old_token_success in dm, "Fresh-token success block not found!"
-          dm = dm.replace(old_token_success, new_token_success, 1)
-
-          # If silent sign-in has no cached account but the saved Google account exists,
-          # let syncLibraryAsync validate a fresh token using the saved Android Account.
-          resume_start = dm.find("    public void onHostActivityResumed() {")
-          resume_end = dm.find("    public void onHostWebViewReady()", resume_start)
-          assert resume_start >= 0 and resume_end > resume_start, "Drive resume restore method not found!"
-          resume_block = dm[resume_start:resume_end]
-          resume_block, resume_replacements = re.subn(
-              r'(?m)^(\\s*)if \\(hasDriveAccess\\) \\{          dm = dm[:resume_start] + resume_block + dm[resume_end:]
-
-          # Keep the UI reconnecting state until an OAuth token has actually been obtained.
-          finish_start = dm.find("    private void finishDriveSessionRestore(boolean syncLibrary) {")
-          finish_end = dm.find("    public void onHostActivityResumed()", finish_start)
-          assert finish_start >= 0 and finish_end > finish_start, "Drive restore completion method not found!"
-          finish_method = """    private void finishDriveSessionRestore(boolean syncLibrary) {
-              if (!syncLibrary) {
-                  sessionRestorePending = false;
-                  notifyCurrentStatus();
-                  return;
-              }
-              long now = System.currentTimeMillis();
-              if (now - lastSessionSyncAtMs >= 12000L) {
-                  lastSessionSyncAtMs = now;
-                  getStorageQuotaAsync();
-                  syncLibraryAsync(currentRootFolder);
-              }
-          }
-
-          """
-          dm = dm[:finish_start] + finish_method + dm[finish_end:]
-
-          # End the pending state when the Drive API cannot sync, without signing out.
-          old_sync_error = (
-              '            } catch (Exception e) {\n'
-              '                callbacks.onDriveError("Drive sync failed: " + safeMsg(e));\n'
-              '            }\n'
-              '        });\n'
-              '    }\n\n'
-              '    private JSONArray fetchManagedEpisodes'
-          )
-          new_sync_error = (
-              '            } catch (Exception e) {\n'
-              '                sessionRestorePending = false;\n'
-              '                notifyCurrentStatus();\n'
-              '                callbacks.onDriveError("Drive sync failed: " + safeMsg(e));\n'
-              '            }\n'
-              '        });\n'
-              '    }\n\n'
-              '    private JSONArray fetchManagedEpisodes'
-          )
-          assert old_sync_error in dm, "Drive sync error handler anchor not found!"
-          dm = dm.replace(old_sync_error, new_sync_error, 1)
-
-          # Sign-in success records the account. Explicit Disconnect alone clears it.
-          handle_start = dm.find("    public boolean handleActivityResult(")
-          handle_end = dm.find("    public void cancelUpload()", handle_start)
-          assert handle_start >= 0 and handle_end > handle_start, "Drive sign-in result handler missing!"
-          handle_block = dm[handle_start:handle_end]
-          old_result = (
-              "                if (acc != null) {\n"
-              "                    cachedAccessToken = \"\";"
-          )
-          new_result = (
-              "                if (acc != null) {\n"
-              "                    setDriveExplicitlyDisconnected(false);\n"
-              "                    if (acc.getEmail() != null) rememberDriveEmail(acc.getEmail());\n"
-              "                    cachedAccessToken = \"\";"
-          )
-          assert old_result in handle_block, "Google sign-in result branch missing!"
-          handle_block = handle_block.replace(old_result, new_result, 1)
-          dm = dm[:handle_start] + handle_block + dm[handle_end:]
-
-          disconnect_anchor = (
-              "    public void disconnectDrive() {\n"
-              "        setDriveExplicitlyDisconnected(true);\n"
-              "        cachedAccessToken = \"\";"
-          )
-          assert disconnect_anchor in dm, "Explicit Disconnect method anchor missing!"
-          dm = dm.replace(
-              disconnect_anchor,
-              "    public void disconnectDrive() {\n"
-              "        setDriveExplicitlyDisconnected(true);\n"
-              "        accessTokenValidated = false;\n"
-              "        sessionRestorePending = false;\n"
-              "        try { appContext.getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE).edit().remove(KEY_PERSISTED_DRIVE_EMAIL).apply(); } catch (Exception ignored) {}\n"
-              "        cachedAccessToken = \"\";",
+          html = html.replace(
+              'b.driveBackupUserSync(JSON.stringify(payload), "BITANIME CLOUD");\n      } catch (_) {}\n    }',
+              'b.driveBackupUserSync(JSON.stringify(payload), "BITANIME CLOUD");\n      } catch (_) {}\n    }\n    window.__v153BackupUserSyncNow = backupUserSyncToDriveNow;',
               1
           )
-
-          connect_start = dm.find("    public void connectDrive() {")
-          connect_end = dm.find("    public void disconnectDrive()", connect_start)
-          assert connect_start >= 0 and connect_end > connect_start, "Drive Connect method missing!"
-          connect_block = dm[connect_start:connect_end]
-          if "setDriveExplicitlyDisconnected(false);" not in connect_block:
-              connect_block = connect_block.replace(
-                  "            try {\n",
-                  "            try {\n                setDriveExplicitlyDisconnected(false);\n",
-                  1
-              )
-          assert "setDriveExplicitlyDisconnected(false);" in connect_block, "Connect must clear explicit-disconnect state!"
-          dm = dm[:connect_start] + connect_block + dm[connect_end:]
-
-          dm_p.write_text(dm, encoding="utf-8")
-          print("Applied v153.4 persistent Drive account-email fallback + fresh-token validation + explicit disconnect handling.")
+          html_p.write_text(html, encoding="utf-8")
 
           # =====================================================================
           # 7. MANDATORY PRE-COMPILE JS SYNTAX GATE (node --check on ALL <script> blocks!)
@@ -4177,7 +3605,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v153.4 (Build 218)!")
+          print("Successfully upgraded source tree to BitAnime Pro v153.1 (Build 215)!")
           PY
 
           test -s android/app/build.gradle
@@ -4190,21 +3618,10 @@ jobs:
           grep -Fq 'overflow-anchor: none !important' android/app/src/main/assets/public/index.html
           grep -Fq 'prepareForNewEpisode' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
           grep -Fq 'streamPrepPool' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'GoogleSignIn.getLastSignedInAccount' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'onHostWebViewReady' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'driveManager.onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/MainActivity.java
-          grep -Fq 'driveManager.onHostWebViewReady' android/app/src/main/java/com/bitanime/pro/MainActivity.java
-          grep -Fq 'data.reconnecting && !data.connected' android/app/src/main/assets/public/index.html
-          grep -Fq 'KEY_PERSISTED_DRIVE_EMAIL' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'resolveDriveTokenAccount()' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'accessTokenValidated = true' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'hasDriveAccess || hasSavedDriveEmail()' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'GoogleAuthUtil.getToken' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'connectDrive()' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'collectBitAnimeFolderTree' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           grep -Fq 'driveProtected' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'refreshSignInSilentlyIfAvailable' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           grep -Fq 'V1529_HIDDEN_CLOUD_IDS_KEY' android/app/src/main/assets/public/index.html
+          grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/MainActivity.java
           grep -Fq 'v153TopSearchBtn' android/app/src/main/assets/public/index.html
           grep -Fq 'v1530ZeroLagAndVisualCss' android/app/src/main/assets/public/index.html
           grep -Fq 'saveDownloadResumeMetaSafe' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
@@ -4379,7 +3796,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v153.4 (Build 218): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v153.1 (Build 215): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -4443,401 +3860,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V153_0_CHANGELOG.md"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist-ota/* --clobber
-          else
-            if [ -f "$NOTES_FILE" ]; then
-              gh release create "$TAG" dist-ota/* --title "BitAnime Pro v${{ needs.build-apk.outputs.version_name }} (Build ${{ needs.build-apk.outputs.version_code }})" --notes-file "$NOTES_FILE"
-            else
-              gh release create "$TAG" dist-ota/* --title "BitAnime Pro v${{ needs.build-apk.outputs.version_name }} (Build ${{ needs.build-apk.outputs.version_code }})" --generate-notes
-            fi
-          fi
-,
-              r'\\1if (hasDriveAccess || hasSavedDriveEmail()) {',
-              resume_block,
-              count=1
-          )
-          assert resume_replacements == 1, "Silent reconnect account-fallback condition not found!"
-          dm = dm[:resume_start] + resume_block + dm[resume_end:]
-
-          # Keep the UI reconnecting state until an OAuth token has actually been obtained.
-          finish_start = dm.find("    private void finishDriveSessionRestore(boolean syncLibrary) {")
-          finish_end = dm.find("    public void onHostActivityResumed()", finish_start)
-          assert finish_start >= 0 and finish_end > finish_start, "Drive restore completion method not found!"
-          finish_method = """    private void finishDriveSessionRestore(boolean syncLibrary) {
-              if (!syncLibrary) {
-                  sessionRestorePending = false;
-                  notifyCurrentStatus();
-                  return;
-              }
-              long now = System.currentTimeMillis();
-              if (now - lastSessionSyncAtMs >= 12000L) {
-                  lastSessionSyncAtMs = now;
-                  getStorageQuotaAsync();
-                  syncLibraryAsync(currentRootFolder);
-              }
-          }
-
-          """
-          dm = dm[:finish_start] + finish_method + dm[finish_end:]
-
-          # End the pending state when the Drive API cannot sync, without signing out.
-          old_sync_error = (
-              '            } catch (Exception e) {\n'
-              '                callbacks.onDriveError("Drive sync failed: " + safeMsg(e));\n'
-              '            }\n'
-              '        });\n'
-              '    }\n\n'
-              '    private JSONArray fetchManagedEpisodes'
-          )
-          new_sync_error = (
-              '            } catch (Exception e) {\n'
-              '                sessionRestorePending = false;\n'
-              '                notifyCurrentStatus();\n'
-              '                callbacks.onDriveError("Drive sync failed: " + safeMsg(e));\n'
-              '            }\n'
-              '        });\n'
-              '    }\n\n'
-              '    private JSONArray fetchManagedEpisodes'
-          )
-          assert old_sync_error in dm, "Drive sync error handler anchor not found!"
-          dm = dm.replace(old_sync_error, new_sync_error, 1)
-
-          # Sign-in success records the account. Explicit Disconnect alone clears it.
-          handle_start = dm.find("    public boolean handleActivityResult(")
-          handle_end = dm.find("    public void cancelUpload()", handle_start)
-          assert handle_start >= 0 and handle_end > handle_start, "Drive sign-in result handler missing!"
-          handle_block = dm[handle_start:handle_end]
-          old_result = (
-              "                if (acc != null) {\n"
-              "                    cachedAccessToken = \"\";"
-          )
-          new_result = (
-              "                if (acc != null) {\n"
-              "                    setDriveExplicitlyDisconnected(false);\n"
-              "                    if (acc.getEmail() != null) rememberDriveEmail(acc.getEmail());\n"
-              "                    cachedAccessToken = \"\";"
-          )
-          assert old_result in handle_block, "Google sign-in result branch missing!"
-          handle_block = handle_block.replace(old_result, new_result, 1)
-          dm = dm[:handle_start] + handle_block + dm[handle_end:]
-
-          disconnect_anchor = (
-              "    public void disconnectDrive() {\n"
-              "        setDriveExplicitlyDisconnected(true);\n"
-              "        cachedAccessToken = \"\";"
-          )
-          assert disconnect_anchor in dm, "Explicit Disconnect method anchor missing!"
-          dm = dm.replace(
-              disconnect_anchor,
-              "    public void disconnectDrive() {\n"
-              "        setDriveExplicitlyDisconnected(true);\n"
-              "        accessTokenValidated = false;\n"
-              "        sessionRestorePending = false;\n"
-              "        try { appContext.getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE).edit().remove(KEY_PERSISTED_DRIVE_EMAIL).apply(); } catch (Exception ignored) {}\n"
-              "        cachedAccessToken = \"\";",
-              1
-          )
-
-          connect_start = dm.find("    public void connectDrive() {")
-          connect_end = dm.find("    public void disconnectDrive()", connect_start)
-          assert connect_start >= 0 and connect_end > connect_start, "Drive Connect method missing!"
-          connect_block = dm[connect_start:connect_end]
-          if "setDriveExplicitlyDisconnected(false);" not in connect_block:
-              connect_block = connect_block.replace(
-                  "            try {\n",
-                  "            try {\n                setDriveExplicitlyDisconnected(false);\n",
-                  1
-              )
-          assert "setDriveExplicitlyDisconnected(false);" in connect_block, "Connect must clear explicit-disconnect state!"
-          dm = dm[:connect_start] + connect_block + dm[connect_end:]
-
-          dm_p.write_text(dm, encoding="utf-8")
-          print("Applied v153.4 persistent Drive account-email fallback + fresh-token validation + explicit disconnect handling.")
-
-          # =====================================================================
-          # 7. MANDATORY PRE-COMPILE JS SYNTAX GATE (node --check on ALL <script> blocks!)
-          # =====================================================================
-          if shutil.which("node"):
-              scripts = list(re.finditer(r'<script\b[^>]*>(.*?)</script>', html, re.S))
-              for idx, sm in enumerate(scripts):
-                  body = sm.group(1)
-                  if not body.strip():
-                      continue
-                  tmp = Path(f"/tmp/bitanime_script_{idx}.js")
-                  tmp.write_text(body, encoding="utf-8")
-                  res = subprocess.run(["node", "--check", str(tmp)], capture_output=True, text=True)
-                  if res.returncode != 0:
-                      raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
-              print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v153.4 (Build 218)!")
-          PY
-
-          test -s android/app/build.gradle
-          grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
-          grep -Fq 'v1523MasterZeroLagCss' android/app/src/main/assets/public/index.html
-          grep -Fq 'v1523CloudSeasonPickerModal' android/app/src/main/assets/public/index.html
-          grep -Fq '__v1524ReassignCloudGroup' android/app/src/main/assets/public/index.html
-          grep -Fq '__v1524AutoResolveMissingCloudPosters' android/app/src/main/assets/public/index.html
-          grep -Fq '__v1526RestoreDockPill' android/app/src/main/assets/public/index.html
-          grep -Fq 'overflow-anchor: none !important' android/app/src/main/assets/public/index.html
-          grep -Fq 'prepareForNewEpisode' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
-          grep -Fq 'streamPrepPool' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'GoogleSignIn.getLastSignedInAccount' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'onHostWebViewReady' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'driveManager.onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/MainActivity.java
-          grep -Fq 'driveManager.onHostWebViewReady' android/app/src/main/java/com/bitanime/pro/MainActivity.java
-          grep -Fq 'data.reconnecting && !data.connected' android/app/src/main/assets/public/index.html
-          grep -Fq 'KEY_PERSISTED_DRIVE_EMAIL' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'resolveDriveTokenAccount()' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'accessTokenValidated = true' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'hasDriveAccess || hasSavedDriveEmail()' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'GoogleAuthUtil.getToken' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'connectDrive()' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'collectBitAnimeFolderTree' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'driveProtected' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          grep -Fq 'V1529_HIDDEN_CLOUD_IDS_KEY' android/app/src/main/assets/public/index.html
-          grep -Fq 'v153TopSearchBtn' android/app/src/main/assets/public/index.html
-          grep -Fq 'v1530ZeroLagAndVisualCss' android/app/src/main/assets/public/index.html
-          grep -Fq 'saveDownloadResumeMetaSafe' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
-          VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
-          VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
-          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-
-      - name: Build & verify Debug APK, Signed Release APK, and real OTA latest.json
-        id: build
-        shell: bash
-        env:
-          BITANIME_OTA_REPO: ${{ github.repository }}
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist-apks dist-ota
-          VERSION_NAME="${{ steps.verify_src.outputs.version_name }}"
-          VERSION_CODE="${{ steps.verify_src.outputs.version_code }}"
-          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
-
-          # 1. Build & verify Debug APK
-          gradle -p android assembleDebug --no-daemon --stacktrace
-          DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$DEBUG_APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$DEBUG_APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -F "package: name='com.bitanime.pro' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'"
-          cp "$DEBUG_APK" "dist-apks/BitAnime-Pro-v${VERSION_NAME}-Debug.apk"
-
-          # 2. Build & verify Signed Release APK (with clean /tmp/keycheck.p12 & KEYSTORE_PASSWORD fallback)
-          IS_TAG_RELEASE=false
-          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]] || [[ "${{ github.event.inputs.publish_release }}" == "true" ]]; then
-            IS_TAG_RELEASE=true
-          fi
-
-          HAS_RELEASE=false
-          SIGNING_READY=false
-          KEYSTORE_PASSWORD="$(printf '%s' "${KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
-          KEY_ALIAS="$(printf '%s' "${KEY_ALIAS:-}" | tr -d '\r\n')"
-          KEY_PASSWORD="$(printf '%s' "${KEY_PASSWORD:-}" | tr -d '\r\n')"
-          export KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
-
-          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ]; then
-            mkdir -p signing
-            if printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null \
-              && test -s signing/bitanime-release.keystore \
-              && keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
-              chmod 600 signing/bitanime-release.keystore
-
-              cat > /tmp/VerifyBitAnimeKey.java <<'JAVA'
-          import java.io.FileInputStream;
-          import java.security.Key;
-          import java.security.KeyStore;
-          import java.util.Enumeration;
-          public final class VerifyBitAnimeKey {
-              public static void main(String[] args) {
-                  String file = System.getenv("BITANIME_KEYSTORE_FILE");
-                  String storePassword = System.getenv("BITANIME_KEYSTORE_PASSWORD");
-                  String targetAlias = System.getenv("BITANIME_KEY_ALIAS");
-                  String keyPassword = System.getenv("BITANIME_KEY_PASSWORD_CANDIDATE");
-                  if (file == null || storePassword == null || targetAlias == null || keyPassword == null) {
-                      System.exit(1);
-                  }
-                  for (String type : new String[] {"PKCS12", "JKS"}) {
-                      try {
-                          KeyStore store = KeyStore.getInstance(type);
-                          try (FileInputStream in = new FileInputStream(file)) {
-                              store.load(in, storePassword.toCharArray());
-                          }
-                          String resolvedAlias = targetAlias;
-                          if (!store.containsAlias(resolvedAlias)) {
-                              Enumeration<String> en = store.aliases();
-                              while (en.hasMoreElements()) {
-                                  String a = en.nextElement();
-                                  if (a != null && a.equalsIgnoreCase(targetAlias)) {
-                                      resolvedAlias = a;
-                                      break;
-                                  }
-                              }
-                          }
-                          Key key = store.getKey(resolvedAlias, keyPassword.toCharArray());
-                          if (key != null) {
-                              System.out.println("Private key decryption verified (" + type + ").");
-                              return;
-                          }
-                      } catch (Exception ignored) {}
-                  }
-                  System.exit(1);
-              }
-          }
-          JAVA
-              javac -d /tmp /tmp/VerifyBitAnimeKey.java
-
-              verify_private_key_password() {
-                local candidate="$1"
-                rm -f /tmp/keycheck.p12
-                [ -n "$candidate" ] || return 1
-                [ "$(printf '%s' "$candidate" | LC_ALL=C tr -d '\040-\176' | wc -c)" -eq 0 ] || return 1
-                BITANIME_KEYSTORE_FILE="signing/bitanime-release.keystore" \
-                BITANIME_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" \
-                BITANIME_KEY_ALIAS="$KEY_ALIAS" \
-                BITANIME_KEY_PASSWORD_CANDIDATE="$candidate" \
-                  java -cp /tmp VerifyBitAnimeKey >/dev/null 2>&1 || return 1
-                keytool -importkeystore \
-                  -srckeystore signing/bitanime-release.keystore \
-                  -srcalias "$KEY_ALIAS" \
-                  -srcstorepass "$KEYSTORE_PASSWORD" \
-                  -srckeypass "$candidate" \
-                  -destkeystore /tmp/keycheck.p12 \
-                  -deststoretype PKCS12 \
-                  -deststorepass "check123" \
-                  -destkeypass "check123" >/dev/null 2>&1
-                local rc=$?
-                rm -f /tmp/keycheck.p12
-                return $rc
-              }
-
-              if verify_private_key_password "${KEY_PASSWORD:-}"; then
-                echo "Verified original BitAnime release signing key using KEY_PASSWORD."
-                SIGNING_READY=true
-              elif verify_private_key_password "${KEYSTORE_PASSWORD:-}"; then
-                export KEY_PASSWORD="$KEYSTORE_PASSWORD"
-                echo "Verified original BitAnime release signing key using KEYSTORE_PASSWORD fallback."
-                SIGNING_READY=true
-              else
-                rm -f /tmp/keycheck.p12 signing/bitanime-release.keystore
-                echo "::error::Release key password verification failed for both KEY_PASSWORD and KEYSTORE_PASSWORD."
-                exit 1
-              fi
-            else
-              rm -f /tmp/keycheck.p12 signing/bitanime-release.keystore
-              echo "::error::Release keystore decoding or keytool -list verification failed."
-              exit 1
-            fi
-          fi
-
-          if [ "$SIGNING_READY" = "true" ]; then
-            if ! gradle -p android assembleRelease --no-daemon --stacktrace; then
-              if [ "${KEY_PASSWORD:-}" != "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ]; then
-                export KEY_PASSWORD="$KEYSTORE_PASSWORD"
-                rm -f android/app/build/outputs/apk/release/app-release.apk
-                gradle -p android assembleRelease --no-daemon --stacktrace
-              else
-                exit 1
-              fi
-            fi
-            RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
-            test -s "$RELEASE_APK"
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RELEASE_APK"
-            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'"
-
-            ASSET_NAME="BitAnime-Pro-v${VERSION_NAME}-Release-Signed.apk"
-            cp "$RELEASE_APK" "dist-apks/${ASSET_NAME}"
-            cp "$RELEASE_APK" "dist-ota/${ASSET_NAME}"
-
-            APK_SHA256="$(sha256sum "dist-ota/${ASSET_NAME}" | awk '{print $1}')"
-            APK_BYTES="$(stat -c%s "dist-ota/${ASSET_NAME}")"
-            PUBLISHED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-            TAG_NAME="v${VERSION_NAME}"
-            APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${ASSET_NAME}"
-
-            cat > dist-ota/latest.json <<EOF
-          {
-            "versionName": "${VERSION_NAME}",
-            "versionCode": ${VERSION_CODE},
-            "apkAssetName": "${ASSET_NAME}",
-            "apkUrl": "${APK_URL}",
-            "apkSizeBytes": ${APK_BYTES},
-            "sha256": "${APK_SHA256}",
-            "releaseNotes": [
-              "BitAnime Pro v153.4 (Build 218): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
-            ],
-            "minimumSupportedVersionCode": 94,
-            "mandatory": false,
-            "publishedAt": "${PUBLISHED_AT}"
-          }
-          EOF
-            (cd dist-ota && sha256sum "${ASSET_NAME}" latest.json > SHA256SUMS.txt)
-            HAS_RELEASE=true
-            rm -f signing/bitanime-release.keystore
-            rmdir signing 2>/dev/null || true
-          elif [ "$IS_TAG_RELEASE" = "true" ]; then
-            echo "::error::Cannot publish an OTA Release without a verified Release signing keystore."
-            exit 1
-          fi
-
-          echo "has_release_apk=${HAS_RELEASE}" >> "$GITHUB_OUTPUT"
-          sha256sum dist-apks/*.apk > dist-apks/SHA256SUMS.txt
-          cat dist-apks/SHA256SUMS.txt
-
-      - name: Upload CI Build Artifacts (Debug + Signed Release)
-        uses: actions/upload-artifact@v4
-        with:
-          name: BitAnime-Pro-v${{ steps.build.outputs.version_name }}-APKs
-          path: dist-apks/*
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload OTA Release Staging Bundle
-        if: steps.build.outputs.has_release_apk == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: BitAnime-Pro-v${{ steps.build.outputs.version_name }}-OTA-Bundle
-          path: dist-ota/*
-          if-no-files-found: error
-          retention-days: 14
-
-  publish-release:
-    needs: build-apk
-    if: >-
-      needs.build-apk.outputs.has_release_apk == 'true' &&
-      (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Download verified OTA Release Bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: BitAnime-Pro-v${{ needs.build-apk.outputs.version_name }}-OTA-Bundle
-          path: dist-ota
-      - name: Verify SHA-256 before publishing GitHub Release
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd dist-ota && sha256sum -c SHA256SUMS.txt)
-      - name: Publish GitHub Release (Signed APK + latest.json + SHA256SUMS)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V153_0_CHANGELOG.md"
+          NOTES_FILE="docs/V153_1_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

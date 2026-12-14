@@ -1,4 +1,4 @@
-name: Build BitAnime Pro v152.16 (Build 210)
+name: Build BitAnime Pro v152.17 (Build 211)
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bitanime-v152-16-build-${{ github.ref }}
+  group: bitanime-v152-17-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -53,7 +53,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract v152.0 ZIP (patched during CI to v152.16), restore v152.1 Cloud behavior and filter non-video files
+      - name: Extract v152.0 ZIP (patched during CI to v152.17), restore v152.1 Cloud behavior and filter non-video files
         id: verify_src
         shell: bash
         run: |
@@ -643,6 +643,220 @@ jobs:
               else:
                   raise SystemExit("Could not find </body> to install the Hero/Random runtime fixes.")
 
+
+          # v152.17: keep Cloud rendering incremental and remove avoidable mobile scroll work.
+          html = html.replace(
+              'let _v1476ScrollHealTimer = null;\n      window.addEventListener("scroll", () => {',
+              'let _v1476ScrollHealTimer = null;\n      if (window.innerWidth > 768) window.addEventListener("scroll", () => {',
+              1
+          ) if html.count('let _v1476ScrollHealTimer = null;\n      window.addEventListener("scroll", () => {') == 1 else html
+          healer_old = 'let _v1476ScrollHealTimer = null;\n      window.addEventListener("scroll", () => {'
+          healer_new = 'let _v1476ScrollHealTimer = null;\n      if (window.innerWidth > 768) window.addEventListener("scroll", () => {'
+          if html.count(healer_new) != 1:
+              raise SystemExit("Mobile poster-healer optimization did not apply exactly once.")
+
+          grid_scroll_old = '        obs.observe(sentinel);\n      }\n      window.addEventListener("scroll", ensureMoreGridChunksIfNearBottom, { passive: true });'
+          grid_scroll_new = '        obs.observe(sentinel);\n      } else {\n        window.addEventListener("scroll", ensureMoreGridChunksIfNearBottom, { passive: true });\n      }'
+          if html.count(grid_scroll_old) != 1:
+              raise SystemExit(f"Expected one catalogue IntersectionObserver fallback anchor; found {html.count(grid_scroll_old)}")
+          html = html.replace(grid_scroll_old, grid_scroll_new, 1)
+
+          # Cloud poster grid: render 32 anime cards at a time instead of building the whole library DOM.
+          grid_start = '        listEl.innerHTML = filteredGroups.map(g => {'
+          grid_end_token = '        }).join("");'
+          if html.count(grid_start) != 1:
+              raise SystemExit(f"Expected one Cloud poster grid render block; found {html.count(grid_start)}")
+          grid_start_at = html.index(grid_start)
+          grid_end_at = html.find(grid_end_token, grid_start_at)
+          if grid_end_at < 0:
+              raise SystemExit("Could not locate the end of the Cloud poster grid renderer.")
+          grid_end_at += len(grid_end_token)
+          grid_expr = html[grid_start_at:grid_end_at]
+          grid_renderer = grid_expr.replace(
+              grid_start,
+              '        const renderCloudGroupCard = (g) => {',
+              1
+          )
+          if not grid_renderer.endswith(grid_end_token):
+              raise SystemExit("Cloud poster renderer boundary check failed.")
+          grid_renderer = grid_renderer[:-len(grid_end_token)] + '        };'
+          cloud_grid_batch_code = grid_renderer + """
+        if (listEl.__v15217CloudGridObserver) {
+          listEl.__v15217CloudGridObserver.disconnect();
+          listEl.__v15217CloudGridObserver = null;
+        }
+        listEl.innerHTML = "";
+        let cloudGridCursor = 0;
+        let cloudGridAppending = false;
+        const CLOUD_GRID_BATCH_SIZE = 32;
+        const appendCloudGridBatch = () => {
+          if (cloudGridAppending || cloudGridCursor >= filteredGroups.length) return;
+          cloudGridAppending = true;
+          const oldSentinel = listEl.querySelector("[data-v15217-cloud-grid-sentinel]");
+          if (oldSentinel) oldSentinel.remove();
+          const end = Math.min(filteredGroups.length, cloudGridCursor + CLOUD_GRID_BATCH_SIZE);
+          const batchHtml = filteredGroups.slice(cloudGridCursor, end).map(renderCloudGroupCard).join("");
+          if (batchHtml) listEl.insertAdjacentHTML("beforeend", batchHtml);
+          cloudGridCursor = end;
+          cloudGridAppending = false;
+          if (cloudGridCursor < filteredGroups.length && typeof IntersectionObserver !== "undefined") {
+            const sentinelEl = document.createElement("div");
+            sentinelEl.setAttribute("data-v15217-cloud-grid-sentinel", "1");
+            sentinelEl.style.cssText = "grid-column:1 / -1;height:1px;";
+            listEl.appendChild(sentinelEl);
+            if (!listEl.__v15217CloudGridObserver) {
+              listEl.__v15217CloudGridObserver = new IntersectionObserver((entries) => {
+                if (entries.some(entry => entry.isIntersecting)) appendCloudGridBatch();
+              }, { root: null, rootMargin: "900px 0px" });
+            }
+            listEl.__v15217CloudGridObserver.observe(sentinelEl);
+          } else if (cloudGridCursor < filteredGroups.length) {
+            const restHtml = filteredGroups.slice(cloudGridCursor).map(renderCloudGroupCard).join("");
+            if (restHtml) listEl.insertAdjacentHTML("beforeend", restHtml);
+            cloudGridCursor = filteredGroups.length;
+          } else if (listEl.__v15217CloudGridObserver) {
+            listEl.__v15217CloudGridObserver.disconnect();
+            listEl.__v15217CloudGridObserver = null;
+          }
+        };
+        if (typeof IntersectionObserver === "undefined") {
+          listEl.innerHTML = filteredGroups.map(renderCloudGroupCard).join("");
+          cloudGridCursor = filteredGroups.length;
+        } else {
+          appendCloudGridBatch();
+        }"""
+          html = html[:grid_start_at] + cloud_grid_batch_code + html[grid_end_at:]
+
+          # Cloud episode sheet: add only 24 rows initially, then append as the user scrolls.
+          episode_start = '        bodyEl.innerHTML = eps.map(ep => {'
+          if html.count(episode_start) != 1:
+              raise SystemExit(f"Expected one Cloud episode renderer; found {html.count(episode_start)}")
+          episode_start_at = html.index(episode_start)
+          episode_end_at = html.find(grid_end_token, episode_start_at)
+          if episode_end_at < 0:
+              raise SystemExit("Could not locate the end of the Cloud episode renderer.")
+          episode_end_at += len(grid_end_token)
+          episode_expr = html[episode_start_at:episode_end_at]
+          episode_renderer = episode_expr.replace(
+              episode_start,
+              '        const renderCloudEpisodeRow = (ep) => {',
+              1
+          )
+          if not episode_renderer.endswith(grid_end_token):
+              raise SystemExit("Cloud episode renderer boundary check failed.")
+          episode_renderer = episode_renderer[:-len(grid_end_token)] + '        };'
+          cloud_episode_batch_code = episode_renderer + """
+        bodyEl.innerHTML = "";
+        bodyEl.scrollTop = 0;
+        const cloudEpisodeBatchState = { episodes: eps, cursor: 0, frame: 0, append: null };
+        cloudEpisodeBatchState.append = () => {
+          if (cloudEpisodeBatchState.cursor >= cloudEpisodeBatchState.episodes.length) return;
+          const end = Math.min(
+            cloudEpisodeBatchState.episodes.length,
+            cloudEpisodeBatchState.cursor + 24
+          );
+          const rowsHtml = cloudEpisodeBatchState.episodes
+            .slice(cloudEpisodeBatchState.cursor, end)
+            .map(renderCloudEpisodeRow)
+            .join("");
+          if (rowsHtml) bodyEl.insertAdjacentHTML("beforeend", rowsHtml);
+          cloudEpisodeBatchState.cursor = end;
+        };
+        bodyEl.__v15217CloudEpisodeBatchState = cloudEpisodeBatchState;
+        if (bodyEl.dataset.v15217CloudBatchScrollBound !== "1") {
+          bodyEl.addEventListener("scroll", () => {
+            const state = bodyEl.__v15217CloudEpisodeBatchState;
+            if (!state || state.frame || state.cursor >= state.episodes.length) return;
+            state.frame = requestAnimationFrame(() => {
+              state.frame = 0;
+              if (bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 240) {
+                state.append();
+              }
+            });
+          }, { passive: true });
+          bodyEl.dataset.v15217CloudBatchScrollBound = "1";
+        }
+        cloudEpisodeBatchState.append();"""
+          html = html[:episode_start_at] + cloud_episode_batch_code + html[episode_end_at:]
+
+          # Do not rebuild the entire Cloud view for every native download-progress tick.
+          progress_start = '      window.__onBitAnimeDriveDownloadProgress = function(ev) {'
+          progress_next = '      window.__onBitAnimeDriveOfflineReady = function(rec) {'
+          if html.count(progress_start) != 1 or html.count(progress_next) != 1:
+              raise SystemExit("Could not uniquely locate the Cloud download-progress callback.")
+          progress_at = html.index(progress_start)
+          progress_end_at = html.index(progress_next, progress_at)
+          progress_block = html[progress_at:progress_end_at]
+          if progress_block.count("          renderCloudSection();") != 1:
+              raise SystemExit("Expected one Cloud section redraw in download-progress callback.")
+          progress_block = progress_block.replace(
+              "          renderCloudSection();",
+              "          if (p.state !== \"downloading\") renderCloudSection();",
+              1
+          )
+          html = html[:progress_at] + progress_block + html[progress_end_at:]
+
+          # Coalesce upload queue snapshots to at most one UI/localStorage refresh every 250 ms.
+          upload_start = '      window.__onBitAnimeDriveUploadProgress = function(ev) {'
+          upload_end_token = '      };'
+          if html.count(upload_start) != 1:
+              raise SystemExit(f"Expected one upload-progress callback; found {html.count(upload_start)}")
+          upload_at = html.index(upload_start)
+          upload_end_at = html.find(upload_end_token, upload_at)
+          if upload_end_at < 0:
+              raise SystemExit("Could not locate upload-progress callback end.")
+          upload_end_at += len(upload_end_token)
+          upload_old = html[upload_at:upload_end_at]
+          upload_new = """      let _v15217UploadSnapshotPending = null;
+      let _v15217UploadSnapshotTimer = 0;
+      let _v15217UploadSnapshotLastAt = 0;
+      function _v15217FlushUploadSnapshot() {
+        if (_v15217UploadSnapshotTimer) {
+          clearTimeout(_v15217UploadSnapshotTimer);
+          _v15217UploadSnapshotTimer = 0;
+        }
+        const snapshot = _v15217UploadSnapshotPending;
+        _v15217UploadSnapshotPending = null;
+        if (!snapshot) return;
+        _v15217UploadSnapshotLastAt = Date.now();
+        renderUploadQueueSnapshot(snapshot);
+      }
+      window.__onBitAnimeDriveUploadProgress = function(ev) {
+        try {
+          const p = typeof ev === "string" ? JSON.parse(ev) : ev;
+          if (!p || !Array.isArray(p.tasks)) return;
+          _v15217UploadSnapshotPending = p;
+          const finished = p.isRunning === false || Number(p.activeCount) === 0;
+          const elapsed = Date.now() - _v15217UploadSnapshotLastAt;
+          if (finished || elapsed >= 250 || _v15217UploadSnapshotLastAt === 0) {
+            _v15217FlushUploadSnapshot();
+          } else if (!_v15217UploadSnapshotTimer) {
+            _v15217UploadSnapshotTimer = setTimeout(
+              _v15217FlushUploadSnapshot,
+              Math.max(0, 250 - elapsed)
+            );
+          }
+        } catch (_) {}
+      };"""
+          html = html[:upload_at] + upload_new + html[upload_end_at:]
+
+          required_perf_markers = (
+              'if (window.innerWidth > 768) window.addEventListener("scroll", () => {',
+              'window.addEventListener("scroll", ensureMoreGridChunksIfNearBottom, { passive: true });',
+              'data-v15217-cloud-grid-sentinel',
+              'bodyEl.__v15217CloudEpisodeBatchState',
+              '_v15217UploadSnapshotPending'
+          )
+          for marker in required_perf_markers:
+              if marker not in html:
+                  raise SystemExit("Missing v152.17 performance marker: " + marker)
+          print("PASS: mobile poster scroll-healer full-grid scan disabled; desktop fallback retained.")
+          print("PASS: catalogue uses the IntersectionObserver-only load path where supported.")
+          print("PASS: Cloud anime cards render in 32-item batches.")
+          print("PASS: Cloud episode sheet renders in 24-item batches with passive, RAF-gated scroll handling.")
+          print("PASS: Cloud download progress no longer rebuilds the full Cloud view on each tick.")
+          print("PASS: upload progress UI/localStorage snapshots are coalesced to 250 ms.")
+          
           html_path.write_text(html, encoding="utf-8")
           print("Installed unified 16:9 Hero stage, active-slide poster/layout sync, modal z-index, mobile Search overlay and Popover pointer-event fixes.")
 
@@ -756,10 +970,10 @@ jobs:
                   if "versionCode" in line or "versionName" in line:
                       print(line)
               raise SystemExit("The ZIP app version was not the expected v152.0 / Build 194; refusing an unsafe version bump.")
-          text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>210', text, count=1)
-          text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.16\g<2>', text, count=1)
+          text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>211', text, count=1)
+          text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.17\g<2>', text, count=1)
           p.write_text(text, encoding="utf-8")
-          print("Updated extracted ZIP source to versionName 152.16 / versionCode 210.")
+          print("Updated extracted ZIP source to versionName 152.17 / versionCode 211.")
           PY
 
           if find android -type f \( -iname '*.keystore' -o -iname '*.jks' -o -iname '*.p12' \) -print -quit | grep -q .; then
@@ -773,7 +987,7 @@ jobs:
 
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' "$GRADLE_FILE" | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' "$GRADLE_FILE" | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          if [ "$VERSION_CODE" != "210" ] || [ "$VERSION_NAME" != "152.16" ]; then
+          if [ "$VERSION_CODE" != "211" ] || [ "$VERSION_NAME" != "152.17" ]; then
             echo "::error::Unexpected app version in source archive: versionName=$VERSION_NAME versionCode=$VERSION_CODE"
             exit 1
           fi
@@ -883,7 +1097,7 @@ jobs:
       - name: Upload verified APKs as downloadable CI artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.16-Build210-APKs
+          name: BitAnime-Pro-v152.17-Build211-APKs
           path: dist-apks/*
           if-no-files-found: error
           retention-days: 14
@@ -892,7 +1106,7 @@ jobs:
         if: steps.build.outputs.has_release_apk == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.16-Build210-OTA
+          name: BitAnime-Pro-v152.17-Build211-OTA
           path: dist-ota/*
           if-no-files-found: error
           retention-days: 14
@@ -911,7 +1125,7 @@ jobs:
       - name: Download verified OTA bundle
         uses: actions/download-artifact@v4
         with:
-          name: BitAnime-Pro-v152.16-Build210-OTA
+          name: BitAnime-Pro-v152.17-Build211-OTA
           path: dist-ota
       - name: Verify SHA-256 before publishing
         shell: bash
@@ -924,12 +1138,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v152.16"
+          TAG="v152.17"
           NOTES_FILE="docs/V152_16_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           elif [ -f "$NOTES_FILE" ]; then
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.16 (Build 210)" --notes-file "$NOTES_FILE"
+            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.17 (Build 211)" --notes-file "$NOTES_FILE"
           else
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.16 (Build 210)" --generate-notes
+            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.17 (Build 211)" --generate-notes
           fi

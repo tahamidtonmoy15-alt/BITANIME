@@ -1,23 +1,26 @@
-# BitAnime Pro v152.16 (Build 210)
+# BitAnime Pro v152.17 (Build 211)
 
 Private Android anime library with Google Drive Cloud streaming and offline downloads.
 
 ## App metadata
 
 - **Application ID:** com.bitanime.pro
-- **Version Name:** 152.16
-- **Version Code:** 210
-- **Cloud baseline:** verified v152.1 workflow behavior.
-- **Android source archive:** BitAnime_Pro_v152_0_GitHub_APK_Complete.zip (kept unchanged; the video-only Cloud filter is applied during CI).
+- **Version Name:** 152.17
+- **Version Code:** 211
+- **Cloud baseline:** v152.1 authorization and app behavior retained.
+- **Android source archive:** BitAnime_Pro_v152_0_GitHub_APK_Complete.zip (unchanged; fixes are applied only in the CI build workspace).
 
-## v152.16 — Restore v152.1 Cloud behavior and show videos only
+## v152.17 — Cloud-only fixes and scroll performance
 
-- Restores the v152.1 Google Drive authorization and token restoration path instead of the later workflow's competing reconnect/token-validation rewrite.
-- Retains encrypted saved access-token persistence through the Android Keystore-backed CloudUploadStateStore in the authoritative ZIP.
-- Filters Cloud episode results to video MIME types or supported video filename extensions only.
-- Keeps the root source ZIP, package ID, and existing release-signing configuration unchanged.
-- Uses versionCode 210 for in-place update over v152.15 when signed with the same release key.
+- Keeps the v152.1 Cloud authorization/state restoration flow; avoids the later reconnect/token rewrite.
+- Cloud episodes are restricted to video MIME types or supported video filename extensions.
+- Cloud anime poster cards are rendered in 32-item batches.
+- Cloud episode rows are rendered in 24-item batches as the sheet scrolls.
+- Mobile catalogue scrolling no longer runs the redundant full poster-grid scan; the existing desktop fallback remains.
+- Cloud download progress avoids rebuilding the entire Cloud page for every progress tick.
+- Upload progress snapshots are coalesced to reduce repeated queue DOM rendering and localStorage writes.
+- No unrelated page, player, theme, navigation, or catalog features are intentionally changed.
 
-## GitHub Actions build
+## Build and verification
 
-The workflow is based on the successful v152.1 workflow, adds the strict video-only filter, checks inline JavaScript syntax, builds Debug and signed Release APKs, verifies package/version/signing metadata and checksums, and publishes APK and OTA metadata.
+GitHub Actions checks the source archive extraction, Cloud video filter, inserted performance markers, inline JavaScript syntax, Android compilation, APK package/version/signing metadata, and checksums. The app keeps package ID `com.bitanime.pro` and the existing release signing configuration. Actual Redmi 13C runtime smoothness and Cloud reconnection still require on-device testing.

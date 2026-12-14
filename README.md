@@ -1,25 +1,29 @@
-# BitAnime Pro v152.18 (Build 212)
+# BitAnime Pro v152.19 (Build 213)
 
-Android private anime library with Google Drive Cloud streaming and offline copies.
+Private Android anime library with Google Drive Cloud streaming and offline copies.
 
 ## App metadata
 
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `152.18`
-- **Version Code:** `212`
-- **Source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (unchanged)
+- **Version Name:** `152.19`
+- **Version Code:** `213`
+- **Android source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (unchanged)
 
-## v152.18 updates
+## v152.19 updates
 
-- Restores the classic full-bleed Hero banner presentation from the earlier working UI.
-- Moves the Cloud anime episode sheet and Cloud permanent-delete confirmation directly under the document body and above the app header/dock, so tapping a Cloud poster reliably shows its season/episode actions.
-- Retains the Cloud poster actions: in-app PLAY, Offline Copy, Permanent Delete from Drive, and Open Page in the anime catalogue.
-- Keeps the v152.17 video-only Drive listing and incremental rendering: 32 Cloud poster cards per batch and 24 episode rows per batch.
-- Keeps progress-update coalescing and mobile scroll-work reductions to avoid unnecessary WebView redraws.
-- Does not change Google OAuth/token handling, player engine, app navigation, package identity, or release signing key.
+- Retains the earlier wide 16:9 Hero banner and the existing Random / Hero controller.
+- Restores Cloud Genre / Category filter chips.
+- Tap a Cloud poster normally to open its existing episode sheet.
+- Hold a Cloud poster for 600 ms to open the Season / Poster picker. Choose another anime and season to reassign that poster group's episodes in BitAnime; episode numbers are remapped in order where needed.
+- Reassignment is an app-side catalog mapping saved by Drive file ID. It does **not** delete, move, rename, upload, or rewrite the original Google Drive videos.
+- Retains the existing Cloud PLAY, Offline Copy, Permanent Delete and Open Page actions.
+- Retains video-only Cloud filtering and incremental poster / episode rendering (32 anime cards and 24 episode rows per batch), plus throttled upload progress updates.
+- Reduces redundant global Hero observer and scroll-grid work.
 
-## Build and verification
+## OTA / signing
 
-The workflow extracts only the unchanged source ZIP, applies the CI patches, checks every inline JavaScript block, builds Debug and signed Release APKs, verifies package/version metadata and the existing release signing identity, and uploads the APK/OTA artifacts.
+The in-app OTA updater, its existing manifest format, Google OAuth flow, package ID and release signing identity are not modified. This feature-branch build is delivered as a signed APK artifact for manual in-place installation; it does not publish a new GitHub Release or update the active OTA manifest.
 
-CI compilation and syntax checks do not prove zero lag on every phone. Final scrolling and Cloud poster interaction still need a real-device check on the Redmi 13C.
+## Verification boundary
+
+CI checks the inserted Cloud handlers, all inline JavaScript, Android compilation, APK package/version metadata and the existing signing certificate. It cannot guarantee zero lag on every phone; Redmi 13C scrolling and long-press behavior still need the real-device test.

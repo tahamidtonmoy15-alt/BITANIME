@@ -1306,7 +1306,7 @@ jobs:
               "        if (driveManager != null) driveManager.onHostActivityResumed();",
               1
           )
-# WebView onPageFinished in this source archive is not stable across source variants.
+          # WebView onPageFinished in this source archive is not stable across source variants.
           # Poll WebView readiness from onResume instead; once the bundled Cloud page is loaded,
           # replay Drive status/quota/library so startup callbacks cannot be lost by early JS timing.
           webview_ready_hook = """        if (webView != null && driveManager != null) {

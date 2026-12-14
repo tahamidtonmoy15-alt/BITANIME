@@ -1360,7 +1360,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v152.18"
-          NOTES_FILE="docs/V152_16_CHANGELOG.md"
+          NOTES_FILE="docs/V152_18_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           elif [ -f "$NOTES_FILE" ]; then

@@ -1,0 +1,67 @@
+name: Export BitAnime Pro full builder package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ feature/v15219-cloud-longpress ]
+    paths:
+      - '.github/workflows/export-builder-package.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  export-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source repository
+        uses: actions/checkout@v4
+
+      - name: Assemble complete source and feature package
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="BitAnime-Pro-Full-Builder-Package-v152.19"
+          mkdir -p "$ROOT/source" "$ROOT/docs" "$ROOT/.github/workflows"
+          test -s BitAnime_Pro_v152_0_GitHub_APK_Complete.zip
+          test -s docs/BITANIME_FEATURE_REQUIREMENTS.md
+          cp BitAnime_Pro_v152_0_GitHub_APK_Complete.zip "$ROOT/source/"
+          cp docs/BITANIME_FEATURE_REQUIREMENTS.md "$ROOT/docs/"
+          cp docs/V152_19_CHANGELOG.md "$ROOT/docs/"
+          cp README.md "$ROOT/"
+          cp .github/workflows/build-apk.yml "$ROOT/.github/workflows/"
+          cat > "$ROOT/START-HERE.txt" <<'EOF'
+          BITANIME PRO — FULL BUILDER PACKAGE
+
+          source/BitAnime_Pro_v152_0_GitHub_APK_Complete.zip
+            Original, unchanged Android project ZIP used as the only source.
+
+          docs/BITANIME_FEATURE_REQUIREMENTS.md
+            Full feature specification and copy/paste developer brief.
+
+          docs/V152_19_CHANGELOG.md
+            v152.19 Cloud poster long-press / season reassignment notes.
+
+          .github/workflows/build-apk.yml
+            GitHub Actions workflow which extracts the original ZIP and applies
+            the documented build-time patches before building the APK.
+
+          IMPORTANT:
+          - Source ZIP is included unchanged.
+          - No keystore, signing passwords, OAuth secrets, or GitHub Secrets
+            are included.
+          - OTA updater code and OTA manifest are out of scope and unchanged.
+          - Keep the existing package ID and signing identity for updates.
+          EOF
+          echo "Package contents:"
+          find "$ROOT" -type f -printf '%p (%s bytes)\n' | sort
+          zip -qr "BitAnime-Pro-Full-Builder-Package-v152.19.zip" "$ROOT"
+          sha256sum "BitAnime-Pro-Full-Builder-Package-v152.19.zip"
+
+      - name: Upload full builder package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitAnime-Pro-v152.19-Full-Builder-Package
+          path: BitAnime-Pro-Full-Builder-Package-v152.19.zip
+          if-no-files-found: error
+          retention-days: 14

@@ -1,4 +1,4 @@
-name: Build BitAnime Pro v152.17 (Build 211)
+name: Build BitAnime Pro v152.18 (Build 212)
 
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract v152.0 ZIP (patched during CI to v152.17), restore v152.1 Cloud behavior and filter non-video files
+      - name: Extract v152.0 ZIP (patched during CI to v152.18), restore v152.1 Cloud behavior and filter non-video files
         id: verify_src
         shell: bash
         run: |
@@ -644,7 +644,7 @@ jobs:
                   raise SystemExit("Could not find </body> to install the Hero/Random runtime fixes.")
 
 
-          # v152.17: keep Cloud rendering incremental and remove avoidable mobile scroll work.
+          # v152.18: keep Cloud rendering incremental and remove avoidable mobile scroll work.
           html = html.replace(
               'let _v1476ScrollHealTimer = null;\n      window.addEventListener("scroll", () => {',
               'let _v1476ScrollHealTimer = null;\n      if (window.innerWidth > 768) window.addEventListener("scroll", () => {',
@@ -849,7 +849,7 @@ jobs:
           )
           for marker in required_perf_markers:
               if marker not in html:
-                  raise SystemExit("Missing v152.17 performance marker: " + marker)
+                  raise SystemExit("Missing v152.18 performance marker: " + marker)
           print("PASS: mobile poster scroll-healer full-grid scan disabled; desktop fallback retained.")
           print("PASS: catalogue uses the IntersectionObserver-only load path where supported.")
           print("PASS: Cloud anime cards render in 32-item batches.")
@@ -911,6 +911,227 @@ jobs:
           print(f"PASS: node --check passed for all {check_count} inline JavaScript blocks.")
           PY
 
+          # v152.18: restore the classic full-bleed Hero and make Cloud poster actions visible above every app layer.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+
+          html_path = Path("android/app/src/main/assets/public/index.html")
+          html = html_path.read_text(encoding="utf-8")
+
+          hero_css = r"""
+          <style id="v15218FullBleedHero">
+          #heroSpotlight {
+            width:100vw !important; max-width:100vw !important;
+            margin-left:calc(50% - 50vw) !important;
+            margin-right:calc(50% - 50vw) !important;
+          }
+          #heroSpotlight .hx-hero {
+            position:relative !important; width:100% !important;
+            min-height:78svh !important; min-height:78dvh !important;
+            height:auto !important; overflow:hidden !important; isolation:isolate !important;
+          }
+          #heroSpotlight .hx-backdrop-stage {
+            position:absolute !important; inset:0 !important;
+            width:100% !important; height:100% !important;
+          }
+          #heroSpotlight .hx-backdrop-layer {
+            position:absolute !important; inset:0 !important;
+            width:100% !important; height:100% !important;
+            background-size:cover !important; background-repeat:no-repeat !important;
+            background-position:center 24% !important;
+            filter:brightness(.78) contrast(1.05) saturate(1.08) !important;
+            transform:none !important; animation:none !important;
+          }
+          #heroSpotlight .hx-backdrop-layer.is-cover-fallback {
+            filter:brightness(.74) contrast(1.04) saturate(1.08) !important;
+          }
+          #heroSpotlight .v49-mobile-poster-card,
+          #heroSpotlight .v49-desktop-poster-card,
+          #heroSpotlight .v90-hero-desktop-poster { display:none !important; }
+          #heroSpotlight .hx-inner {
+            width:100% !important; max-width:1280px !important;
+            padding-left:18px !important; padding-right:18px !important;
+            padding-top:clamp(300px,46svh,520px) !important;
+            padding-bottom:24px !important; margin:0 auto !important;
+          }
+          #heroSpotlight .v49-hero-stage,
+          #heroSpotlight .v49-hero-main-col,
+          #heroSpotlight .hx-content { width:100% !important; max-width:100% !important; }
+          #heroSpotlight .hx-scrim-left {
+            background:linear-gradient(90deg,rgba(4,5,8,.70),rgba(4,5,8,.18) 62%,rgba(4,5,8,.25)) !important;
+          }
+          #heroSpotlight .hx-scrim-bottom {
+            background:linear-gradient(180deg,rgba(4,5,8,.02) 0%,rgba(4,5,8,.10) 42%,rgba(4,5,8,.78) 74%,#06090f 100%) !important;
+          }
+          @media (min-width:768px) {
+            #heroSpotlight .hx-hero { min-height:clamp(560px,78dvh,820px) !important; }
+            #heroSpotlight .hx-inner { padding-top:clamp(320px,48dvh,540px) !important; }
+          }
+          </style>
+          """
+
+          cloud_css = r"""
+          <style id="v15218CloudPosterSheetFix">
+          #v1517CloudAnimeModal {
+            position:fixed !important; inset:0 !important; z-index:9980 !important;
+            background:rgba(4,6,10,.86) !important;
+            padding:max(48px,env(safe-area-inset-top,20px)) 0 0 0 !important;
+            align-items:flex-end !important; justify-content:center !important;
+          }
+          #v1517CloudAnimeModal.hidden,
+          #v1517CloudDeleteModal.hidden { display:none !important; }
+          #v1517CloudAnimeModal > div {
+            width:100% !important; max-width:560px !important;
+            max-height:calc(100dvh - max(56px,env(safe-area-inset-top,24px))) !important;
+            padding-bottom:max(18px,env(safe-area-inset-bottom,12px)) !important;
+            overscroll-behavior:contain !important;
+          }
+          #v1517CloudSheetBody {
+            min-height:0 !important; overflow-y:auto !important;
+            overscroll-behavior:contain !important;
+            -webkit-overflow-scrolling:touch !important;
+          }
+          #v1517CloudDeleteModal {
+            position:fixed !important; inset:0 !important; z-index:9992 !important;
+            background:rgba(4,6,10,.88) !important;
+          }
+          #v1517CloseCloudSheetBtn {
+            width:36px !important; height:36px !important; min-width:36px !important;
+            border-radius:9999px !important; background:rgba(255,255,255,.14) !important;
+            color:#fff !important; display:inline-flex !important;
+            align-items:center !important; justify-content:center !important;
+            cursor:pointer !important;
+          }
+          #v151CloudEpisodesList .poster-card img {
+            loading:lazy;
+          }
+          </style>
+          """
+
+          required_cloud_hooks = (
+              'data-cloud-group-open',
+              'function openCloudAnimeEpisodesSheet(groupKey)',
+              'data-cloud-play-id',
+              'data-cloud-offline-id',
+              'data-cloud-del-id',
+              'v1517OpenCatalogFromCloudBtn',
+              'v1517CloseCloudSheetBtn'
+          )
+          for marker in required_cloud_hooks:
+              if marker not in html:
+                  raise SystemExit("Missing Cloud poster/episode feature hook: " + marker)
+
+          if 'id="v15218FullBleedHero"' not in html:
+              if not re.search(r"</head\s*>", html, re.I):
+                  raise SystemExit("Could not find </head> for the restored full-bleed Hero CSS.")
+              html = re.sub(r"</head\s*>", lambda m: hero_css + "\n" + m.group(0), html, count=1, flags=re.I)
+
+          if 'id="v15218CloudPosterSheetFix"' not in html:
+              html = re.sub(r"</head\s*>", lambda m: cloud_css + "\n" + m.group(0), html, count=1, flags=re.I)
+
+          cloud_runtime = r"""
+          <script id="v15218CloudPosterRuntime">
+          (function() {
+            "use strict";
+            if (window.__v15218CloudPosterRuntimeInstalled) return;
+            window.__v15218CloudPosterRuntimeInstalled = true;
+
+            function elevateCloudOverlays() {
+              [
+                ["v1517CloudAnimeModal", 9980],
+                ["v1517CloudDeleteModal", 9992],
+                ["v150DownloadEpisodesModal", 9980]
+              ].forEach(function(entry) {
+                var el = document.getElementById(entry[0]);
+                if (!el) return;
+                if (el.parentElement !== document.body) document.body.appendChild(el);
+                el.style.position = "fixed";
+                el.style.inset = "0";
+                el.style.zIndex = String(entry[1]);
+              });
+            }
+
+            elevateCloudOverlays();
+            window.addEventListener("pageshow", elevateCloudOverlays, { passive:true });
+
+            var cloudModal = document.getElementById("v1517CloudAnimeModal");
+            var closeButton = document.getElementById("v1517CloseCloudSheetBtn");
+            if (closeButton && closeButton.dataset.v15218Bound !== "1") {
+              closeButton.dataset.v15218Bound = "1";
+              closeButton.addEventListener("click", function(event) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (cloudModal) {
+                  cloudModal.classList.add("hidden");
+                  cloudModal.classList.remove("flex");
+                }
+              });
+            }
+            if (cloudModal && cloudModal.dataset.v15218BackdropBound !== "1") {
+              cloudModal.dataset.v15218BackdropBound = "1";
+              cloudModal.addEventListener("click", function(event) {
+                if (event.target === cloudModal) {
+                  cloudModal.classList.add("hidden");
+                  cloudModal.classList.remove("flex");
+                }
+              });
+            }
+
+            // Prevent click-through from the episode sheet to the poster grid behind it.
+            var sheet = cloudModal && cloudModal.firstElementChild;
+            if (sheet && sheet.dataset.v15218ClickGuard !== "1") {
+              sheet.dataset.v15218ClickGuard = "1";
+              sheet.addEventListener("click", function(event) {
+                if (event.target.closest("[data-cloud-play-id],[data-cloud-offline-id],[data-cloud-del-id],[id='v1517CloseCloudSheetBtn'],[id='v1517OpenCatalogFromCloudBtn']")) return;
+                event.stopPropagation();
+              });
+            }
+          })();
+          </script>
+          """
+          if 'id="v15218CloudPosterRuntime"' not in html:
+              if not re.search(r"</body\s*>", html, re.I):
+                  raise SystemExit("Could not find </body> for Cloud overlay runtime.")
+              html = re.sub(r"</body\s*>", lambda m: cloud_runtime + "\n" + m.group(0), html, count=1, flags=re.I)
+
+          # Confirm the actual Cloud sheet still exposes all requested actions, not just a poster preview.
+          if html.count('data-cloud-play-id=') < 1 or html.count('data-cloud-offline-id=') < 1 or html.count('data-cloud-del-id=') < 1:
+              raise SystemExit("Cloud episode sheet is missing Play / Offline / Permanent Delete actions.")
+          if html.count('id="v1517OpenCatalogFromCloudBtn"') != 1:
+              raise SystemExit("Cloud episode sheet Open Page button is missing or duplicated.")
+
+          script_re = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.I | re.S)
+          checked = 0
+          for index, match in enumerate(script_re.finditer(html), start=1):
+              attrs, body = match.group(1), match.group(2)
+              if re.search(r"\bsrc\s*=", attrs, re.I):
+                  continue
+              type_match = re.search(r"\btype\s*=\s*['\"]([^'\"]+)['\"]", attrs, re.I)
+              script_type = type_match.group(1).lower().strip() if type_match else ""
+              if script_type and script_type not in ("module", "text/javascript", "application/javascript", "application/ecmascript", "text/ecmascript"):
+                  continue
+              suffix = ".mjs" if script_type == "module" else ".js"
+              with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=suffix, delete=False) as temp:
+                  temp.write(body)
+                  temp_path = temp.name
+              result = subprocess.run(["node", "--check", temp_path], text=True, capture_output=True)
+              Path(temp_path).unlink(missing_ok=True)
+              if result.returncode != 0:
+                  print(f"Inline script #{index} failed node --check:")
+                  print(result.stderr)
+                  raise SystemExit("v152.18 inline JavaScript syntax check failed.")
+              checked += 1
+          if checked < 1:
+              raise SystemExit("No inline JavaScript blocks were checked.")
+          print(f"PASS: full-bleed Hero CSS installed; Cloud sheet and delete modal elevated/reparented; {checked} inline JS blocks syntax checked.")
+          print("PASS: Cloud poster cards retain episode sheet with PLAY, Offline Copy, Permanent Delete and Open Page actions.")
+
+          html_path.write_text(html, encoding="utf-8")
+          PY
+
           # Strict video-only Cloud library filter.
           python3 - <<'PY'
           from pathlib import Path
@@ -970,10 +1191,10 @@ jobs:
                   if "versionCode" in line or "versionName" in line:
                       print(line)
               raise SystemExit("The ZIP app version was not the expected v152.0 / Build 194; refusing an unsafe version bump.")
-          text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>211', text, count=1)
+          text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>212', text, count=1)
           text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.17\g<2>', text, count=1)
           p.write_text(text, encoding="utf-8")
-          print("Updated extracted ZIP source to versionName 152.17 / versionCode 211.")
+          print("Updated extracted ZIP source to versionName 152.17 / versionCode 212.")
           PY
 
           if find android -type f \( -iname '*.keystore' -o -iname '*.jks' -o -iname '*.p12' \) -print -quit | grep -q .; then
@@ -987,7 +1208,7 @@ jobs:
 
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' "$GRADLE_FILE" | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' "$GRADLE_FILE" | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          if [ "$VERSION_CODE" != "211" ] || [ "$VERSION_NAME" != "152.17" ]; then
+          if [ "$VERSION_CODE" != "212" ] || [ "$VERSION_NAME" != "152.18" ]; then
             echo "::error::Unexpected app version in source archive: versionName=$VERSION_NAME versionCode=$VERSION_CODE"
             exit 1
           fi
@@ -1097,7 +1318,7 @@ jobs:
       - name: Upload verified APKs as downloadable CI artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.17-Build211-APKs
+          name: BitAnime-Pro-v152.18-Build212-APKs
           path: dist-apks/*
           if-no-files-found: error
           retention-days: 14
@@ -1106,7 +1327,7 @@ jobs:
         if: steps.build.outputs.has_release_apk == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.17-Build211-OTA
+          name: BitAnime-Pro-v152.18-Build212-OTA
           path: dist-ota/*
           if-no-files-found: error
           retention-days: 14
@@ -1125,7 +1346,7 @@ jobs:
       - name: Download verified OTA bundle
         uses: actions/download-artifact@v4
         with:
-          name: BitAnime-Pro-v152.17-Build211-OTA
+          name: BitAnime-Pro-v152.18-Build212-OTA
           path: dist-ota
       - name: Verify SHA-256 before publishing
         shell: bash
@@ -1138,12 +1359,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v152.17"
+          TAG="v152.18"
           NOTES_FILE="docs/V152_16_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           elif [ -f "$NOTES_FILE" ]; then
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.17 (Build 211)" --notes-file "$NOTES_FILE"
+            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.18 (Build 212)" --notes-file "$NOTES_FILE"
           else
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.17 (Build 211)" --generate-notes
+            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.18 (Build 212)" --generate-notes
           fi

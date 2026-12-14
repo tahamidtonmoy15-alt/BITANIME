@@ -1182,9 +1182,9 @@ jobs:
                 return /\\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|m2ts|wmv|3gp|ogm)$/i.test(fileName) || mime.startsWith("video/");
               }
 
-      function rebuildCloudCatalogIndex() {
-        cloudEpisodes = (Array.isArray(cloudEpisodes) ? cloudEpisodes : []).filter(isValidCloudVideoRecord);
-        _cloudCatalogMap = new Map();"""
+          function rebuildCloudCatalogIndex() {
+          cloudEpisodes = (Array.isArray(cloudEpisodes) ? cloudEpisodes : []).filter(isValidCloudVideoRecord);
+          _cloudCatalogMap = new Map();"""
               replace_once(rebuild_anchor, rebuild_insert, "Cloud episode index video filter")
           bt = chr(96)
           dollar = chr(36)
@@ -1205,8 +1205,8 @@ jobs:
           if repair_body.count(repair_anchor) != 1:
               raise SystemExit("Could not uniquely locate the season-tag anchor in repairCloudEpisodeRecord().")
           override_code = """        let savedOverrideSeasonIdx = (raw.overrideSeasonIdx !== undefined && raw.overrideSeasonIdx !== null) ? Number(raw.overrideSeasonIdx) : null;
-        let savedOverrideEpNum = Number(raw.overrideEpNum) || 0;
-        try {
+          let savedOverrideEpNum = Number(raw.overrideEpNum) || 0;
+          try {
           const overrideMap = JSON.parse(localStorage.getItem("bitanime_v1524_cloud_reassign_v1") || "{}") || {};
           const fileId = String(raw.driveFileId || raw.id || "").trim();
           const saved = (fileId && overrideMap["f:" + fileId]) || overrideMap["t:" + normTitleSafe(title)];
@@ -1217,8 +1217,8 @@ jobs:
             if (Number(saved.overrideEpNum) >= 1) savedOverrideEpNum = Number(saved.overrideEpNum);
             pNum = 0;
           }
-        } catch (_) {}
-        const sTag = isMovie"""
+          } catch (_) {}
+          const sTag = isMovie"""
           repair_body = repair_body.replace(repair_anchor, override_code, 1)
           repair_return_anchor = "          seasonHint,\n          sTag,"
           if repair_body.count(repair_return_anchor) != 1:
@@ -1239,7 +1239,7 @@ jobs:
           if group_start < 0 or filtered_start <= group_start:
               raise SystemExit("Could not locate the Cloud poster filter/pill block.")
           category_block = """        const groupArr = Array.from(groups.values());
-        const getGroupCats = (g) => {
+          const getGroupCats = (g) => {
           const cats = new Set();
           const a = g.anime;
           if (a) {
@@ -1249,8 +1249,8 @@ jobs:
           }
           if (!cats.size) cats.add("Anime");
           return cats;
-        };
-        if (pillsEl) {
+          };
+          if (pillsEl) {
           const order = ["Action", "Romance", "Fantasy", "Adventure", "Drama", "Comedy", "Mystery", "Sci-Fi", "Hindi Dub", "Thriller", "Slice of Life"];
           const counts = new Map();
           for (const g of groupArr) {
@@ -1263,9 +1263,9 @@ jobs:
           const chips = [{ key:"ALL", label:"All (" + groupArr.length + ")" }, ...cats.map(c => ({ key:"CAT:" + c.toLowerCase(), label:c + " (" + counts.get(c) + ")" }))];
           if (activeCloudAnimeFilter !== "ALL" && !chips.some(p => p.key === activeCloudAnimeFilter)) activeCloudAnimeFilter = "ALL";
           pillsEl.innerHTML = chips.map(p => '<button type="button" data-cloud-filter="' + _hxEscape(p.key) + '" class="v151-cloud-filter-pill ' + (activeCloudAnimeFilter === p.key ? "is-active" : "") + '">' + _hxEscape(p.label) + '</button>').join("");
-        }
+          }
 
-        """
+          """
           html = html[:group_start] + category_block + html[filtered_start:]
           filter_anchor = '        const filteredGroups = groupArr.filter(g => {\n          if (activeCloudAnimeFilter !== "ALL" && g.key !== activeCloudAnimeFilter) return false;'
           filter_replacement = """        const filteredGroups = groupArr.filter(g => {

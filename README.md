@@ -1,12 +1,20 @@
-# BitAnime Pro v153.0 (Build 214)
+# BitAnime Pro v153.1 (Build 215)
 
 Android private anime library with Google Drive Cloud streaming and offline copies.
+
+## v153.1 Cloud reconnect fix
+
+- Restores the previously working validated-token session flow: a saved email alone is not treated as an authenticated Cloud connection.
+- Revalidates the Google Drive access token after app resume and silently restores/syncs the Cloud library.
+- Replays Drive status and library sync after the WebView reaches 100% load, preventing startup callbacks from being lost before the Cloud UI is ready.
+- Guards overlapping silent reconnect, interactive sign-in, and recoverable OAuth flows.
+- No unrelated UI/player/download features changed. The original source ZIP, Google Cloud OAuth configuration, GitHub Secrets, and OTA updater/manifest are unchanged.
 
 ## App metadata
 
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `153.0`
-- **Version Code:** `214`
+- **Version Name:** `153.1`
+- **Version Code:** `215`
 - **Source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (unchanged)
 
 ## v152.18 updates

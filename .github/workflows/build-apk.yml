@@ -681,50 +681,50 @@ jobs:
               raise SystemExit("Cloud poster renderer boundary check failed.")
           grid_renderer = grid_renderer[:-len(grid_end_token)] + '        };'
           cloud_grid_batch_code = grid_renderer + """
-        if (listEl.__v15217CloudGridObserver) {
-          listEl.__v15217CloudGridObserver.disconnect();
-          listEl.__v15217CloudGridObserver = null;
-        }
-        listEl.innerHTML = "";
-        let cloudGridCursor = 0;
-        let cloudGridAppending = false;
-        const CLOUD_GRID_BATCH_SIZE = 32;
-        const appendCloudGridBatch = () => {
-          if (cloudGridAppending || cloudGridCursor >= filteredGroups.length) return;
-          cloudGridAppending = true;
-          const oldSentinel = listEl.querySelector("[data-v15217-cloud-grid-sentinel]");
-          if (oldSentinel) oldSentinel.remove();
-          const end = Math.min(filteredGroups.length, cloudGridCursor + CLOUD_GRID_BATCH_SIZE);
-          const batchHtml = filteredGroups.slice(cloudGridCursor, end).map(renderCloudGroupCard).join("");
-          if (batchHtml) listEl.insertAdjacentHTML("beforeend", batchHtml);
-          cloudGridCursor = end;
-          cloudGridAppending = false;
-          if (cloudGridCursor < filteredGroups.length && typeof IntersectionObserver !== "undefined") {
-            const sentinelEl = document.createElement("div");
-            sentinelEl.setAttribute("data-v15217-cloud-grid-sentinel", "1");
-            sentinelEl.style.cssText = "grid-column:1 / -1;height:1px;";
-            listEl.appendChild(sentinelEl);
-            if (!listEl.__v15217CloudGridObserver) {
-              listEl.__v15217CloudGridObserver = new IntersectionObserver((entries) => {
-                if (entries.some(entry => entry.isIntersecting)) appendCloudGridBatch();
-              }, { root: null, rootMargin: "900px 0px" });
-            }
-            listEl.__v15217CloudGridObserver.observe(sentinelEl);
-          } else if (cloudGridCursor < filteredGroups.length) {
-            const restHtml = filteredGroups.slice(cloudGridCursor).map(renderCloudGroupCard).join("");
-            if (restHtml) listEl.insertAdjacentHTML("beforeend", restHtml);
-            cloudGridCursor = filteredGroups.length;
-          } else if (listEl.__v15217CloudGridObserver) {
+          if (listEl.__v15217CloudGridObserver) {
             listEl.__v15217CloudGridObserver.disconnect();
             listEl.__v15217CloudGridObserver = null;
           }
-        };
-        if (typeof IntersectionObserver === "undefined") {
-          listEl.innerHTML = filteredGroups.map(renderCloudGroupCard).join("");
-          cloudGridCursor = filteredGroups.length;
-        } else {
-          appendCloudGridBatch();
-        }"""
+          listEl.innerHTML = "";
+          let cloudGridCursor = 0;
+          let cloudGridAppending = false;
+          const CLOUD_GRID_BATCH_SIZE = 32;
+          const appendCloudGridBatch = () => {
+            if (cloudGridAppending || cloudGridCursor >= filteredGroups.length) return;
+            cloudGridAppending = true;
+            const oldSentinel = listEl.querySelector("[data-v15217-cloud-grid-sentinel]");
+            if (oldSentinel) oldSentinel.remove();
+            const end = Math.min(filteredGroups.length, cloudGridCursor + CLOUD_GRID_BATCH_SIZE);
+            const batchHtml = filteredGroups.slice(cloudGridCursor, end).map(renderCloudGroupCard).join("");
+            if (batchHtml) listEl.insertAdjacentHTML("beforeend", batchHtml);
+            cloudGridCursor = end;
+            cloudGridAppending = false;
+            if (cloudGridCursor < filteredGroups.length && typeof IntersectionObserver !== "undefined") {
+              const sentinelEl = document.createElement("div");
+              sentinelEl.setAttribute("data-v15217-cloud-grid-sentinel", "1");
+              sentinelEl.style.cssText = "grid-column:1 / -1;height:1px;";
+              listEl.appendChild(sentinelEl);
+              if (!listEl.__v15217CloudGridObserver) {
+                listEl.__v15217CloudGridObserver = new IntersectionObserver((entries) => {
+                  if (entries.some(entry => entry.isIntersecting)) appendCloudGridBatch();
+                }, { root: null, rootMargin: "900px 0px" });
+              }
+              listEl.__v15217CloudGridObserver.observe(sentinelEl);
+            } else if (cloudGridCursor < filteredGroups.length) {
+              const restHtml = filteredGroups.slice(cloudGridCursor).map(renderCloudGroupCard).join("");
+              if (restHtml) listEl.insertAdjacentHTML("beforeend", restHtml);
+              cloudGridCursor = filteredGroups.length;
+            } else if (listEl.__v15217CloudGridObserver) {
+              listEl.__v15217CloudGridObserver.disconnect();
+              listEl.__v15217CloudGridObserver = null;
+            }
+          };
+          if (typeof IntersectionObserver === "undefined") {
+            listEl.innerHTML = filteredGroups.map(renderCloudGroupCard).join("");
+            cloudGridCursor = filteredGroups.length;
+          } else {
+            appendCloudGridBatch();
+          }"""
           html = html[:grid_start_at] + cloud_grid_batch_code + html[grid_end_at:]
 
           # Cloud episode sheet: add only 24 rows initially, then append as the user scrolls.
@@ -746,37 +746,37 @@ jobs:
               raise SystemExit("Cloud episode renderer boundary check failed.")
           episode_renderer = episode_renderer[:-len(grid_end_token)] + '        };'
           cloud_episode_batch_code = episode_renderer + """
-        bodyEl.innerHTML = "";
-        bodyEl.scrollTop = 0;
-        const cloudEpisodeBatchState = { episodes: eps, cursor: 0, frame: 0, append: null };
-        cloudEpisodeBatchState.append = () => {
-          if (cloudEpisodeBatchState.cursor >= cloudEpisodeBatchState.episodes.length) return;
-          const end = Math.min(
-            cloudEpisodeBatchState.episodes.length,
-            cloudEpisodeBatchState.cursor + 24
-          );
-          const rowsHtml = cloudEpisodeBatchState.episodes
-            .slice(cloudEpisodeBatchState.cursor, end)
-            .map(renderCloudEpisodeRow)
-            .join("");
-          if (rowsHtml) bodyEl.insertAdjacentHTML("beforeend", rowsHtml);
-          cloudEpisodeBatchState.cursor = end;
-        };
-        bodyEl.__v15217CloudEpisodeBatchState = cloudEpisodeBatchState;
-        if (bodyEl.dataset.v15217CloudBatchScrollBound !== "1") {
-          bodyEl.addEventListener("scroll", () => {
-            const state = bodyEl.__v15217CloudEpisodeBatchState;
-            if (!state || state.frame || state.cursor >= state.episodes.length) return;
-            state.frame = requestAnimationFrame(() => {
-              state.frame = 0;
-              if (bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 240) {
-                state.append();
-              }
-            });
-          }, { passive: true });
-          bodyEl.dataset.v15217CloudBatchScrollBound = "1";
-        }
-        cloudEpisodeBatchState.append();"""
+          bodyEl.innerHTML = "";
+          bodyEl.scrollTop = 0;
+          const cloudEpisodeBatchState = { episodes: eps, cursor: 0, frame: 0, append: null };
+          cloudEpisodeBatchState.append = () => {
+            if (cloudEpisodeBatchState.cursor >= cloudEpisodeBatchState.episodes.length) return;
+            const end = Math.min(
+              cloudEpisodeBatchState.episodes.length,
+              cloudEpisodeBatchState.cursor + 24
+            );
+            const rowsHtml = cloudEpisodeBatchState.episodes
+              .slice(cloudEpisodeBatchState.cursor, end)
+              .map(renderCloudEpisodeRow)
+              .join("");
+            if (rowsHtml) bodyEl.insertAdjacentHTML("beforeend", rowsHtml);
+            cloudEpisodeBatchState.cursor = end;
+          };
+          bodyEl.__v15217CloudEpisodeBatchState = cloudEpisodeBatchState;
+          if (bodyEl.dataset.v15217CloudBatchScrollBound !== "1") {
+            bodyEl.addEventListener("scroll", () => {
+              const state = bodyEl.__v15217CloudEpisodeBatchState;
+              if (!state || state.frame || state.cursor >= state.episodes.length) return;
+              state.frame = requestAnimationFrame(() => {
+                state.frame = 0;
+                if (bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 240) {
+                  state.append();
+                }
+              });
+            }, { passive: true });
+            bodyEl.dataset.v15217CloudBatchScrollBound = "1";
+          }
+          cloudEpisodeBatchState.append();"""
           html = html[:episode_start_at] + cloud_episode_batch_code + html[episode_end_at:]
 
           # Do not rebuild the entire Cloud view for every native download-progress tick.
@@ -808,36 +808,36 @@ jobs:
           upload_end_at += len(upload_end_token)
           upload_old = html[upload_at:upload_end_at]
           upload_new = """      let _v15217UploadSnapshotPending = null;
-      let _v15217UploadSnapshotTimer = 0;
-      let _v15217UploadSnapshotLastAt = 0;
-      function _v15217FlushUploadSnapshot() {
-        if (_v15217UploadSnapshotTimer) {
-          clearTimeout(_v15217UploadSnapshotTimer);
-          _v15217UploadSnapshotTimer = 0;
-        }
-        const snapshot = _v15217UploadSnapshotPending;
-        _v15217UploadSnapshotPending = null;
-        if (!snapshot) return;
-        _v15217UploadSnapshotLastAt = Date.now();
-        renderUploadQueueSnapshot(snapshot);
-      }
-      window.__onBitAnimeDriveUploadProgress = function(ev) {
-        try {
-          const p = typeof ev === "string" ? JSON.parse(ev) : ev;
-          if (!p || !Array.isArray(p.tasks)) return;
-          _v15217UploadSnapshotPending = p;
-          const finished = p.isRunning === false || Number(p.activeCount) === 0;
-          const elapsed = Date.now() - _v15217UploadSnapshotLastAt;
-          if (finished || elapsed >= 250 || _v15217UploadSnapshotLastAt === 0) {
-            _v15217FlushUploadSnapshot();
-          } else if (!_v15217UploadSnapshotTimer) {
-            _v15217UploadSnapshotTimer = setTimeout(
-              _v15217FlushUploadSnapshot,
-              Math.max(0, 250 - elapsed)
-            );
+        let _v15217UploadSnapshotTimer = 0;
+        let _v15217UploadSnapshotLastAt = 0;
+        function _v15217FlushUploadSnapshot() {
+          if (_v15217UploadSnapshotTimer) {
+            clearTimeout(_v15217UploadSnapshotTimer);
+            _v15217UploadSnapshotTimer = 0;
           }
-        } catch (_) {}
-      };"""
+          const snapshot = _v15217UploadSnapshotPending;
+          _v15217UploadSnapshotPending = null;
+          if (!snapshot) return;
+          _v15217UploadSnapshotLastAt = Date.now();
+          renderUploadQueueSnapshot(snapshot);
+        }
+        window.__onBitAnimeDriveUploadProgress = function(ev) {
+          try {
+            const p = typeof ev === "string" ? JSON.parse(ev) : ev;
+            if (!p || !Array.isArray(p.tasks)) return;
+            _v15217UploadSnapshotPending = p;
+            const finished = p.isRunning === false || Number(p.activeCount) === 0;
+            const elapsed = Date.now() - _v15217UploadSnapshotLastAt;
+            if (finished || elapsed >= 250 || _v15217UploadSnapshotLastAt === 0) {
+              _v15217FlushUploadSnapshot();
+            } else if (!_v15217UploadSnapshotTimer) {
+              _v15217UploadSnapshotTimer = setTimeout(
+                _v15217FlushUploadSnapshot,
+                Math.max(0, 250 - elapsed)
+              );
+            }
+          } catch (_) {}
+        };"""
           html = html[:upload_at] + upload_new + html[upload_end_at:]
 
           required_perf_markers = (

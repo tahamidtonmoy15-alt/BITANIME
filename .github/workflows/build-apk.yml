@@ -1192,9 +1192,9 @@ jobs:
                       print(line)
               raise SystemExit("The ZIP app version was not the expected v152.0 / Build 194; refusing an unsafe version bump.")
           text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>212', text, count=1)
-          text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.17\g<2>', text, count=1)
+          text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.18\g<2>', text, count=1)
           p.write_text(text, encoding="utf-8")
-          print("Updated extracted ZIP source to versionName 152.17 / versionCode 212.")
+          print("Updated extracted ZIP source to versionName 152.18 / versionCode 212.")
           PY
 
           if find android -type f \( -iname '*.keystore' -o -iname '*.jks' -o -iname '*.p12' \) -print -quit | grep -q .; then

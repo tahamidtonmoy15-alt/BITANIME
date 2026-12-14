@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v153.2 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v153.3 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v153.2 (Build 216) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v153.3 (Build 217) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v153.2 (Build 216)
+          # 1. VERSION BUMP -> v153.3 (Build 217)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 216', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "153.2"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 217', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "153.3"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -558,7 +558,7 @@ jobs:
           )
 
           # =====================================================================
-          # v153.2 JAVA FIXES:
+          # v153.3 JAVA FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN BitAnimeDriveManager.java
           # 2. 3-STEP PERMANENT CLOUD DELETE FIX (`deleteDriveFileAsync`)
           # =====================================================================
@@ -659,7 +659,7 @@ jobs:
           print("PASS: Restored original Google Drive auth methods from the unchanged source ZIP (v152.19 baseline).")
 
           # =====================================================================
-          # v153.2 PARALLEL 4-THREAD CHUNKED DOWNLOADER + RESUME SUPPORT (.part)
+          # v153.3 PARALLEL 4-THREAD CHUNKED DOWNLOADER + RESUME SUPPORT (.part)
           # =====================================================================
           for imp_line in [
               "import java.io.RandomAccessFile;",
@@ -995,16 +995,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v153.2 (Build 216)
+          # 6a. Version bump -> v153.3 (Build 217)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v153.2 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v153.2"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v153.2 · Build 216"),
-              (">v152.0</span>", ">v153.2</span>"),
-              (">v152.0 (194)</span>", ">v153.2 (214)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v153.2 (214)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v153.2 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v153.2 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v153.3 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v153.3"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v153.3 · Build 217"),
+              (">v152.0</span>", ">v153.3</span>"),
+              (">v152.0 (194)</span>", ">v153.3 (217)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v153.3 (217)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v153.3 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v153.3 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -1042,7 +1042,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v153.2: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v153.3: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -1063,7 +1063,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v153.2 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v153.3 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -1972,7 +1972,7 @@ jobs:
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v153.2 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v153.3 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -2283,9 +2283,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v153.2 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v153.3 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v153.2 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v153.3 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -2907,7 +2907,7 @@ jobs:
           )
 
           # =====================================================================
-          # v153.2 HTML/JS FIXES:
+          # v153.3 HTML/JS FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN CLOUD
           # 2. BULLETPROOF PERMANENT CLOUD DELETE UI + PERSISTENT HIDDEN IDS
           # =====================================================================
@@ -3110,13 +3110,13 @@ jobs:
 
 
           # =====================================================================
-          # v153.2 COMPLETE 22-POINT UI, UX, CLOUD SYNC & ZERO-LAG PERFORMANCE PATCH
+          # v153.3 COMPLETE 22-POINT UI, UX, CLOUD SYNC & ZERO-LAG PERFORMANCE PATCH
           # =====================================================================
 
           # A. TOP BAR (#10): Remove Notification Bell icon -> Replace with Search icon button!
           old_notif_bell = """          <!-- v151.7 Daily Release Notification Bell (Today & Yesterday Auto-Pruning) -->
                     <button id="topNotifBellBtn" type="button" title="Daily Releases & Hindi Dub Notifications (Today & Yesterday)" aria-label="Notifications" class="relative h-8 w-8 rounded-full liquid-pill-surface flex items-center justify-center text-white active:scale-95 transition">"""
-          new_top_search_btn = """          <!-- v153.2 Top Header Search Button (Replaces Notification Bell) -->
+          new_top_search_btn = """          <!-- v153.3 Top Header Search Button (Replaces Notification Bell) -->
                     <button id="v153TopSearchBtn" type="button" title="Search Anime & Watch Order" aria-label="Search" class="relative h-8 w-8 rounded-full flex items-center justify-center text-white active:scale-95 transition" style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.16);">
                       <svg class="w-4 h-4 text-slate-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="11" cy="11" r="7.5"/>
@@ -3263,7 +3263,7 @@ jobs:
           # E. SEASONAL RELEASES (#5): Auto-include next year (e.g. 2027) dynamically + Winter/Spring/Summer/Fall upcoming + "Not Found" empty state!
           html = html.replace(
               '        // v150.4: Strictly up to the current/recent year (no future years cluttering the year picker!)\n        const maxY = curNow.year;',
-              '        // v153.2: Automatically include current year + upcoming year (e.g., 2027) so future seasons work seamlessly!\n        const maxY = curNow.year + 1;',
+              '        // v153.3: Automatically include current year + upcoming year (e.g., 2027) so future seasons work seamlessly!\n        const maxY = curNow.year + 1;',
               1
           )
           html = html.replace(
@@ -3455,7 +3455,7 @@ jobs:
           html, n_pk = picker_re.subn(new_picker_modal, html, count=1)
           assert n_pk == 1, "v1523SeasonPickerGrid modal regex did not match!"
 
-          # L. INJECT v153.2 PERFORMANCE & ZERO-LAG CATEGORY FILTER CSS + RUNTIME HOOKS
+          # L. INJECT v153.3 PERFORMANCE & ZERO-LAG CATEGORY FILTER CSS + RUNTIME HOOKS
           v1530_addon = """
             <style id="v1530ZeroLagAndVisualCss">
               /* 1. REMOVE NOTIFICATION POPOVER & TOP BAR CLEANUP */
@@ -3673,10 +3673,257 @@ jobs:
 
           if "v1530ZeroLagAndVisualCss" not in html:
               html = html.replace("</body>", v1530_addon, 1)
-          print("Applied v153.2 22-point Home, Search, Watch Order, Permanent Cloud Poster Sync & Zero-Lag patch!")
+          print("Applied v153.3 22-point Home, Search, Watch Order, Permanent Cloud Poster Sync & Zero-Lag patch!")
 
           html_p.write_text(html, encoding="utf-8")
 
+          # =====================================================================
+          # 6g. PERSISTENT DRIVE SESSION RESTORE (v153.3 / Build 217)
+          # - Keep the original drive.file-only account and token flow.
+          # - Restore the cached Google Sign-In silently after process/activity restart.
+          # - Replay status only after the bundled WebView page has loaded.
+          # - Preserve the last UI connected state while silent restore is pending.
+          # - Respect an explicit user disconnect.
+          # =====================================================================
+          dm_p = Path("android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java")
+          dm = dm_p.read_text(encoding="utf-8")
+
+          field_anchor = "    private volatile long cachedTokenAtMs = 0L;"
+          if "sessionRestoreRunning" not in dm:
+              assert field_anchor in dm, "Drive session field anchor missing!"
+              dm = dm.replace(
+                  field_anchor,
+                  field_anchor + "\n"
+                  "    private final AtomicBoolean sessionRestoreRunning = new AtomicBoolean(false);\n"
+                  "    private volatile boolean sessionRestorePending = true;\n"
+                  "    private volatile long lastSessionSyncAtMs = 0L;\n"
+                  "    private static final String KEY_DRIVE_USER_DISCONNECTED = \"drive_user_disconnected_v1533\";",
+                  1
+              )
+
+          ctor_anchor = (
+              "        initSignInClient();\n"
+              "        normalizeInterruptedTasksOnBoot(this.appContext);"
+          )
+          if "onHostActivityResumed();" not in dm:
+              assert ctor_anchor in dm, "Drive manager constructor anchor missing!"
+              dm = dm.replace(
+                  ctor_anchor,
+                  ctor_anchor + "\n        onHostActivityResumed();",
+                  1
+              )
+
+          if "public void onHostActivityResumed()" not in dm:
+              status_anchor = "    public String getStatusJson() {"
+              restore_methods = """    private boolean isDriveExplicitlyDisconnected() {
+                  try {
+                      return appContext.getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE)
+                          .getBoolean(KEY_DRIVE_USER_DISCONNECTED, false);
+                  } catch (Exception ignored) {
+                      return false;
+                  }
+              }
+
+              private void setDriveExplicitlyDisconnected(boolean value) {
+                  try {
+                      appContext.getSharedPreferences(PREFS_UPLOAD_QUEUE, Context.MODE_PRIVATE)
+                          .edit().putBoolean(KEY_DRIVE_USER_DISCONNECTED, value).apply();
+                  } catch (Exception ignored) {}
+              }
+
+              private void finishDriveSessionRestore(boolean syncLibrary) {
+                  sessionRestorePending = false;
+                  notifyCurrentStatus();
+                  long now = System.currentTimeMillis();
+                  if (syncLibrary && now - lastSessionSyncAtMs >= 12000L) {
+                      lastSessionSyncAtMs = now;
+                      getStorageQuotaAsync();
+                      syncLibraryAsync(currentRootFolder);
+                  }
+              }
+
+              public void onHostActivityResumed() {
+                  if (isDriveExplicitlyDisconnected()) {
+                      sessionRestorePending = false;
+                      notifyCurrentStatus();
+                      return;
+                  }
+                  if (!sessionRestoreRunning.compareAndSet(false, true)) return;
+                  sessionRestorePending = true;
+                  try {
+                      if (signInClient == null) initSignInClient();
+                      GoogleSignInAccount cached = getSignedInAccount();
+                      if (cached != null && GoogleSignIn.hasPermissions(cached, new Scope(SCOPE_DRIVE_FILE))) {
+                          sessionRestoreRunning.set(false);
+                          finishDriveSessionRestore(true);
+                          return;
+                      }
+                      final GoogleSignInClient client = signInClient;
+                      if (client == null) {
+                          sessionRestorePending = false;
+                          sessionRestoreRunning.set(false);
+                          notifyCurrentStatus();
+                          return;
+                      }
+                      client.silentSignIn().addOnCompleteListener(task -> {
+                          try {
+                              GoogleSignInAccount restored = null;
+                              if (task != null && task.isSuccessful()) restored = task.getResult();
+                              if (restored == null) restored = getSignedInAccount();
+                              boolean hasDriveAccess = restored != null
+                                  && GoogleSignIn.hasPermissions(restored, new Scope(SCOPE_DRIVE_FILE));
+                              if (hasDriveAccess) {
+                                  cachedAccessToken = "";
+                                  cachedTokenAtMs = 0L;
+                                  finishDriveSessionRestore(true);
+                              } else {
+                                  finishDriveSessionRestore(false);
+                              }
+                          } catch (Exception error) {
+                              finishDriveSessionRestore(false);
+                          } finally {
+                              sessionRestoreRunning.set(false);
+                          }
+                      });
+                  } catch (Exception error) {
+                      sessionRestorePending = false;
+                      sessionRestoreRunning.set(false);
+                      notifyCurrentStatus();
+                  }
+              }
+
+              public void onHostWebViewReady() {
+                  if (sessionRestoreRunning.get()) {
+                      notifyCurrentStatus();
+                      return;
+                  }
+                  GoogleSignInAccount account = getSignedInAccount();
+                  boolean hasDriveAccess = account != null
+                      && GoogleSignIn.hasPermissions(account, new Scope(SCOPE_DRIVE_FILE));
+                  if (!hasDriveAccess && !isDriveExplicitlyDisconnected()) {
+                      onHostActivityResumed();
+                      return;
+                  }
+                  sessionRestorePending = false;
+                  notifyCurrentStatus();
+                  if (hasDriveAccess && System.currentTimeMillis() - lastSessionSyncAtMs >= 12000L) {
+                      finishDriveSessionRestore(true);
+                  }
+              }
+
+          """
+              assert status_anchor in dm, "Drive status method anchor missing!"
+              dm = dm.replace(status_anchor, restore_methods + status_anchor, 1)
+
+          # An explicit user action is the only thing that disables silent reconnect.
+          disconnect_anchor = "    public void disconnectDrive() {\n        cachedAccessToken = \"\";"
+          if disconnect_anchor in dm and "setDriveExplicitlyDisconnected(true);" not in dm:
+              dm = dm.replace(
+                  disconnect_anchor,
+                  "    public void disconnectDrive() {\n        setDriveExplicitlyDisconnected(true);\n        cachedAccessToken = \"\";",
+                  1
+              )
+
+          connect_anchor = (
+              "    public void connectDrive() {\n"
+              "        activity.runOnUiThread(() -> {\n"
+              "            try {\n"
+              "                GoogleSignInAccount acc = getSignedInAccount();"
+          )
+          if connect_anchor in dm:
+              dm = dm.replace(
+                  connect_anchor,
+                  connect_anchor.replace(
+                      "                GoogleSignInAccount acc = getSignedInAccount();",
+                      "                setDriveExplicitlyDisconnected(false);\n"
+                      "                GoogleSignInAccount acc = getSignedInAccount();"
+                  ),
+                  1
+              )
+
+          result_anchor = (
+              "                GoogleSignInAccount acc = task.getResult(ApiException.class);\n"
+              "                if (acc != null) {\n"
+              "                    cachedAccessToken = \"\";"
+          )
+          if result_anchor in dm:
+              dm = dm.replace(
+                  result_anchor,
+                  "                GoogleSignInAccount acc = task.getResult(ApiException.class);\n"
+                  "                if (acc != null) {\n"
+                  "                    setDriveExplicitlyDisconnected(false);\n"
+                  "                    cachedAccessToken = \"\";",
+                  1
+              )
+
+          # Expose a pending-restore state so startup UI does not erase the last saved Cloud state.
+          status_connected_anchor = '            obj.put("connected", acc != null && hasScope);'
+          assert status_connected_anchor in dm, "Drive status connected field anchor missing!"
+          if 'obj.put("reconnecting", sessionRestorePending && !hasScope);' not in dm:
+              dm = dm.replace(
+                  status_connected_anchor,
+                  status_connected_anchor + '\n            obj.put("reconnecting", sessionRestorePending && !hasScope);',
+                  1
+              )
+          dm_p.write_text(dm, encoding="utf-8")
+
+          # MainActivity must retry status delivery on every resume and after WebView JS is ready.
+          ma_p = Path("android/app/src/main/java/com/bitanime/pro/MainActivity.java")
+          ma = ma_p.read_text(encoding="utf-8")
+
+          if "driveManager.onHostActivityResumed();" not in ma:
+              resume_anchor = (
+                  "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);\n"
+                  "        notifyWebNetworkState();\n"
+                  "    }"
+              )
+              assert resume_anchor in ma, "MainActivity onResume anchor missing!"
+              ma = ma.replace(
+                  resume_anchor,
+                  "        if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);\n"
+                  "        notifyWebNetworkState();\n"
+                  "        if (driveManager != null) driveManager.onHostActivityResumed();\n"
+                  "    }",
+                  1
+              )
+
+          if "driveManager.onHostWebViewReady();" not in ma:
+              client_anchor = "        webView.setWebViewClient(new WebViewClient() {\n"
+              assert client_anchor in ma, "MainActivity WebViewClient anchor missing!"
+              page_finished = """            @Override
+              public void onPageFinished(WebView view, String url) {
+                  super.onPageFinished(view, url);
+                  if (view != webView || url == null || !url.contains("/public/index.html")) return;
+                  view.postDelayed(() -> {
+                      if (webView == view && driveManager != null) driveManager.onHostWebViewReady();
+                  }, 350L);
+              }
+
+          """
+              ma = ma.replace(client_anchor, client_anchor + page_finished, 1)
+
+          ma_p.write_text(ma, encoding="utf-8")
+
+          # During silent restore, retain the last Cloud connected badge until Google responds.
+          status_fn_anchor = "      window.__onBitAnimeDriveStatus = function(st) {"
+          status_fn_pos = html.find(status_fn_anchor)
+          assert status_fn_pos >= 0, "Cloud status callback anchor missing in index.html!"
+          status_update_anchor = "          cloudCfg.connected = Boolean(data.connected);"
+          status_update_pos = html.find(status_update_anchor, status_fn_pos)
+          assert status_update_pos >= 0, "Cloud status update anchor missing in index.html!"
+          if "data.reconnecting && !data.connected" not in html:
+              preserve_pending = (
+                  "          if (data.reconnecting && !data.connected) {\n"
+                  "            if (data.accountEmail) cloudCfg.accountEmail = String(data.accountEmail);\n"
+                  "            if (data.rootFolder) cloudCfg.rootFolder = String(data.rootFolder);\n"
+                  "            saveCloudState();\n"
+                  "            renderCloudSection();\n"
+                  "            return;\n"
+                  "          }\n"
+              )
+              html = html[:status_update_pos] + preserve_pending + html[status_update_pos:]
+          html_p.write_text(html, encoding="utf-8")
+          print("Applied v153.3 persistent Drive silent restore + WebView-ready status replay + reconnect-pending UI guard.")
           # =====================================================================
           # 7. MANDATORY PRE-COMPILE JS SYNTAX GATE (node --check on ALL <script> blocks!)
           # =====================================================================
@@ -3692,7 +3939,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v153.2 (Build 216)!")
+          print("Successfully upgraded source tree to BitAnime Pro v153.3 (Build 217)!")
           PY
 
           test -s android/app/build.gradle
@@ -3706,6 +3953,11 @@ jobs:
           grep -Fq 'prepareForNewEpisode' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
           grep -Fq 'streamPrepPool' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           grep -Fq 'GoogleSignIn.getLastSignedInAccount' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'onHostWebViewReady' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'driveManager.onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          grep -Fq 'driveManager.onHostWebViewReady' android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          grep -Fq 'data.reconnecting && !data.connected' android/app/src/main/assets/public/index.html
           grep -Fq 'GoogleAuthUtil.getToken' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           grep -Fq 'connectDrive()' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
           grep -Fq 'collectBitAnimeFolderTree' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
@@ -3885,7 +4137,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v153.2 (Build 216): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v153.3 (Build 217): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,

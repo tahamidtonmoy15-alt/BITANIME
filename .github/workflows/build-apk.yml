@@ -808,36 +808,36 @@ jobs:
           upload_end_at += len(upload_end_token)
           upload_old = html[upload_at:upload_end_at]
           upload_new = """      let _v15217UploadSnapshotPending = null;
-        let _v15217UploadSnapshotTimer = 0;
-        let _v15217UploadSnapshotLastAt = 0;
-        function _v15217FlushUploadSnapshot() {
-          if (_v15217UploadSnapshotTimer) {
-            clearTimeout(_v15217UploadSnapshotTimer);
-            _v15217UploadSnapshotTimer = 0;
-          }
-          const snapshot = _v15217UploadSnapshotPending;
-          _v15217UploadSnapshotPending = null;
-          if (!snapshot) return;
-          _v15217UploadSnapshotLastAt = Date.now();
-          renderUploadQueueSnapshot(snapshot);
-        }
-        window.__onBitAnimeDriveUploadProgress = function(ev) {
-          try {
-            const p = typeof ev === "string" ? JSON.parse(ev) : ev;
-            if (!p || !Array.isArray(p.tasks)) return;
-            _v15217UploadSnapshotPending = p;
-            const finished = p.isRunning === false || Number(p.activeCount) === 0;
-            const elapsed = Date.now() - _v15217UploadSnapshotLastAt;
-            if (finished || elapsed >= 250 || _v15217UploadSnapshotLastAt === 0) {
-              _v15217FlushUploadSnapshot();
-            } else if (!_v15217UploadSnapshotTimer) {
-              _v15217UploadSnapshotTimer = setTimeout(
-                _v15217FlushUploadSnapshot,
-                Math.max(0, 250 - elapsed)
-              );
+          let _v15217UploadSnapshotTimer = 0;
+          let _v15217UploadSnapshotLastAt = 0;
+          function _v15217FlushUploadSnapshot() {
+            if (_v15217UploadSnapshotTimer) {
+              clearTimeout(_v15217UploadSnapshotTimer);
+              _v15217UploadSnapshotTimer = 0;
             }
-          } catch (_) {}
-        };"""
+            const snapshot = _v15217UploadSnapshotPending;
+            _v15217UploadSnapshotPending = null;
+            if (!snapshot) return;
+            _v15217UploadSnapshotLastAt = Date.now();
+            renderUploadQueueSnapshot(snapshot);
+          }
+          window.__onBitAnimeDriveUploadProgress = function(ev) {
+            try {
+              const p = typeof ev === "string" ? JSON.parse(ev) : ev;
+              if (!p || !Array.isArray(p.tasks)) return;
+              _v15217UploadSnapshotPending = p;
+              const finished = p.isRunning === false || Number(p.activeCount) === 0;
+              const elapsed = Date.now() - _v15217UploadSnapshotLastAt;
+              if (finished || elapsed >= 250 || _v15217UploadSnapshotLastAt === 0) {
+                _v15217FlushUploadSnapshot();
+              } else if (!_v15217UploadSnapshotTimer) {
+                _v15217UploadSnapshotTimer = setTimeout(
+                  _v15217FlushUploadSnapshot,
+                  Math.max(0, 250 - elapsed)
+                );
+              }
+            } catch (_) {}
+          };"""
           html = html[:upload_at] + upload_new + html[upload_end_at:]
 
           required_perf_markers = (

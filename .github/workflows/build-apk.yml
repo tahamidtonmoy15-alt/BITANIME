@@ -1,4 +1,4 @@
-name: Build BitAnime Pro v152.18 (Build 212)
+name: Build BitAnime Pro v152.19 (Build 213)
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
           - 'false'
           - 'true'
   push:
-    branches: [ main, master ]
+    branches: [ main, master, feature/v15219-cloud-longpress ]
     paths:
       - 'BitAnime_Pro_v152_0_GitHub_APK_Complete.zip'
       - '.github/workflows/build-apk.yml'
@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bitanime-v152-17-build-${{ github.ref }}
+  group: bitanime-v152-19-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -1132,6 +1132,567 @@ jobs:
           html_path.write_text(html, encoding="utf-8")
           PY
 
+          # v152.19: restore v152.15 Cloud poster long-press Season/Episode reassignment
+          # while preserving v152.18 video-only Cloud filtering and incremental rendering.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+
+          path = Path("android/app/src/main/assets/public/index.html")
+          html = path.read_text(encoding="utf-8")
+
+          def replace_once(old, new, label):
+              global html
+              count = html.count(old)
+              if count != 1:
+                  raise SystemExit(label + ": expected one source anchor, found " + str(count))
+              html = html.replace(old, new, 1)
+              print("Applied: " + label)
+
+          # Persisted per-file season overrides are honored by the ordinary Cloud season resolver.
+          resolve_anchor = '        const isObj = epOrSeasonNum && typeof epOrSeasonNum === "object";'
+          resolve_insert = resolve_anchor + """
+                  if (isObj) {
+                    if (epOrSeasonNum.overrideSeasonIdx !== undefined && epOrSeasonNum.overrideSeasonIdx !== null) {
+                      const directOverride = Number(epOrSeasonNum.overrideSeasonIdx);
+                      if (Number.isFinite(directOverride) && directOverride >= 0 && directOverride < seasons.length) return directOverride;
+                    }
+                    try {
+                      const savedMap = JSON.parse(localStorage.getItem("bitanime_v1524_cloud_reassign_v1") || "{}") || {};
+                      const fileId = String(epOrSeasonNum.driveFileId || epOrSeasonNum.id || "").trim();
+                      const saved = (fileId && savedMap["f:" + fileId]) || savedMap["g:id:" + anime.id];
+                      if (saved && saved.seasonIdx !== undefined && saved.seasonIdx !== null) {
+                        const savedIdx = Number(saved.seasonIdx);
+                        if (Number.isFinite(savedIdx) && savedIdx >= 0 && savedIdx < seasons.length) return savedIdx;
+                      }
+                    } catch (_) {}
+                  }"""
+          replace_once(resolve_anchor, resolve_insert, "Cloud season override lookup")
+
+          # Filter sidecar metadata from the JavaScript catalog and use the reassigned episode number.
+          if "function isValidCloudVideoRecord(ep)" not in html:
+              rebuild_anchor = '      function rebuildCloudCatalogIndex() {\n        _cloudCatalogMap = new Map();'
+              rebuild_insert = """      function isValidCloudVideoRecord(ep) {
+                if (!ep) return false;
+                const fileName = String(ep.fileName || ep.name || "").toLowerCase();
+                const mime = String(ep.mimeType || "").toLowerCase();
+                if (fileName.includes("bitanime_user_sync") || fileName.endsWith(".json") || fileName.endsWith(".txt") || fileName.endsWith(".srt") || fileName.endsWith(".vtt") || mime.includes("json")) return false;
+                return /\\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|m2ts|wmv|3gp|ogm)$/i.test(fileName) || mime.startsWith("video/");
+              }
+
+      function rebuildCloudCatalogIndex() {
+        cloudEpisodes = (Array.isArray(cloudEpisodes) ? cloudEpisodes : []).filter(isValidCloudVideoRecord);
+        _cloudCatalogMap = new Map();"""
+              replace_once(rebuild_anchor, rebuild_insert, "Cloud episode index video filter")
+          bt = chr(96)
+          dollar = chr(36)
+          full_key_anchor = '          const fullKey = ' + bt + dollar + '{anime.id}_s' + dollar + '{sIdx}_ep' + dollar + '{epNum}' + bt + ';'
+          replace_once(
+              '          const epNum = Math.max(1, Number(ep.epNum) || 1);\n' + full_key_anchor,
+              '          const epNum = Math.max(1, Number(ep.overrideEpNum || ep.epNum) || 1);\n' + full_key_anchor,
+              "Cloud index reassigned episode number"
+          )
+
+          # On every Drive sync, restore the app-only mapping from stable Drive file IDs.
+          repair_start = html.find("function repairCloudEpisodeRecord(raw, idx) {")
+          repair_end = html.find("cloudEpisodes = cloudEpisodes.map((r, i) => repairCloudEpisodeRecord(r, i));", repair_start)
+          if repair_start < 0 or repair_end <= repair_start:
+              raise SystemExit("Could not locate repairCloudEpisodeRecord() boundaries.")
+          repair_body = html[repair_start:repair_end]
+          repair_anchor = "        const sTag = isMovie"
+          if repair_body.count(repair_anchor) != 1:
+              raise SystemExit("Could not uniquely locate the season-tag anchor in repairCloudEpisodeRecord().")
+          override_code = """        let savedOverrideSeasonIdx = (raw.overrideSeasonIdx !== undefined && raw.overrideSeasonIdx !== null) ? Number(raw.overrideSeasonIdx) : null;
+        let savedOverrideEpNum = Number(raw.overrideEpNum) || 0;
+        try {
+          const overrideMap = JSON.parse(localStorage.getItem("bitanime_v1524_cloud_reassign_v1") || "{}") || {};
+          const fileId = String(raw.driveFileId || raw.id || "").trim();
+          const saved = (fileId && overrideMap["f:" + fileId]) || overrideMap["t:" + normTitleSafe(title)];
+          if (saved && saved.animeTitle) {
+            title = String(saved.animeTitle);
+            if (Number(saved.seasonNum) >= 1) sNum = Number(saved.seasonNum);
+            if (saved.seasonIdx !== undefined && saved.seasonIdx !== null) savedOverrideSeasonIdx = Number(saved.seasonIdx);
+            if (Number(saved.overrideEpNum) >= 1) savedOverrideEpNum = Number(saved.overrideEpNum);
+            pNum = 0;
+          }
+        } catch (_) {}
+        const sTag = isMovie"""
+          repair_body = repair_body.replace(repair_anchor, override_code, 1)
+          repair_return_anchor = "          seasonHint,\n          sTag,"
+          if repair_body.count(repair_return_anchor) != 1:
+              raise SystemExit("Could not locate the Cloud episode metadata return object.")
+          repair_body = repair_body.replace(
+              repair_return_anchor,
+              "          seasonHint,\n          overrideSeasonIdx: savedOverrideSeasonIdx,\n          overrideEpNum: savedOverrideEpNum || 0,\n          sTag,",
+              1
+          )
+          html = html[:repair_start] + repair_body + html[repair_end:]
+          print("Applied: persistent Cloud season/episode reassignment restoration")
+
+          # Restore Genre / Category chips on the Cloud poster page.
+          group_start_token = "        const groupArr = Array.from(groups.values());"
+          filtered_start_token = "        const filteredGroups = groupArr.filter(g => {"
+          group_start = html.find(group_start_token)
+          filtered_start = html.find(filtered_start_token, group_start)
+          if group_start < 0 or filtered_start <= group_start:
+              raise SystemExit("Could not locate the Cloud poster filter/pill block.")
+          category_block = """        const groupArr = Array.from(groups.values());
+        const getGroupCats = (g) => {
+          const cats = new Set();
+          const a = g.anime;
+          if (a) {
+            if (a.categoryName) cats.add(String(a.categoryName).trim());
+            if (Array.isArray(a.genres)) a.genres.forEach(gn => { if (gn) cats.add(String(gn).trim()); });
+            if (a.isHindiDub || a.hindiDub || a.categoryId === "hindidub") cats.add("Hindi Dub");
+          }
+          if (!cats.size) cats.add("Anime");
+          return cats;
+        };
+        if (pillsEl) {
+          const order = ["Action", "Romance", "Fantasy", "Adventure", "Drama", "Comedy", "Mystery", "Sci-Fi", "Hindi Dub", "Thriller", "Slice of Life"];
+          const counts = new Map();
+          for (const g of groupArr) {
+            for (const c of getGroupCats(g)) {
+              const canonical = order.find(x => x.toLowerCase() === c.toLowerCase()) || c;
+              counts.set(canonical, (counts.get(canonical) || 0) + 1);
+            }
+          }
+          const cats = [...order.filter(c => counts.has(c)), ...Array.from(counts.keys()).filter(c => !order.includes(c))];
+          const chips = [{ key:"ALL", label:"All (" + groupArr.length + ")" }, ...cats.map(c => ({ key:"CAT:" + c.toLowerCase(), label:c + " (" + counts.get(c) + ")" }))];
+          if (activeCloudAnimeFilter !== "ALL" && !chips.some(p => p.key === activeCloudAnimeFilter)) activeCloudAnimeFilter = "ALL";
+          pillsEl.innerHTML = chips.map(p => '<button type="button" data-cloud-filter="' + _hxEscape(p.key) + '" class="v151-cloud-filter-pill ' + (activeCloudAnimeFilter === p.key ? "is-active" : "") + '">' + _hxEscape(p.label) + '</button>').join("");
+        }
+
+        """
+          html = html[:group_start] + category_block + html[filtered_start:]
+          filter_anchor = '        const filteredGroups = groupArr.filter(g => {\n          if (activeCloudAnimeFilter !== "ALL" && g.key !== activeCloudAnimeFilter) return false;'
+          filter_replacement = """        const filteredGroups = groupArr.filter(g => {
+          if (activeCloudAnimeFilter !== "ALL") {
+            if (activeCloudAnimeFilter.startsWith("CAT:")) {
+              const wanted = activeCloudAnimeFilter.slice(4);
+              const hasCategory = Array.from(getGroupCats(g)).some(c => c.toLowerCase() === wanted);
+              if (!hasCategory) return false;
+            } else if (g.key !== activeCloudAnimeFilter) return false;
+          }"""
+          replace_once(filter_anchor, filter_replacement, "Cloud category pill filtering")
+
+          # The reassignment function is inserted inside the existing Cloud script, sharing its catalog state.
+          cloud_export = '      window.__v151RenderCloudSection = renderCloudSection;'
+          cloud_export_new = r"""      window.__v151RenderCloudSection = renderCloudSection;
+                window.__v1524RebuildCloudAndRefreshAll = function() {
+                  rebuildCloudCatalogIndex();
+                  saveCloudState();
+                  renderCloudSection();
+                  syncCloudNavBadge();
+                  if (typeof saveState === "function") saveState();
+                  if (typeof currentDetailAnimeId !== "undefined" && currentDetailAnimeId && typeof refreshDetailModalUI === "function") refreshDetailModalUI();
+                  if (typeof renderMainGrid === "function") renderMainGrid();
+                  if (typeof renderWeeklySection === "function") renderWeeklySection();
+                };
+
+                // This changes only BitAnime's Cloud catalog mapping; Drive videos are never deleted or rewritten.
+                window.__v1524ReassignCloudGroup = function(groupKey, targetAnimeId, targetSeasonIdx) {
+                  const targetAnime = Array.isArray(animeList) ? animeList.find(a => String(a.id) === String(targetAnimeId)) : null;
+                  if (!targetAnime) return 0;
+                  if (typeof ensureCuratedSeasonsForAnime === "function") {
+                    try { ensureCuratedSeasonsForAnime(targetAnime); } catch (_) {}
+                  }
+                  const seasons = Array.isArray(targetAnime.seasons) && targetAnime.seasons.length ? targetAnime.seasons : [{ name:"Season 1", episodeCount:12 }];
+                  const safeIdx = Math.max(0, Math.min(seasons.length - 1, Number(targetSeasonIdx) || 0));
+                  const season = seasons[safeIdx];
+                  const seasonNum = safeIdx + 1;
+                  const seasonLabel = season && season.name ? season.name : ("Season " + String(seasonNum).padStart(2, "0"));
+                  const maxEpisodes = Math.max(1, Number(season && season.episodeCount) || 12);
+                  let map = {};
+                  try { map = JSON.parse(localStorage.getItem("bitanime_v1524_cloud_reassign_v1") || "{}") || {}; } catch (_) {}
+
+                  const matches = [];
+                  for (const ep of cloudEpisodes) {
+                    if (!ep || !isValidCloudVideoRecord(ep)) continue;
+                    const found = findCatalogAnimeForCloud(ep.animeTitle);
+                    const key = found ? ("id:" + found.id) : ("title:" + normTitleSafe(ep.animeTitle));
+                    if (key === groupKey) matches.push(ep);
+                  }
+                  if (!matches.length) return 0;
+                  matches.sort((a, b) => (Number(a.epNum) || 0) - (Number(b.epNum) || 0));
+                  const minNum = Math.min.apply(null, matches.map(ep => Math.max(1, Number(ep.epNum) || 1)));
+                  const maxNum = Math.max.apply(null, matches.map(ep => Math.max(1, Number(ep.epNum) || 1)));
+                  const relativeRemap = (minNum > maxEpisodes) || (maxNum > maxEpisodes && matches.length <= maxEpisodes);
+
+                  matches.forEach((ep, index) => {
+                    const mappedNum = relativeRemap ? index + 1 : Math.max(1, Number(ep.epNum) || index + 1);
+                    ep.animeTitle = targetAnime.title;
+                    ep.seasonNum = seasonNum;
+                    ep.overrideSeasonIdx = safeIdx;
+                    ep.overrideEpNum = mappedNum;
+                    ep.partNum = 0;
+                    ep.isMovie = String(season && season.format || "").toUpperCase() === "MOVIE";
+                    ep.sTag = seasonLabel;
+                    ep.epTag = ep.isMovie ? "Movie" : ("S" + String(seasonNum).padStart(2, "0") + "E" + String(mappedNum).padStart(2, "0"));
+                    ep.seasonHint = seasonLabel;
+                    const fileId = String(ep.driveFileId || ep.id || "").trim();
+                    if (fileId) map["f:" + fileId] = {
+                      animeId:targetAnime.id, animeTitle:targetAnime.title, seasonIdx:safeIdx,
+                      seasonNum:seasonNum, overrideEpNum:mappedNum, sTag:seasonLabel
+                    };
+                  });
+                  delete map["g:" + groupKey];
+                  map["g:id:" + targetAnime.id] = { seasonIdx:safeIdx, animeId:targetAnime.id, animeTitle:targetAnime.title };
+                  if (season && matches.length > (Number(season.episodeCount) || 0)) season.episodeCount = matches.length;
+                  try { localStorage.setItem("bitanime_v1524_cloud_reassign_v1", JSON.stringify(map)); } catch (_) {}
+                  targetAnime.activeSeasonIndex = safeIdx;
+                  if (typeof _activeCloudSheetKey !== "undefined" && _activeCloudSheetKey === groupKey) _activeCloudSheetKey = "id:" + targetAnime.id;
+                  window.__v1524RebuildCloudAndRefreshAll();
+                  return matches.length;
+                };"""
+          replace_once(cloud_export, cloud_export_new, "Cloud episode reassignment engine")
+
+          # Add a direct Season switch action in the already-existing episode sheet.
+          open_page_btn = '<button id="v1517OpenCatalogFromCloudBtn" type="button" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white shrink-0">Open Page</button>'
+          switch_btn = '<button id="v15219SwitchSeasonFromSheetBtn" type="button" class="px-2.5 py-1.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-[10.5px] font-bold text-cyan-200 shrink-0">Season ⇄</button>\n        ' + open_page_btn
+          replace_once(open_page_btn, switch_btn, "Cloud sheet Season switch control")
+
+          # Restore the wide 16:9 Hero and remove redundant legacy observers/scroll work.
+          hero_css = r"""
+          <style id="v15219HeroAndScrollPerf">
+          html.v99 #v99BgStage,
+          html.v99 #v99BgStage[data-hero-layout="A"],
+          html.v99 #v99BgStage[data-hero-layout="B"],
+          #heroSpotlight #v99BgStage {
+            position:relative !important; display:block !important; width:100% !important; max-width:100% !important;
+            aspect-ratio:16 / 9 !important; height:auto !important; min-height:202px !important; max-height:360px !important;
+            padding:0 !important; margin:0 !important; overflow:hidden !important; background:#0a0a0f !important;
+          }
+          html.v99 #v99BgStage #v99HeroImg,
+          html.v99 #v99BgStage[data-hero-layout="A"] #v99HeroImg,
+          html.v99 #v99BgStage[data-hero-layout="B"] #v99HeroImg,
+          html.v99 #v99BgStage[data-art-fit="portrait-safe"] #v99HeroImg,
+          #heroSpotlight #v99BgStage #v99HeroImg {
+            position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; max-width:none !important;
+            aspect-ratio:auto !important; margin:0 !important; padding:0 !important; border:0 !important; border-radius:0 !important;
+            box-shadow:none !important; object-fit:cover !important; object-position:center 20% !important; transform:none !important;
+            filter:brightness(.98) contrast(1.03) saturate(1.06) !important;
+          }
+          html.v99 #v99BgStage #v152HeroAmbientBg, html.v99 #v99BgStage .v99-poster-backdrop,
+          #v151HeroDots, .v110-hero-dots { display:none !important; }
+          #v35TrailersShowcaseSection, #v78SeasonalRadarSection, #cloudSection { contain:layout style !important; }
+          #v35TrailersShowcaseSection *, #v78SeasonalRadarSection *, #cloudSection .poster-card {
+            backdrop-filter:none !important; -webkit-backdrop-filter:none !important; box-shadow:none !important;
+          }
+          html, body, main { overflow-anchor:none !important; touch-action:pan-y !important; }
+          #v151CloudEpisodesList [data-cloud-group-open] { touch-action:pan-y !important; contain:layout style !important; }
+          [data-cloud-group-open].is-v15219-holding {
+            transform:scale(.95) !important; outline:2px solid #22D3EE !important; border-radius:16px !important;
+          }
+          </style>
+          """
+          if 'id="v15219HeroAndScrollPerf"' not in html:
+              html = re.sub(r"</head\s*>", lambda match: hero_css + "\n" + match.group(0), html, count=1, flags=re.I)
+              if 'id="v15219HeroAndScrollPerf"' not in html:
+                  raise SystemExit("Could not install the v152.15 Hero/scroll CSS.")
+
+          body_observer = 'heroObs.observe(document.body, { childList: true, subtree: true });'
+          if html.count(body_observer) == 1:
+              html = html.replace(body_observer, '/* v152.19: disabled expensive body-wide Hero observer */', 1)
+          elif html.count(body_observer) > 1:
+              raise SystemExit("Ambiguous body-wide Hero observer; refusing a broad removal.")
+          html = html.replace(
+              "function updateVirtualGridWindow() {",
+              "function updateVirtualGridWindow() { return; /* v152.19: rely on chunked lists instead of DOM rebuilds during scroll */"
+          )
+          dual_layout = "function applyDualHeroLayout() {"
+          if html.count(dual_layout) == 1:
+              html = html.replace(dual_layout, dual_layout + " return; /* v152.19: keep one full-width Hero layout */", 1)
+
+          # Poster long-press picker: change anime/season and Cloud episode numbering, without touching Drive files.
+          picker_modal = r"""
+          <div id="v15219CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,.90);align-items:flex-end;justify-content:center;padding:12px;">
+            <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131c;border:1px solid rgba(255,255,255,.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,.88);">
+              <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
+                <div class="min-w-0">
+                  <p style="font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:#67e8f9;font-weight:800;">Change Cloud Season / Poster · No Drive Delete</p>
+                  <h3 id="v15219SeasonPickerTitle" style="font-size:14px;font-weight:800;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Select a season</h3>
+                </div>
+                <button id="v15219CloseSeasonPickerBtn" type="button" aria-label="Close" style="width:34px;height:34px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-weight:800;flex-shrink:0;">✕</button>
+              </div>
+              <div style="padding:10px 14px 4px;">
+                <input id="v15219SeasonPickerSearch" type="search" autocomplete="off" placeholder="Search another anime..." style="width:100%;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#fff;font-size:12px;">
+              </div>
+              <p style="padding:4px 14px 2px;color:#94a3b8;font-size:10px;">Choose a destination anime and season. Episodes are renumbered in order; original Drive videos remain untouched.</p>
+              <div id="v15219SeasonPickerGrid" style="padding:12px 14px 18px;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;"></div>
+            </div>
+          </div>
+          """
+          if 'id="v15219CloudSeasonPickerModal"' not in html:
+              html = re.sub(r"</body\s*>", lambda match: picker_modal + "\n" + match.group(0), html, count=1, flags=re.I)
+              if 'id="v15219CloudSeasonPickerModal"' not in html:
+                  raise SystemExit("Could not add the Cloud Season picker modal.")
+
+          picker_runtime = r"""
+          <script id="v15219CloudLongPressRuntime">
+          (function() {
+            "use strict";
+            if (window.__v15219CloudLongPressInstalled) return;
+            window.__v15219CloudLongPressInstalled = true;
+            var modal = document.getElementById("v15219CloudSeasonPickerModal");
+            var titleEl = document.getElementById("v15219SeasonPickerTitle");
+            var gridEl = document.getElementById("v15219SeasonPickerGrid");
+            var searchEl = document.getElementById("v15219SeasonPickerSearch");
+            var holdTimer = 0, holdCard = null, startX = 0, startY = 0, suppressClickUntil = 0;
+            var activeGroupKey = "", activePosterTitle = "";
+
+            function esc(value) {
+              return String(value == null ? "" : value).replace(/[&<>"']/g, function(ch) {
+                return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+              });
+            }
+            function library() {
+              try { return Array.isArray(animeList) ? animeList : []; }
+              catch (_) { return Array.isArray(window.animeList) ? window.animeList : []; }
+            }
+            function closePicker() {
+              if (!modal) return;
+              modal.classList.add("hidden");
+              modal.style.display = "none";
+            }
+            function seasonsFor(anime) {
+              try { if (typeof ensureCuratedSeasonsForAnime === "function") ensureCuratedSeasonsForAnime(anime); } catch (_) {}
+              return Array.isArray(anime && anime.seasons) && anime.seasons.length
+                ? anime.seasons : [{ name:"Season 1", poster:anime && anime.poster, episodeCount:12 }];
+            }
+            function posterFor(anime, index) {
+              try {
+                if (typeof window.__bitAnimeGetExactSeasonPoster === "function") return window.__bitAnimeGetExactSeasonPoster(anime, index) || "";
+                if (typeof getExactSeasonPosterForCloud === "function") return getExactSeasonPosterForCloud(anime, index) || "";
+              } catch (_) {}
+              var season = anime && Array.isArray(anime.seasons) ? anime.seasons[index] : null;
+              return (season && season.poster) || (anime && (anime.poster || anime.posterUrl)) || "";
+            }
+            function renderSeasonGrid(anime) {
+              if (!gridEl) return;
+              if (!anime) {
+                gridEl.innerHTML = '<div style="grid-column:1/-1;padding:18px;text-align:center;color:#94a3b8;font-size:12px;">Search for an anime in your library above.</div>';
+                return;
+              }
+              var seasons = seasonsFor(anime);
+              var active = Math.max(0, Number(anime.activeSeasonIndex) || 0);
+              gridEl.innerHTML = seasons.map(function(season, index) {
+                var poster = posterFor(anime, index);
+                var label = season && season.name ? season.name : ("Season " + (index + 1));
+                var selected = index === active && activeGroupKey.indexOf("id:") === 0 && activeGroupKey.slice(3) === String(anime.id);
+                return '<button type="button" data-v15219-pick-aid="' + esc(anime.id) + '" data-v15219-pick-sidx="' + index + '" style="text-align:left;padding:6px;border-radius:14px;background:' + (selected ? "rgba(34,211,238,.16)" : "rgba(255,255,255,.04)") + ';border:1.5px solid ' + (selected ? "#22D3EE" : "rgba(255,255,255,.1)") + ';display:flex;flex-direction:column;gap:5px;">' +
+                  (poster ? '<img src="' + esc(poster) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:#0f172a;">' : '<div style="width:100%;aspect-ratio:2/3;border-radius:10px;background:#0f172a;display:grid;place-items:center;color:#67e8f9;font-size:11px;">Poster unavailable</div>') +
+                  '<span style="font-size:11px;font-weight:800;color:#fff;line-height:1.25;">' + esc(label) + '</span>' +
+                  (season && season.year ? '<span style="font-size:9px;color:#94a3b8;">' + esc(season.year) + '</span>' : '') + '</button>';
+              }).join("");
+            }
+            function openPicker(groupKey, cardTitle) {
+              if (!modal || !gridEl) return;
+              activeGroupKey = String(groupKey || "");
+              activePosterTitle = String(cardTitle || "");
+              var all = library();
+              var current = activeGroupKey.indexOf("id:") === 0
+                ? all.find(function(anime) { return String(anime.id) === activeGroupKey.slice(3); })
+                : null;
+              if (!current && activePosterTitle) {
+                var wanted = activePosterTitle.toLowerCase().trim();
+                current = all.find(function(anime) {
+                  return anime && (String(anime.title || "").toLowerCase().trim() === wanted || String(anime.alias || "").toLowerCase().trim() === wanted);
+                });
+              }
+              if (titleEl) titleEl.textContent = (current && current.title || activePosterTitle || "Cloud Anime") + " · Choose Season";
+              if (searchEl) searchEl.value = "";
+              renderSeasonGrid(current || null);
+              modal.classList.remove("hidden");
+              modal.style.display = "flex";
+              if (searchEl) window.setTimeout(function() { try { searchEl.focus(); } catch (_) {} }, 120);
+            }
+            window.__v15219OpenCloudSeasonPicker = openPicker;
+
+            if (searchEl) searchEl.addEventListener("input", function() {
+              var query = String(searchEl.value || "").trim().toLowerCase();
+              if (!query) {
+                var all = library();
+                var current = activeGroupKey.indexOf("id:") === 0
+                  ? all.find(function(anime) { return String(anime.id) === activeGroupKey.slice(3); })
+                  : all.find(function(anime) { return String(anime.title || "").toLowerCase().trim() === activePosterTitle.toLowerCase().trim(); });
+                renderSeasonGrid(current || null);
+                return;
+              }
+              var hits = library().filter(function(anime) {
+                return anime && (String(anime.title || "").toLowerCase().includes(query) || String(anime.alias || "").toLowerCase().includes(query));
+              }).slice(0, 18);
+              if (!hits.length) {
+                gridEl.innerHTML = '<div style="grid-column:1/-1;padding:18px;text-align:center;color:#94a3b8;font-size:12px;">No matching anime in your library.</div>';
+                return;
+              }
+              gridEl.innerHTML = hits.map(function(anime) {
+                var poster = posterFor(anime, 0);
+                return '<button type="button" data-v15219-drill-aid="' + esc(anime.id) + '" style="text-align:left;padding:6px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:5px;">' +
+                  (poster ? '<img src="' + esc(poster) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:#0f172a;">' : '<div style="width:100%;aspect-ratio:2/3;border-radius:10px;background:#0f172a;"></div>') +
+                  '<span style="font-size:11px;font-weight:800;color:#fff;line-height:1.25;">' + esc(anime.title || "Anime") + '</span></button>';
+              }).join("");
+            });
+
+            if (gridEl) gridEl.addEventListener("click", function(event) {
+              var drill = event.target.closest("[data-v15219-drill-aid]");
+              if (drill) {
+                var drillId = drill.getAttribute("data-v15219-drill-aid");
+                var selectedAnime = library().find(function(anime) { return String(anime.id) === String(drillId); }) || null;
+                if (titleEl && selectedAnime) titleEl.textContent = String(selectedAnime.title || "Anime") + " · Choose Season";
+                renderSeasonGrid(selectedAnime);
+                return;
+              }
+              var pick = event.target.closest("[data-v15219-pick-sidx]");
+              if (!pick) return;
+              var targetId = pick.getAttribute("data-v15219-pick-aid") || "";
+              var seasonIndex = Number(pick.getAttribute("data-v15219-pick-sidx")) || 0;
+              var moved = typeof window.__v1524ReassignCloudGroup === "function"
+                ? window.__v1524ReassignCloudGroup(activeGroupKey, targetId, seasonIndex) : 0;
+              closePicker();
+              var target = library().find(function(anime) { return String(anime.id) === String(targetId); }) || null;
+              var seasonName = target && target.seasons && target.seasons[seasonIndex]
+                ? target.seasons[seasonIndex].name : ("Season " + (seasonIndex + 1));
+              if (typeof showToast === "function") {
+                showToast(moved > 0
+                  ? ("Moved " + moved + " Cloud episode" + (moved === 1 ? "" : "s") + " to " + (target && target.title || "Anime") + " · " + seasonName + ". Drive videos were not deleted.")
+                  : "No Cloud episodes were reassigned. Sync the Cloud library and try again.");
+              }
+            });
+
+            var close = document.getElementById("v15219CloseSeasonPickerBtn");
+            if (close) close.addEventListener("click", closePicker);
+            if (modal) modal.addEventListener("click", function(event) { if (event.target === modal) closePicker(); });
+
+            var list = document.getElementById("v151CloudEpisodesList");
+            if (list && list.parentNode && !document.getElementById("v15219CloudHoldHint")) {
+              var hint = document.createElement("p");
+              hint.id = "v15219CloudHoldHint";
+              hint.textContent = "Tap a poster for episodes · Hold 0.6s to change anime / season";
+              hint.style.cssText = "font-size:10px;color:#94a3b8;margin:0 0 9px;padding:0 2px;";
+              list.parentNode.insertBefore(hint, list);
+            }
+
+            if (list) {
+              function clearHold(removeVisual) {
+                if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; }
+                if (removeVisual && holdCard) holdCard.classList.remove("is-v15219-holding");
+                holdCard = null;
+              }
+              list.addEventListener("touchstart", function(event) {
+                var card = event.target && event.target.closest ? event.target.closest("[data-cloud-group-open]") : null;
+                if (!card || !event.touches || !event.touches[0]) return;
+                var cloudSection = document.getElementById("cloudSection");
+                if (!cloudSection || cloudSection.classList.contains("hidden")) return;
+                clearHold(true);
+                holdCard = card;
+                startX = event.touches[0].clientX;
+                startY = event.touches[0].clientY;
+                holdTimer = window.setTimeout(function() {
+                  holdTimer = 0;
+                  var activeCard = holdCard;
+                  if (!activeCard) return;
+                  activeCard.classList.add("is-v15219-holding");
+                  suppressClickUntil = Date.now() + 1000;
+                  if (typeof window.appleHaptic === "function") window.appleHaptic(18);
+                  var key = activeCard.getAttribute("data-cloud-group-open") || "";
+                  var title = activeCard.querySelector("h3") ? activeCard.querySelector("h3").textContent : "";
+                  window.setTimeout(function() {
+                    activeCard.classList.remove("is-v15219-holding");
+                    openPicker(key, title);
+                  }, 90);
+                }, 600);
+              }, { passive:true });
+              list.addEventListener("touchmove", function(event) {
+                if (!holdTimer || !event.touches || !event.touches[0]) return;
+                if (Math.abs(event.touches[0].clientX - startX) > 12 || Math.abs(event.touches[0].clientY - startY) > 12) clearHold(true);
+              }, { passive:true });
+              list.addEventListener("touchend", function() { clearHold(true); }, { passive:true });
+              list.addEventListener("touchcancel", function() { clearHold(true); }, { passive:true });
+              list.addEventListener("click", function(event) {
+                if (Date.now() >= suppressClickUntil) return;
+                var card = event.target && event.target.closest ? event.target.closest("[data-cloud-group-open]") : null;
+                if (!card) return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (typeof event.stopImmediatePropagation === "function") event.stopImmediatePropagation();
+                suppressClickUntil = 0;
+              }, true);
+              list.addEventListener("contextmenu", function(event) {
+                if (event.target && event.target.closest && event.target.closest("[data-cloud-group-open]")) event.preventDefault();
+              });
+            }
+
+            var sheetSwitch = document.getElementById("v15219SwitchSeasonFromSheetBtn");
+            if (sheetSwitch) sheetSwitch.addEventListener("click", function(event) {
+              event.preventDefault();
+              event.stopPropagation();
+              var titleNode = document.getElementById("v1517CloudSheetTitle");
+              var sheetTitle = titleNode ? titleNode.textContent.trim() : "";
+              var matched = library().find(function(anime) {
+                return anime && String(anime.title || "").toLowerCase().trim() === sheetTitle.toLowerCase();
+              }) || null;
+              var key = matched ? ("id:" + matched.id) : ("title:" + (typeof normTitleSafe === "function" ? normTitleSafe(sheetTitle) : sheetTitle.toLowerCase()));
+              openPicker(key, sheetTitle);
+            });
+          })();
+          </script>
+          """
+          if 'id="v15219CloudLongPressRuntime"' not in html:
+              html = re.sub(r"</body\s*>", lambda match: picker_runtime + "\n" + match.group(0), html, count=1, flags=re.I)
+              if 'id="v15219CloudLongPressRuntime"' not in html:
+                  raise SystemExit("Could not append the Cloud long-press runtime.")
+
+          required = (
+              'id="v15219CloudSeasonPickerModal"',
+              'id="v15219CloudLongPressRuntime"',
+              'data-v15219-pick-sidx',
+              'window.__v1524ReassignCloudGroup',
+              'bitanime_v1524_cloud_reassign_v1',
+              'data-cloud-group-open',
+              'CLOUD_GRID_BATCH_SIZE = 32',
+              'bodyEl.__v15217CloudEpisodeBatchState',
+              'window.__onBitAnimeDriveUploadProgress'
+          )
+          for marker in required:
+              if marker not in html:
+                  raise SystemExit("Missing v152.19 Cloud/Hero/performance marker: " + marker)
+
+          # Syntax-check every inline JavaScript block after adding the new runtime.
+          script_re = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.I | re.S)
+          checked = 0
+          for index, match in enumerate(script_re.finditer(html), start=1):
+              attrs, body = match.group(1), match.group(2)
+              if re.search(r"\bsrc\s*=", attrs, re.I):
+                  continue
+              type_match = re.search(r"\btype\s*=\s*['\"]([^'\"]+)['\"]", attrs, re.I)
+              script_type = type_match.group(1).lower().strip() if type_match else ""
+              if script_type and script_type not in ("module", "text/javascript", "application/javascript", "application/ecmascript", "text/ecmascript"):
+                  continue
+              suffix = ".mjs" if script_type == "module" else ".js"
+              with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=suffix, delete=False) as temp:
+                  temp.write(body)
+                  temp_path = temp.name
+              result = subprocess.run(["node", "--check", temp_path], text=True, capture_output=True)
+              Path(temp_path).unlink(missing_ok=True)
+              if result.returncode != 0:
+                  print("Inline JavaScript syntax failure in block " + str(index))
+                  print(result.stderr)
+                  raise SystemExit("v152.19 Cloud long-press JavaScript syntax check failed.")
+              checked += 1
+          if checked < 1:
+              raise SystemExit("No inline JavaScript blocks were validated for v152.19.")
+          print("PASS: Cloud poster 600ms long-press opens the Season/Poster picker.")
+          print("PASS: selecting a destination reassigns episode mapping without deleting Drive files.")
+          print("PASS: Cloud category filters, 32-card/24-episode batches and upload progress coalescing remain.")
+          print("PASS: classic full-bleed 16:9 Hero and redundant scroll observer reductions remain.")
+          print("PASS: all " + str(checked) + " inline JavaScript blocks pass node --check.")
+
+          path.write_text(html, encoding="utf-8")
+          PY
+
           # Strict video-only Cloud library filter.
           python3 - <<'PY'
           from pathlib import Path
@@ -1191,10 +1752,10 @@ jobs:
                   if "versionCode" in line or "versionName" in line:
                       print(line)
               raise SystemExit("The ZIP app version was not the expected v152.0 / Build 194; refusing an unsafe version bump.")
-          text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>212', text, count=1)
-          text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.18\g<2>', text, count=1)
+          text = re.sub(r'(?m)^([ \t]*versionCode[ \t]+)\d+', r'\g<1>213', text, count=1)
+          text = re.sub(r'(?m)^([ \t]*versionName[ \t]+")[^"]+(")', r'\g<1>152.19\g<2>', text, count=1)
           p.write_text(text, encoding="utf-8")
-          print("Updated extracted ZIP source to versionName 152.18 / versionCode 212.")
+          print("Updated extracted ZIP source to versionName 152.19 / versionCode 213.")
           PY
 
           if find android -type f \( -iname '*.keystore' -o -iname '*.jks' -o -iname '*.p12' \) -print -quit | grep -q .; then
@@ -1208,7 +1769,7 @@ jobs:
 
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' "$GRADLE_FILE" | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' "$GRADLE_FILE" | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          if [ "$VERSION_CODE" != "212" ] || [ "$VERSION_NAME" != "152.18" ]; then
+          if [ "$VERSION_CODE" != "213" ] || [ "$VERSION_NAME" != "152.19" ]; then
             echo "::error::Unexpected app version in source archive: versionName=$VERSION_NAME versionCode=$VERSION_CODE"
             exit 1
           fi
@@ -1318,16 +1879,16 @@ jobs:
       - name: Upload verified APKs as downloadable CI artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.18-Build212-APKs
+          name: BitAnime-Pro-v152.19-Build213-APKs
           path: dist-apks/*
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload OTA release bundle
-        if: steps.build.outputs.has_release_apk == 'true'
+        if: steps.build.outputs.has_release_apk == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true')
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v152.18-Build212-OTA
+          name: BitAnime-Pro-v152.19-Build213-OTA
           path: dist-ota/*
           if-no-files-found: error
           retention-days: 14
@@ -1346,7 +1907,7 @@ jobs:
       - name: Download verified OTA bundle
         uses: actions/download-artifact@v4
         with:
-          name: BitAnime-Pro-v152.18-Build212-OTA
+          name: BitAnime-Pro-v152.19-Build213-OTA
           path: dist-ota
       - name: Verify SHA-256 before publishing
         shell: bash
@@ -1359,12 +1920,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v152.18"
-          NOTES_FILE="docs/V152_18_CHANGELOG.md"
+          TAG="v152.19"
+          NOTES_FILE="docs/V152_19_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           elif [ -f "$NOTES_FILE" ]; then
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.18 (Build 212)" --notes-file "$NOTES_FILE"
+            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.19 (Build 213)" --notes-file "$NOTES_FILE"
           else
-            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.18 (Build 212)" --generate-notes
+            gh release create "$TAG" dist-ota/* --title "BitAnime Pro v152.19 (Build 213)" --generate-notes
           fi

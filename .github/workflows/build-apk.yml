@@ -1884,6 +1884,55 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Package complete source ZIP and feature requirements
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="dist-builder/BitAnime-Pro-Full-Builder-Package-v152.19"
+          mkdir -p "$ROOT/source" "$ROOT/build" "$ROOT/docs" "$ROOT/.github/workflows"
+          cp BitAnime_Pro_v152_0_GitHub_APK_Complete.zip "$ROOT/source/BitAnime_Pro_v152_0_GitHub_APK_Complete.zip"
+          cp .github/workflows/build-apk.yml "$ROOT/.github/workflows/build-apk.yml"
+          cp README.md "$ROOT/README.md"
+          cp docs/BITANIME_FEATURE_REQUIREMENTS.md "$ROOT/docs/BITANIME_FEATURE_REQUIREMENTS.md"
+          cp docs/V152_19_CHANGELOG.md "$ROOT/docs/V152_19_CHANGELOG.md"
+          cp dist-apks/BitAnime-Pro-v152.19-Release-Signed.apk "$ROOT/build/BitAnime-Pro-v152.19-Release-Signed.apk"
+          cat > "$ROOT/START-HERE.txt" <<'EOF'
+          BITANIME PRO - COMPLETE BUILDER PACKAGE
+
+          1. The original, unchanged Android project archive is in:
+             source/BitAnime_Pro_v152_0_GitHub_APK_Complete.zip
+
+          2. Read the complete feature/build requirements:
+             docs/BITANIME_FEATURE_REQUIREMENTS.md
+
+          3. Read the current v152.19 feature notes:
+             docs/V152_19_CHANGELOG.md
+
+          4. The GitHub Actions workflow used for the build is:
+             .github/workflows/build-apk.yml
+
+          5. A signed APK built from this source and workflow is in:
+             build/BitAnime-Pro-v152.19-Release-Signed.apk
+
+          IMPORTANT:
+          - The source ZIP is included unchanged.
+          - The CI workflow applies the documented app patches during build.
+          - No keystore, signing password, OAuth secret, or GitHub Secret is included.
+          - Do not replace the existing app signing key or clear app data during updates.
+          - This package does not change or publish the in-app OTA updater.
+          EOF
+          (cd dist-builder && zip -qr BitAnime-Pro-Full-Builder-Package-v152.19.zip BitAnime-Pro-Full-Builder-Package-v152.19)
+          test -s dist-builder/BitAnime-Pro-Full-Builder-Package-v152.19.zip
+          sha256sum dist-builder/BitAnime-Pro-Full-Builder-Package-v152.19.zip
+
+      - name: Upload complete source and feature package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitAnime-Pro-v152.19-Full-Builder-Package
+          path: dist-builder/BitAnime-Pro-Full-Builder-Package-v152.19.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload OTA release bundle
         if: steps.build.outputs.has_release_apk == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true')
         uses: actions/upload-artifact@v4

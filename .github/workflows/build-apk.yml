@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v153.1 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v153.2 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v153.1 (Build 215) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v153.2 (Build 216) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v153.1 (Build 215)
+          # 1. VERSION BUMP -> v153.2 (Build 216)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 215', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "153.1"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 216', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "153.2"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -173,6 +173,48 @@ jobs:
           )
           if old_dpe in ma:
               ma = ma.replace(old_dpe, new_dpe, 1)
+
+          # v153.2: Permanent mobile storage deletion for offline downloaded videos
+          if "deleteLocalVaultFile(" not in ma:
+              old_ddf = (
+                  '        @JavascriptInterface\n'
+                  '        public boolean driveDeleteFile(String driveFileId, String label) {\n'
+                  '            if (driveManager == null || driveFileId == null || driveFileId.trim().isEmpty()) return false;\n'
+                  '            driveManager.deleteDriveFileAsync(driveFileId, label != null ? label : "Cloud Episode");\n'
+                  '            return true;\n'
+                  '        }'
+              )
+              new_ddf = (
+                  old_ddf + '\n\n'
+                  '        @JavascriptInterface\n'
+                  '        public boolean deleteLocalVaultFile(String localPath) {\n'
+                  '            if (localPath == null || localPath.trim().isEmpty()) return false;\n'
+                  '            try {\n'
+                  '                File target = new File(localPath.trim());\n'
+                  '                String canonicalTarget = target.getCanonicalPath();\n'
+                  '                String filesRoot = getFilesDir().getCanonicalPath();\n'
+                  '                String cacheRoot = getCacheDir().getCanonicalPath();\n'
+                  '                if (!canonicalTarget.startsWith(filesRoot) && !canonicalTarget.startsWith(cacheRoot)) return false;\n'
+                  '                boolean deleted = !target.exists() || target.delete();\n'
+                  '                try {\n'
+                  '                    File partF = new File(canonicalTarget + ".part");\n'
+                  '                    if (partF.exists()) partF.delete();\n'
+                  '                    int dotIdx = canonicalTarget.lastIndexOf(".");\n'
+                  '                    if (dotIdx > 0) {\n'
+                  '                        File metaF = new File(canonicalTarget.substring(0, dotIdx) + ".meta.json");\n'
+                  '                        if (metaF.exists()) metaF.delete();\n'
+                  '                    }\n'
+                  '                } catch (Exception ignored) {}\n'
+                  '                return deleted;\n'
+                  '            } catch (Exception e) {\n'
+                  '                return false;\n'
+                  '            }\n'
+                  '        }'
+              )
+              assert old_ddf in ma, "old_ddf not found in MainActivity.java"
+              ma = ma.replace(old_ddf, new_ddf, 1)
+              print("Patched MainActivity.java: added permanent deleteLocalVaultFile() for offline storage cleanup!")
+
           ma_p.write_text(ma, encoding="utf-8")
 
           # =====================================================================
@@ -264,6 +306,147 @@ jobs:
                   "exoPlayer = new ExoPlayer.Builder(activity).setLoadControl(buildFastLoadControl()).build();",
                   1
               )
+
+          # v153.2 BITANIMEHYBRIDPLAYER.JAVA:
+          if "gestureBlockUntilMs" not in hp:
+              hp = hp.replace(
+                  "private long gestureSeekBasePos = 0L;",
+                  "private long gestureSeekBasePos = 0L;\n    private long gestureBlockUntilMs = 0L;",
+                  1
+              )
+              hp = hp.replace(
+                  "    public void onConfigurationChanged(Configuration newConfig) {",
+                  "    public void onConfigurationChanged(Configuration newConfig) {\n        gestureBlockUntilMs = System.currentTimeMillis() + 750L;",
+                  1
+              )
+              hp = hp.replace(
+                  "    private void applyViewMode(int target) {\n        viewMode = target;",
+                  "    private void applyViewMode(int target) {\n        viewMode = target;\n        gestureBlockUntilMs = System.currentTimeMillis() + 750L;",
+                  1
+              )
+
+          old_touch_move = """            } else if (action == MotionEvent.ACTION_MOVE && !locked && !isScaling && !isLongPress2x && event.getPointerCount() == 1) {
+                          float dx = event.getX() - gestureStartX;
+                          float dy = gestureStartY - event.getY(); // positive = swipe UP
+
+                          if (gestureMode == 0 && (Math.abs(dx) > dp(14) || Math.abs(dy) > dp(14))) {
+                              if (Math.abs(dx) > Math.abs(dy) * 1.25f) {"""
+
+          new_touch_move = """            } else if (action == MotionEvent.ACTION_MOVE && !locked && !isScaling && !isLongPress2x && event.getPointerCount() == 1) {
+                          if (System.currentTimeMillis() < gestureBlockUntilMs) return true;
+                          if (gestureStartY < dp(56) || gestureStartY > (h - dp(56)) || gestureStartX < dp(28) || gestureStartX > (w - dp(28))) {
+                              return true;
+                          }
+                          float dx = event.getX() - gestureStartX;
+                          float dy = gestureStartY - event.getY(); // positive = swipe UP
+
+                          if (gestureMode == 0 && (Math.abs(dx) > dp(24) || Math.abs(dy) > dp(24))) {
+                              if (Math.abs(dx) > Math.abs(dy) * 1.45f) {"""
+          assert old_touch_move in hp, "old_touch_move not found in BitAnimeHybridPlayer.java"
+          hp = hp.replace(old_touch_move, new_touch_move, 1)
+
+          old_loading_pill = """        loadingPillBox = new LinearLayout(activity);
+                  loadingPillBox.setOrientation(LinearLayout.HORIZONTAL);
+                  loadingPillBox.setGravity(Gravity.CENTER_VERTICAL);
+                  loadingPillBox.setPadding(dp(14), dp(9), dp(16), dp(9));
+                  loadingPillBox.setBackground(roundBg(Color.parseColor("#D60b0d14"), Color.parseColor("#35ffffff"), 22));
+                  loadingPillBox.setVisibility(View.GONE);
+
+                  loadingSpinner = new ProgressBar(activity);
+                  loadingSpinner.setIndeterminateTintList(ColorStateList.valueOf(Color.parseColor("#38BDF8")));
+                  loadingPillBox.addView(loadingSpinner, new LinearLayout.LayoutParams(dp(22), dp(22)));
+
+                  loadingPillText = new TextView(activity);
+                  loadingPillText.setText("  Loading...");
+                  loadingPillText.setTextColor(Color.WHITE);
+                  loadingPillText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                  loadingPillText.setTypeface(Typeface.DEFAULT_BOLD);
+                  loadingPillBox.addView(loadingPillText);"""
+
+          new_loading_pill = """        loadingPillBox = new LinearLayout(activity);
+                  loadingPillBox.setOrientation(LinearLayout.HORIZONTAL);
+                  loadingPillBox.setGravity(Gravity.CENTER);
+                  loadingPillBox.setPadding(0, 0, 0, 0);
+                  loadingPillBox.setBackground(null);
+                  loadingPillBox.setVisibility(View.GONE);
+
+                  loadingSpinner = new ProgressBar(activity);
+                  loadingSpinner.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
+                  loadingPillBox.addView(loadingSpinner, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+                  loadingPillText = new TextView(activity);
+                  loadingPillText.setVisibility(View.GONE);
+                  loadingPillBox.addView(loadingPillText);"""
+          assert old_loading_pill in hp, "old_loading_pill not found in BitAnimeHybridPlayer.java"
+          hp = hp.replace(old_loading_pill, new_loading_pill, 1)
+
+          old_set_loading = """    private void setLoadingState(boolean visible, String msg) {
+                  if (loadingPillBox != null) {
+                      loadingPillBox.setVisibility(visible ? View.VISIBLE : View.GONE);
+                  }
+                  if (loadingPillText != null && msg != null) {
+                      loadingPillText.setText("  " + msg);
+                  }
+              }"""
+
+          new_set_loading = """    private void setLoadingState(boolean visible, String msg) {
+                  if (loadingPillBox != null) {
+                      loadingPillBox.setVisibility(visible ? View.VISIBLE : View.GONE);
+                  }
+                  if (loadingPillText != null) {
+                      loadingPillText.setVisibility(View.GONE);
+                  }
+                  if (portraitPlayBtn != null) {
+                      portraitPlayBtn.setVisibility(visible ? View.INVISIBLE : View.VISIBLE);
+                  }
+              }"""
+          assert old_set_loading in hp, "old_set_loading not found in BitAnimeHybridPlayer.java"
+          hp = hp.replace(old_set_loading, new_set_loading, 1)
+
+          old_compact_btns = """        compactEqIcon = makeMxCircleBtn(R.drawable.ic_mx_eq, 42, 10, v -> showEqualizerDialog());
+                  mxCompactToolsRow.addView(compactEqIcon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+                  compactSpeedBadge = new TextView(activity);
+                  compactSpeedBadge.setText("1X");
+                  compactSpeedBadge.setTextColor(Color.WHITE);
+                  compactSpeedBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                  compactSpeedBadge.setTypeface(Typeface.DEFAULT_BOLD);
+                  compactSpeedBadge.setGravity(Gravity.CENTER);
+                  compactSpeedBadge.setBackground(roundBg(Color.parseColor("#C42B2D31"), 0, 21));
+                  attachPremiumTouch(compactSpeedBadge, v -> { scheduleAutoHide(); showSpeedDialog(); });
+                  mxCompactToolsRow.addView(compactSpeedBadge, cGap);
+
+                  ImageView compactShotBtn = makeMxCircleBtn(R.drawable.ic_mx_screenshot, 42, 10, v -> captureScreenshotToGallery());
+                  mxCompactToolsRow.addView(compactShotBtn, cGap);
+
+                  compactBgPlayIcon = makeMxCircleBtn(R.drawable.ic_mx_bgplay, 42, 10, v -> toggleBackgroundPlay());
+                  mxCompactToolsRow.addView(compactBgPlayIcon, cGap);
+
+                  ImageView compactRotBtn = makeMxCircleBtn(R.drawable.ic_mx_rotate, 42, 9, v -> toggleOrientationInFullscreen());
+                  mxCompactToolsRow.addView(compactRotBtn, cGap);"""
+
+          new_compact_btns = """        mxCompactToolsRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                  compactEqIcon = makeMxCircleBtn(R.drawable.ic_mx_eq, 42, 10, v -> showEqualizerDialog());
+                  compactEqIcon.setVisibility(View.GONE);
+                  compactSpeedBadge = new TextView(activity);
+                  compactSpeedBadge.setVisibility(View.GONE);
+                  compactBgPlayIcon = makeMxCircleBtn(R.drawable.ic_mx_bgplay, 42, 10, v -> toggleBackgroundPlay());
+                  compactBgPlayIcon.setVisibility(View.GONE);"""
+          assert old_compact_btns in hp, "old_compact_btns not found in BitAnimeHybridPlayer.java"
+          hp = hp.replace(old_compact_btns, new_compact_btns, 1)
+
+          old_tools_add = """        toolsWrapper.addView(mxCompactToolsRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                  toolsWrapper.addView(mxToolsCollapseBtn, tBtnLp);
+                  toolsWrapper.addView(mxQuickToolsScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));"""
+
+          new_tools_add = """        toolsWrapper.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                  toolsWrapper.addView(mxQuickToolsScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                  toolsWrapper.addView(mxCompactToolsRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                  toolsWrapper.addView(mxToolsCollapseBtn, tBtnLp);"""
+          assert old_tools_add in hp, "old_tools_add not found in BitAnimeHybridPlayer.java"
+          hp = hp.replace(old_tools_add, new_tools_add, 1)
+          print("Patched BitAnimeHybridPlayer.java: MX-Player smooth edge-safe gestures + single right '>' toggle + YouTube spinner!")
+
           hp_p.write_text(hp, encoding="utf-8")
 
           # =====================================================================
@@ -414,7 +597,7 @@ jobs:
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
           # =====================================================================
-          # v153.1 PROVEN v152.0 `drive.file` OAUTH (UNCHANGED SCOPE — ZERO DISCONNECT / ZERO WHITE SCREEN!)
+          # v153.2 PROVEN v152.0 `drive.file` OAUTH (UNCHANGED SCOPE — ZERO DISCONNECT / ZERO WHITE SCREEN!)
           # + EXPANDED VIDEO-ONLY FILTER + 3-STEP PERMANENT CLOUD DELETE + SILENT SESSION REFRESH
           # =====================================================================
           dm = dm.replace(
@@ -560,7 +743,7 @@ jobs:
           print("Patched BitAnimeDriveManager.java: Restored EXACT v152.0 drive.file OAuth + silentSignIn + video-only filter + 3-step Permanent Delete!")
 
           # =====================================================================
-          # v153.1 PARALLEL 4-THREAD CHUNKED DOWNLOADER + RESUME SUPPORT (.part)
+          # v153.2 PARALLEL 4-THREAD CHUNKED DOWNLOADER + RESUME SUPPORT (.part)
           # =====================================================================
           for imp_line in [
               "import java.io.RandomAccessFile;",
@@ -575,7 +758,7 @@ jobs:
                   "    private final ExecutorService streamPrepPool = Executors.newCachedThreadPool();",
                   "    private final ExecutorService streamPrepPool = Executors.newCachedThreadPool();\n"
                   "    private final ExecutorService downloadPool = Executors.newFixedThreadPool(3);\n"
-                  "    private final ExecutorService chunkDlPool = Executors.newFixedThreadPool(8);",
+                  "    private final ExecutorService chunkDlPool = Executors.newFixedThreadPool(12);",
                   1
               )
               dm = dm.replace(
@@ -644,8 +827,8 @@ jobs:
                           File finalFile = new File(vaultDir, safeKey + ext);
 
                           // Use 4 parallel HTTP Range connections for files >= 8 MiB with known length (with full per-chunk resume!)
-                          if (totalBytes >= 8L * 1024L * 1024L) {
-                              final int NUM_PARTS = 4;
+                          if (totalBytes >= 6L * 1024L * 1024L) {
+                              final int NUM_PARTS = 6;
                               final long fTotal = totalBytes;
                               final long partSize = (fTotal + NUM_PARTS - 1) / NUM_PARTS;
                               final long[] offsets = new long[NUM_PARTS];
@@ -716,10 +899,10 @@ jobs:
                                                   if (code != 200 && code != 206) {
                                                       throw new Exception("Range HTTP " + code);
                                                   }
-                                                  try (InputStream is = new BufferedInputStream(c.getInputStream(), 131072);
+                                                  try (InputStream is = new BufferedInputStream(c.getInputStream(), 262144);
                                                        RandomAccessFile raf = new RandomAccessFile(fPartFile, "rw")) {
                                                       raf.seek(curPos);
-                                                      byte[] buf = new byte[131072];
+                                                      byte[] buf = new byte[262144];
                                                       int r;
                                                       while ((r = is.read(buf)) != -1) {
                                                           if (cancelledDownloadIds.contains(cleanId) || workerErr.get() != null) {
@@ -896,16 +1079,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v153.1 (Build 215)
+          # 6a. Version bump -> v153.2 (Build 216)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v153.1 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v153.1"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v153.1 · Build 215"),
-              (">v152.0</span>", ">v153.1</span>"),
-              (">v152.0 (194)</span>", ">v153.1 (215)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v153.1 (215)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v153.1 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v153.1 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v153.2 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v153.2"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v153.2 · Build 216"),
+              (">v152.0</span>", ">v153.2</span>"),
+              (">v152.0 (194)</span>", ">v153.2 (216)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v153.2 (216)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v153.2 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v153.2 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -943,7 +1126,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v153.1: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v153.2: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -964,7 +1147,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v153.1 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v153.2 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -1874,7 +2057,7 @@ jobs:
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v153.1 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v153.2 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -2185,9 +2368,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v153.1 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v153.2 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v153.1 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v153.2 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -2809,7 +2992,7 @@ jobs:
           )
 
           # =====================================================================
-          # v153.1 HTML/JS FIXES:
+          # v153.2 HTML/JS FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN CLOUD
           # 2. BULLETPROOF PERMANENT CLOUD DELETE UI + PERSISTENT HIDDEN IDS
           # =====================================================================
@@ -2823,7 +3006,7 @@ jobs:
                   return true;
                 }"""
 
-          # CRITICAL FIX (v153.1): Declare V1529 filter Sets AT THE VERY TOP of bootV151MasterUpgrade()
+          # CRITICAL FIX (v153.2): Declare V1529 filter Sets AT THE VERY TOP of bootV151MasterUpgrade()
           # BEFORE `cloudEpisodes = cloudEpisodes.map(...).filter(isValidCloudVideoRecord)` runs on 2nd launch!
           html = html.replace(
               '      const CLOUD_STORE_KEY = "bitanime_v151_cloud_episodes_v1";',
@@ -3018,13 +3201,13 @@ jobs:
 
 
           # =====================================================================
-          # v153.1 COMPLETE 22-POINT UI, UX, CLOUD SYNC & ZERO-LAG PERFORMANCE PATCH
+          # v153.2 COMPLETE 22-POINT UI, UX, CLOUD SYNC & ZERO-LAG PERFORMANCE PATCH
           # =====================================================================
 
           # A. TOP BAR (#10): Remove Notification Bell icon -> Replace with Search icon button!
           old_notif_bell = """          <!-- v151.7 Daily Release Notification Bell (Today & Yesterday Auto-Pruning) -->
                     <button id="topNotifBellBtn" type="button" title="Daily Releases & Hindi Dub Notifications (Today & Yesterday)" aria-label="Notifications" class="relative h-8 w-8 rounded-full liquid-pill-surface flex items-center justify-center text-white active:scale-95 transition">"""
-          new_top_search_btn = """          <!-- v153.1 Top Header Search Button (Replaces Notification Bell) -->
+          new_top_search_btn = """          <!-- v153.2 Top Header Search Button (Replaces Notification Bell) -->
                     <button id="v153TopSearchBtn" type="button" title="Search Anime & Watch Order" aria-label="Search" class="relative h-8 w-8 rounded-full flex items-center justify-center text-white active:scale-95 transition" style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.16);">
                       <svg class="w-4 h-4 text-slate-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="11" cy="11" r="7.5"/>
@@ -3171,7 +3354,7 @@ jobs:
           # E. SEASONAL RELEASES (#5): Auto-include next year (e.g. 2027) dynamically + Winter/Spring/Summer/Fall upcoming + "Not Found" empty state!
           html = html.replace(
               '        // v150.4: Strictly up to the current/recent year (no future years cluttering the year picker!)\n        const maxY = curNow.year;',
-              '        // v153.1: Automatically include current year + upcoming year (e.g., 2027) so future seasons work seamlessly!\n        const maxY = curNow.year + 1;',
+              '        // v153.2: Automatically include current year + upcoming year (e.g., 2027) so future seasons work seamlessly!\n        const maxY = curNow.year + 1;',
               1
           )
           html = html.replace(
@@ -3363,7 +3546,7 @@ jobs:
           html, n_pk = picker_re.subn(new_picker_modal, html, count=1)
           assert n_pk == 1, "v1523SeasonPickerGrid modal regex did not match!"
 
-          # L. INJECT v153.1 PERFORMANCE & ZERO-LAG CATEGORY FILTER CSS + RUNTIME HOOKS
+          # L. INJECT v153.2 PERFORMANCE & ZERO-LAG CATEGORY FILTER CSS + RUNTIME HOOKS
           v1530_addon = """
             <style id="v1530ZeroLagAndVisualCss">
               /* 1. REMOVE NOTIFICATION POPOVER & TOP BAR CLEANUP */
@@ -3581,13 +3764,219 @@ jobs:
 
           if "v1530ZeroLagAndVisualCss" not in html:
               html = html.replace("</body>", v1530_addon, 1)
-          print("Applied v153.1 22-point Home, Search, Watch Order, Permanent Cloud Poster Sync & Zero-Lag patch!")
+          print("Applied v153.2 22-point Home, Search, Watch Order, Permanent Cloud Poster Sync & Zero-Lag patch!")
 
           html = html.replace(
               'b.driveBackupUserSync(JSON.stringify(payload), "BITANIME CLOUD");\n      } catch (_) {}\n    }',
               'b.driveBackupUserSync(JSON.stringify(payload), "BITANIME CLOUD");\n      } catch (_) {}\n    }\n    window.__v153BackupUserSyncNow = backupUserSyncToDriveNow;',
               1
           )
+
+          # =====================================================================
+          # v153.2 TARGETED FIXES IN INDEX.HTML
+          # =====================================================================
+
+          # FIX 1: Trending Now click MUST read from sorted `window._v1532RenderedTrendingItems`!
+          html = html.replace(
+              '      strip.innerHTML = rtItems.slice(0, 12).map((item, idx) => {',
+              '      window._v1532RenderedTrendingItems = rtItems.slice(0, 12);\n      strip.innerHTML = window._v1532RenderedTrendingItems.map((item, idx) => {',
+              1
+          )
+          html = html.replace(
+              'const pool = (Array.isArray(window._v37LiveTrending) && window._v37LiveTrending.length) ? window._v37LiveTrending : HERO_SLIDES;',
+              'const pool = (Array.isArray(window._v1532RenderedTrendingItems) && window._v1532RenderedTrendingItems.length) ? window._v1532RenderedTrendingItems : ((Array.isArray(window._v37LiveTrending) && window._v37LiveTrending.length) ? window._v37LiveTrending : HERO_SLIDES);',
+              1
+          )
+
+          # FIX 2: Strictly hide #libraryToolbar and #customPlaylistsSection on HOME (show #libraryToolbar ONLY on WATCHING / My List!)
+          html = html.replace('toggleEl("libraryToolbar", showCatalog);', 'toggleEl("libraryToolbar", isWatching);', 1)
+          html = html.replace('toggleEl("customPlaylistsSection", showCatalog);', 'toggleEl("customPlaylistsSection", false);', 1)
+
+          # FIX 4a: Clean Cloud Season Picker UI — ONLY clicked anime's own season posters + Reset to Default + Preview/Confirm (NO Search box, NO other anime chips!)
+          html = html.replace(
+              '<input id="v1524SeasonPickerSearch" type="text" placeholder="Search anime poster..." style="flex:1;min-width:0;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;font-size:12px;" />',
+              '<span style="flex:1;min-width:0;font-size:11.5px;font-weight:700;color:#94A3B8;">Tap a season poster below to switch permanently</span>',
+              1
+          )
+          html = html.replace(
+              '<div id="v153MultiSelectBar" style="padding:2px 14px 6px;display:flex;align-items:center;gap:6px;overflow-x:auto;" class="no-scrollbar"></div>',
+              '<div id="v153MultiSelectBar" style="display:none !important;"></div>',
+              1
+          )
+
+          # FIX 4b: Permanent Cloud Season Reassignment across restarts (save seasonName + seasonYear + match reliably after Watch Order hydration!)
+          html = html.replace(
+              '                      sTag: targetSTag\n                    };',
+              '                      sTag: targetSTag,\n                      seasonName: targetSTag,\n                      seasonYear: String(targetSeason?.year || "")\n                    };',
+              1
+          )
+          html = html.replace(
+              'ovMap["g:id:" + targetAnime.id] = { seasonIdx: safeSIdx, animeId: targetAnime.id, animeTitle: targetAnime.title };',
+              'ovMap["g:id:" + targetAnime.id] = { seasonIdx: safeSIdx, animeId: targetAnime.id, animeTitle: targetAnime.title, seasonName: targetSTag, seasonYear: String(targetSeason?.year || ""), updatedAt: Date.now() };',
+              1
+          )
+
+          old_rso_hit = """            if (_hit && _hit.seasonIdx !== undefined && _hit.seasonIdx !== null) {
+                        const hi = Number(_hit.seasonIdx);
+                        if (isFinite(hi) && hi >= 0 && hi < seasons.length) return hi;
+                      }"""
+          new_rso_hit = """            if (_hit && (_hit.seasonIdx !== undefined || _hit.seasonName)) {
+                        const hi = Number(_hit.seasonIdx);
+                        if (isFinite(hi) && hi >= 0 && hi < seasons.length) {
+                          if (!_hit.seasonName || normTitleSafe(seasons[hi]?.name || "") === normTitleSafe(_hit.seasonName)) return hi;
+                        }
+                        if (_hit.seasonName) {
+                          const sn = normTitleSafe(_hit.seasonName);
+                          const byName = seasons.findIndex(s => s && normTitleSafe(s.name || "") === sn && (!_hit.seasonYear || String(s.year || "") === String(_hit.seasonYear)));
+                          if (byName >= 0) return byName;
+                          const byNameOnly = seasons.findIndex(s => s && normTitleSafe(s.name || "") === sn);
+                          if (byNameOnly >= 0) return byNameOnly;
+                        }
+                        if (isFinite(hi) && hi >= 0 && hi < seasons.length) return hi;
+                      }"""
+          assert old_rso_hit in html, "old_rso_hit not found in index.html"
+          html = html.replace(old_rso_hit, new_rso_hit, 1)
+
+          old_oad_prebaked = """      if (!anime._prebakedLocked) applyPrebakedWatchOrderInstant(anime);
+                refreshDetailModalUI();"""
+          new_oad_prebaked = """      if (!anime._prebakedLocked) applyPrebakedWatchOrderInstant(anime);
+                try {
+                  const _ovm = JSON.parse(localStorage.getItem("bitanime_v1524_cloud_reassign_v1") || "{}") || {};
+                  const _gh = _ovm["g:id:" + anime.id];
+                  if (_gh && Array.isArray(anime.seasons) && anime.seasons.length) {
+                    let targetIdx = Number(_gh.seasonIdx);
+                    if (_gh.seasonName) {
+                      const sn = String(_gh.seasonName).toLowerCase().trim();
+                      const foundByName = anime.seasons.findIndex(s => s && String(s.name || "").toLowerCase().trim() === sn);
+                      if (foundByName >= 0) targetIdx = foundByName;
+                    }
+                    if (isFinite(targetIdx) && targetIdx >= 0 && targetIdx < anime.seasons.length) {
+                      anime.activeSeasonIndex = targetIdx;
+                    }
+                  }
+                } catch (_) {}
+                refreshDetailModalUI();"""
+          assert old_oad_prebaked in html, "old_oad_prebaked not found in index.html"
+          html = html.replace(old_oad_prebaked, new_oad_prebaked, 1)
+
+          # FIX 5: Remove per-tile `↓` download icon inside episode grid (Download button lives ONLY below video player!)
+          html = html.replace(
+              '${hasCloudEp && !isDlEp ? `<button type="button" data-ep-cloud-dl="${ep}" title="Download Offline Copy" class="v1514-ep-dl-btn">↓</button>` : ""}',
+              '',
+              1
+          )
+
+          # FIX 8: Pull-to-refresh — remove `✓` checkmark after refresh!
+          html = html.replace('if (ptrText) ptrText.textContent = "✓ Refreshed";', 'if (ptrText) ptrText.textContent = "Updated";', 1)
+          html = html.replace('if (typeof showToast === "function") showToast("Refreshed ✓");', '/* smooth refresh without tick toast */', 1)
+
+          # FIX 9: Below-video `Watched` button (`#v116ChipWatched`) automatically marks/unticks episode in Tick Mode & watchedEpisodes!
+          old_watched_click = """        document.getElementById("v116ChipWatched")?.addEventListener("click", () => {
+                    const btn = document.getElementById("v116ChipWatched");
+                    const curAnime = (typeof animeList !== "undefined" && typeof currentDetailAnimeId !== "undefined")
+                      ? animeList.find(a => String(a.id) === String(currentDetailAnimeId))
+                      : null;
+                    const ep = (typeof currentPlayingContext !== "undefined" && currentPlayingContext?.episodeNum) ? currentPlayingContext.episodeNum : 1;
+                    if (curAnime && typeof toggleEpisodeWatched === "function") {
+                      toggleEpisodeWatched(curAnime.id, ep);
+                    } else {
+                      document.querySelector("#episodeListContainer .ep-orb.is-playing .ep-orb-tick-btn")?.click();
+                    }
+                    if (btn) btn.classList.toggle("is-active");
+                  });"""
+
+          new_watched_click = """        document.getElementById("v116ChipWatched")?.addEventListener("click", () => {
+                    const btn = document.getElementById("v116ChipWatched");
+                    const curAnime = (typeof animeList !== "undefined" && typeof currentDetailAnimeId !== "undefined")
+                      ? animeList.find(a => String(a.id) === String(currentDetailAnimeId))
+                      : null;
+                    const ep = Math.max(1, Number((typeof currentPlayingContext !== "undefined" && (currentPlayingContext?.epNum || currentPlayingContext?.episodeNum)) || window._selectedEpNum || 1));
+                    if (curAnime && Array.isArray(curAnime.seasons)) {
+                      const sIdx = Math.max(0, Math.min(curAnime.seasons.length - 1, Number((typeof currentPlayingContext !== "undefined" ? currentPlayingContext?.seasonIdx : curAnime.activeSeasonIndex) ?? curAnime.activeSeasonIndex ?? 0)));
+                      const secObj = curAnime.seasons[sIdx];
+                      if (secObj) {
+                        if (!Array.isArray(secObj.watchedEpisodes)) secObj.watchedEpisodes = [];
+                        const pos = secObj.watchedEpisodes.indexOf(ep);
+                        const nowWatched = pos === -1;
+                        if (nowWatched) secObj.watchedEpisodes.push(ep);
+                        else secObj.watchedEpisodes.splice(pos, 1);
+                        secObj.watchedEpisodes.sort((a, b) => a - b);
+                        if (btn) btn.classList.toggle("is-active", nowWatched);
+                        if (typeof saveState === "function") saveState();
+                        if (typeof refreshDetailModalUI === "function") refreshDetailModalUI();
+                        if (typeof updateNavBadges === "function") updateNavBadges();
+                        if (typeof showToast === "function") showToast(nowWatched ? `EP ${ep} marked Watched` : `EP ${ep} unmarked`);
+                        return;
+                      }
+                    }
+                    if (btn) btn.classList.toggle("is-active");
+                  });"""
+          assert old_watched_click in html, "old_watched_click not found in index.html"
+          html = html.replace(old_watched_click, new_watched_click, 1)
+
+          # FIX 10: Permanent mobile storage deletion inside deleteDownloadedEpisode(key)!
+          old_del_dl_vault = '        if (typeof deleteVideoFromVault === "function") await deleteVideoFromVault(key).catch(() => {});'
+          new_del_dl_vault = (
+              '        try {\n'
+              '          const _bDel = (window.BitAnimeAndroid || window.BitAnimeDrive);\n'
+              '          const _lPath = String(item.localPath || item.nativeUri || "").trim();\n'
+              '          if (_bDel && _lPath && typeof _bDel.deleteLocalVaultFile === "function") _bDel.deleteLocalVaultFile(_lPath);\n'
+              '        } catch (_) {}\n'
+              '        if (typeof deleteVideoFromVault === "function") await deleteVideoFromVault(key).catch(() => {});'
+          )
+          assert old_del_dl_vault in html, "old_del_dl_vault not found in index.html"
+          html = html.replace(old_del_dl_vault, new_del_dl_vault, 1)
+
+          # FIX 3 + FIX 2 + FIX 5 CSS: BitChord-style smooth floating dock + strict Home toolbar hide + zero per-tile download icon
+          v1532_extra_css = """
+            <style id="v1532BitChordDockAndPolishCss">
+              body:not(.watching-view-pad) #libraryToolbar,
+              #customPlaylistsSection,
+              .v1514-ep-dl-btn,
+              [data-ep-cloud-dl] {
+                display: none !important;
+              }
+
+              html.v99 .liquid-glass-dock-shell.v150-unified-dock-shell,
+              .liquid-glass-dock-shell.v150-unified-dock-shell {
+                left: 10px !important;
+                right: 10px !important;
+                bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
+                max-width: 444px !important;
+              }
+              html.v99 .liquid-glass-dock.v150-unified-dock,
+              .liquid-glass-dock.v150-unified-dock {
+                height: 60px !important;
+                padding: 5px !important;
+                border-radius: 26px !important;
+                background: rgba(15, 17, 25, 0.90) !important;
+                border: 1px solid rgba(255, 255, 255, 0.12) !important;
+                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62) !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+              }
+              html.v99 .v150-unified-dock .liquid-active-pill,
+              .v150-unified-dock .liquid-active-pill {
+                top: 5px !important;
+                bottom: 5px !important;
+                border-radius: 20px !important;
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.08) 100%) !important;
+                border: 1px solid rgba(255, 255, 255, 0.22) !important;
+                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px rgba(0, 0, 0, 0.35) !important;
+              }
+              #pullToRefreshPill {
+                transition: opacity 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+              }
+            </style>
+          </body>"""
+          if "v1532BitChordDockAndPolishCss" not in html:
+              html = html.replace("</body>", v1532_extra_css, 1)
+
+          html = html.replace("const k = spring.dragging ? 520 : 340;", "const k = spring.dragging ? 540 : 420;", 1)
+          html = html.replace("const d = spring.dragging ? 38 : 29;", "const d = spring.dragging ? 40 : 34;", 1)
+          html = html.replace("animeList.length >= 340", "animeList.length >= 1000", 1)
+          print("Applied ALL v153.2 fixes in index.html!")
+
           html_p.write_text(html, encoding="utf-8")
 
           # =====================================================================
@@ -3605,7 +3994,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v153.1 (Build 215)!")
+          print("Successfully upgraded source tree to BitAnime Pro v153.2 (Build 216)!")
           PY
 
           test -s android/app/build.gradle
@@ -3625,6 +4014,10 @@ jobs:
           grep -Fq 'v153TopSearchBtn' android/app/src/main/assets/public/index.html
           grep -Fq 'v1530ZeroLagAndVisualCss' android/app/src/main/assets/public/index.html
           grep -Fq 'saveDownloadResumeMetaSafe' android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java
+          grep -Fq 'deleteLocalVaultFile' android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          grep -Fq 'gestureBlockUntilMs' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
+          grep -Fq '_v1532RenderedTrendingItems' android/app/src/main/assets/public/index.html
+          grep -Fq 'v1532BitChordDockAndPolishCss' android/app/src/main/assets/public/index.html
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
@@ -3796,7 +4189,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v153.1 (Build 215): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v153.2 (Build 216): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -3860,7 +4253,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V153_1_CHANGELOG.md"
+          NOTES_FILE="docs/V153_2_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

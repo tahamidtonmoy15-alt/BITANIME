@@ -2,7 +2,7 @@
 
 ## Smooth scrolling and navigation fixes
 
-- Changed bottom-dock navigation to render only the selected destination, avoiding unnecessary Home, Weekly and Downloads section rebuilds.
+- Preserved the existing lazy per-tab navigation renderer and removed extra work that competed with scrolling and tab transitions.
 - Removed the full-grid poster scan from normal scroll events; lazy poster hydration now relies on the existing IntersectionObserver, with a throttled fallback only where needed.
 - Coalesced grid pagination with requestAnimationFrame and limited loading to one 16-card batch per frame.
 - Reduced floating dock animation work by caching icon elements and updating icon lift only when the nearest tab changes.

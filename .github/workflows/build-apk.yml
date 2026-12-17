@@ -4554,82 +4554,10 @@ jobs:
           """
           html = html[:dock_start] + dock_frame_fast + html[dock_end:]
 
-          # 4) Render only the selected tab on dock navigation; skip unrelated Home sections.
-          active_dock_renderer = """    function renderActiveDockView() {
-          const isDownloads = activeNav === "DOWNLOADS";
-          const downloadsSection = document.getElementById("downloadsSection");
-          const libraryToolbar = document.getElementById("libraryToolbar");
-          const animeGrid = document.getElementById("animeGrid");
-          const emptyState = document.getElementById("emptyState");
-          const playlistsSection = document.getElementById("customPlaylistsSection");
-          const categorySection = document.getElementById("categoryStripSection") || document.getElementById("categoryStrip")?.closest("section");
-          const weeklySection = document.getElementById("weeklySection");
-
-          if (downloadsSection) downloadsSection.classList.toggle("hidden", !isDownloads);
-          if (libraryToolbar) libraryToolbar.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
-          if (animeGrid) animeGrid.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
-          if (emptyState && (isDownloads || activeNav === "WEEKLY")) emptyState.classList.add("hidden");
-          if (playlistsSection) playlistsSection.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
-          if (categorySection) categorySection.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
-          if (weeklySection) weeklySection.classList.toggle("hidden", activeNav !== "WEEKLY");
-
-          if (activeNav !== "HOME") {
-          [
-          "heroSpotlight", "trendingShowcaseSection", "allTimePopularSection",
-          "topRatedShowcaseSection", "v35TrailersShowcaseSection",
-          "v35BentoNewsSection", "v78SeasonalRadarSection", "recentlyWatchedSection"
-          ].forEach(id => document.getElementById(id)?.classList.add("hidden"));
-          }
-
-          if (activeNav === "HOME") {
-          renderCategoryStrip();
-          renderHeroSpotlight();
-          renderTrendingShowcase();
-          renderCuratedShowcaseRows();
-          renderV35HomeEditorialSections();
-          renderRecentlyWatched();
-          renderWeeklySection();
-          renderMainGrid();
-          } else if (activeNav === "WATCHING") {
-          renderCategoryStrip();
-          renderMainGrid();
-          } else if (activeNav === "WEEKLY") {
-          renderWeeklySection();
-          updateNavBadges();
-          } else if (isDownloads) {
-          updateNavBadges();
-          if (typeof window.__v150RenderDownloadsSection === "function") {
-          window.__v150RenderDownloadsSection();
-          }
-          } else {
-          renderAll();
-          return;
-          }
-
-          if (typeof window.__v1506SyncMiniPlayerVisibility === "function") {
-          window.__v1506SyncMiniPlayerVisibility();
-          }
-          }
-
-          """
-          assert '    function renderAll() {' in html, "v153.4 renderActiveDockView insertion anchor missing"
-          html = html.replace('    function renderAll() {', active_dock_renderer + '    function renderAll() {', 1)
-
-          old_dock_activation = """          if (changed) {
-            if (typeof window.appleHaptic === "function") window.appleHaptic(8);
-            renderAll();
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }"""
-          new_dock_activation = """          if (changed) {
-            if (typeof window.appleHaptic === "function") window.appleHaptic(8);
-            // Scroll first without a competing smooth-scroll animation, then render only the active view.
-            if ((window.scrollY || 0) > 0) window.scrollTo(0, 0);
-            renderActiveDockView();
-          }"""
-          assert old_dock_activation in html, "v153.4 dock activation patch anchor missing"
-          html = html.replace(old_dock_activation, new_dock_activation, 1)
-
-          # 5) Disable browser scroll anchoring while poster/grid content hydrates; retain native scrolling.
+          # 4) Keep the existing v153.x lazy per-tab navigation renderer unchanged.
+          # The original workflow has already replaced monolithic renderAll() with
+          # an instant per-tab switcher; do not inject a second renderer or reset handler.
+# 5) Disable browser scroll anchoring while poster/grid content hydrates; retain native scrolling.
           v1534_perf_css = """
             <style id="v1534SmoothNavigationPerformanceCss">
               html, body, #animeGrid {

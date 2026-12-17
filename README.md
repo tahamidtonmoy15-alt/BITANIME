@@ -4,7 +4,7 @@ Android private anime library with Google Drive Cloud streaming and offline copi
 
 ## v153.4 performance improvements
 
-- Tab navigation now renders only the selected destination instead of rebuilding unrelated Home, Weekly, and Downloads sections.
+- Preserved the existing lazy per-tab navigation renderer; reduced additional scroll and dock work without replacing the tab routing.
 - Removed the full-grid poster scan from normal scroll events; the existing IntersectionObserver handles lazy poster hydration.
 - Coalesced grid pagination through requestAnimationFrame and loads at most one 16-card batch per frame.
 - Reduced floating dock spring-frame work by caching icon elements and updating the active icon only when the nearest tab changes.

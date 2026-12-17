@@ -4490,7 +4490,7 @@ jobs:
           grid_loader_start = html.find("function ensureMoreGridChunksIfNearBottom()")
           grid_loader_end = html.find("function renderTrendingShowcase()", grid_loader_start)
           assert grid_loader_start >= 0 and grid_loader_end > grid_loader_start, "v153.4 grid chunk loader bounds not found"
-          grid_loader_line_start = html.rfind("\\n", 0, grid_loader_start) + 1
+          grid_loader_line_start = html.rfind("\n", 0, grid_loader_start) + 1
           grid_loader_fast = """
           let _v1534GridLoadRaf = 0;
           function ensureMoreGridChunksIfNearBottom() {
@@ -4519,7 +4519,7 @@ jobs:
             window.addEventListener("scroll", ensureMoreGridChunksIfNearBottom, { passive: true });
           })();
           """
-          html = html[:grid_loader_line_start] + grid_loader_fast + "\\n\\n    " + html[grid_loader_end:]
+          html = html[:grid_loader_line_start] + grid_loader_fast + "\n\n    " + html[grid_loader_end:]
           print("Applied v153.4 rAF-throttled grid chunk loader using function-boundary replacement.")
 
           # 3) Cache dock icon nodes and only update their lift when the nearest tab changes.

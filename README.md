@@ -1,4 +1,4 @@
-# BitAnime Pro v153.2 (Build 216)
+# BitAnime Pro v153.3 (Build 217)
 
 Android private anime library with Google Drive Cloud streaming and offline copies.
 

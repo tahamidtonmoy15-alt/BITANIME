@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v154.0 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v154.1 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v154.0 (Build 218) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v154.1 (Build 219) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v154.0 (Build 218)
+          # 1. VERSION BUMP -> v154.1 (Build 219)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 218', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "154.0"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 219', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "154.1"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -174,7 +174,7 @@ jobs:
           if old_dpe in ma:
               ma = ma.replace(old_dpe, new_dpe, 1)
 
-          # v154.0: Permanent mobile storage deletion for offline downloaded videos
+          # v154.1: Permanent mobile storage deletion for offline downloaded videos
           if "deleteLocalVaultFile(" not in ma:
               old_ddf = (
                   '        @JavascriptInterface\n'
@@ -307,7 +307,7 @@ jobs:
                   1
               )
 
-          # v154.0 BITANIMEHYBRIDPLAYER.JAVA:
+          # v154.1 BITANIMEHYBRIDPLAYER.JAVA:
           if "gestureBlockUntilMs" not in hp:
               hp = hp.replace(
                   "private long gestureSeekBasePos = 0L;",
@@ -597,7 +597,7 @@ jobs:
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
           # =====================================================================
-          # v154.0 PROVEN v152.0 `drive.file` OAUTH (UNCHANGED SCOPE — ZERO DISCONNECT / ZERO WHITE SCREEN!)
+          # v154.1 PROVEN v152.0 `drive.file` OAUTH (UNCHANGED SCOPE — ZERO DISCONNECT / ZERO WHITE SCREEN!)
           # + EXPANDED VIDEO-ONLY FILTER + 3-STEP PERMANENT CLOUD DELETE + SILENT SESSION REFRESH
           # =====================================================================
           dm = dm.replace(
@@ -743,7 +743,7 @@ jobs:
           print("Patched BitAnimeDriveManager.java: Restored EXACT v152.0 drive.file OAuth + silentSignIn + video-only filter + 3-step Permanent Delete!")
 
           # =====================================================================
-          # v154.0 PARALLEL 4-THREAD CHUNKED DOWNLOADER + RESUME SUPPORT (.part)
+          # v154.1 PARALLEL 4-THREAD CHUNKED DOWNLOADER + RESUME SUPPORT (.part)
           # =====================================================================
           for imp_line in [
               "import java.io.RandomAccessFile;",
@@ -1079,16 +1079,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v154.0 (Build 218)
+          # 6a. Version bump -> v154.1 (Build 219)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v154.0 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v154.0"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v154.0 · Build 218"),
-              (">v152.0</span>", ">v154.0</span>"),
-              (">v152.0 (194)</span>", ">v154.0 (218)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v154.0 (218)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v154.0 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v154.0 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v154.1 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v154.1"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v154.1 · Build 219"),
+              (">v152.0</span>", ">v154.1</span>"),
+              (">v152.0 (194)</span>", ">v154.1 (219)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v154.1 (219)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v154.1 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v154.1 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -1126,7 +1126,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v154.0: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v154.1: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -1147,7 +1147,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v154.0 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v154.1 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -1527,7 +1527,7 @@ jobs:
                 const emptyEl = document.getElementById("emptyState");
                 if (emptyEl && !showCatalog) emptyEl.classList.add("hidden");
                 const ftEl = document.querySelector("footer.v35-footer");
-                if (ftEl) ftEl.classList.toggle("hidden", isCloud || isDl);
+                if (ftEl) ftEl.classList.toggle("hidden", !isHome);
 
                 if (typeof window.__v1506SyncMiniPlayerVisibility === "function") {
                   window.__v1506SyncMiniPlayerVisibility();
@@ -2057,7 +2057,7 @@ jobs:
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v154.0 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v154.1 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -2368,9 +2368,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v154.0 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v154.1 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v154.0 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v154.1 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -2673,7 +2673,7 @@ jobs:
                     const cl = document.getElementById("cloudSection");
                     const dl = document.getElementById("downloadsSection");
                     const ft = document.querySelector("footer.v35-footer");
-                    if (ft) ft.style.display = ((cl && !cl.classList.contains("hidden")) || (dl && !dl.classList.contains("hidden"))) ? "none" : "";
+                    if (ft) ft.style.display = (typeof activeNav === "undefined" || activeNav === "HOME") ? "" : "none";
                   }, 40);
                 }
               }, true);
@@ -2992,7 +2992,7 @@ jobs:
           )
 
           # =====================================================================
-          # v154.0 HTML/JS FIXES:
+          # v154.1 HTML/JS FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN CLOUD
           # 2. BULLETPROOF PERMANENT CLOUD DELETE UI + PERSISTENT HIDDEN IDS
           # =====================================================================
@@ -3006,7 +3006,7 @@ jobs:
                   return true;
                 }"""
 
-          # CRITICAL FIX (v154.0): Declare V1529 filter Sets AT THE VERY TOP of bootV151MasterUpgrade()
+          # CRITICAL FIX (v154.1): Declare V1529 filter Sets AT THE VERY TOP of bootV151MasterUpgrade()
           # BEFORE `cloudEpisodes = cloudEpisodes.map(...).filter(isValidCloudVideoRecord)` runs on 2nd launch!
           html = html.replace(
               '      const CLOUD_STORE_KEY = "bitanime_v151_cloud_episodes_v1";',
@@ -3201,13 +3201,13 @@ jobs:
 
 
           # =====================================================================
-          # v154.0 COMPLETE 22-POINT UI, UX, CLOUD SYNC & ZERO-LAG PERFORMANCE PATCH
+          # v154.1 COMPLETE 22-POINT UI, UX, CLOUD SYNC & ZERO-LAG PERFORMANCE PATCH
           # =====================================================================
 
           # A. TOP BAR (#10): Remove Notification Bell icon -> Replace with Search icon button!
           old_notif_bell = """          <!-- v151.7 Daily Release Notification Bell (Today & Yesterday Auto-Pruning) -->
                     <button id="topNotifBellBtn" type="button" title="Daily Releases & Hindi Dub Notifications (Today & Yesterday)" aria-label="Notifications" class="relative h-8 w-8 rounded-full liquid-pill-surface flex items-center justify-center text-white active:scale-95 transition">"""
-          new_top_search_btn = """          <!-- v154.0 Top Header Search Button (Replaces Notification Bell) -->
+          new_top_search_btn = """          <!-- v154.1 Top Header Search Button (Replaces Notification Bell) -->
                     <button id="v153TopSearchBtn" type="button" title="Search Anime & Watch Order" aria-label="Search" class="relative h-8 w-8 rounded-full flex items-center justify-center text-white active:scale-95 transition" style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.16);">
                       <svg class="w-4 h-4 text-slate-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="11" cy="11" r="7.5"/>
@@ -3354,7 +3354,7 @@ jobs:
           # E. SEASONAL RELEASES (#5): Auto-include next year (e.g. 2027) dynamically + Winter/Spring/Summer/Fall upcoming + "Not Found" empty state!
           html = html.replace(
               '        // v150.4: Strictly up to the current/recent year (no future years cluttering the year picker!)\n        const maxY = curNow.year;',
-              '        // v154.0: Automatically include current year + upcoming year (e.g., 2027) so future seasons work seamlessly!\n        const maxY = curNow.year + 1;',
+              '        // v154.1: Automatically include current year + upcoming year (e.g., 2027) so future seasons work seamlessly!\n        const maxY = curNow.year + 1;',
               1
           )
           html = html.replace(
@@ -3546,7 +3546,7 @@ jobs:
           html, n_pk = picker_re.subn(new_picker_modal, html, count=1)
           assert n_pk == 1, "v1523SeasonPickerGrid modal regex did not match!"
 
-          # L. INJECT v154.0 PERFORMANCE & ZERO-LAG CATEGORY FILTER CSS + RUNTIME HOOKS
+          # L. INJECT v154.1 PERFORMANCE & ZERO-LAG CATEGORY FILTER CSS + RUNTIME HOOKS
           v1530_addon = """
             <style id="v1530ZeroLagAndVisualCss">
               /* 1. REMOVE NOTIFICATION POPOVER & TOP BAR CLEANUP */
@@ -3764,7 +3764,7 @@ jobs:
 
           if "v1530ZeroLagAndVisualCss" not in html:
               html = html.replace("</body>", v1530_addon, 1)
-          print("Applied v154.0 22-point Home, Search, Watch Order, Permanent Cloud Poster Sync & Zero-Lag patch!")
+          print("Applied v154.1 22-point Home, Search, Watch Order, Permanent Cloud Poster Sync & Zero-Lag patch!")
 
           html = html.replace(
               'b.driveBackupUserSync(JSON.stringify(payload), "BITANIME CLOUD");\n      } catch (_) {}\n    }',
@@ -3773,7 +3773,7 @@ jobs:
           )
 
           # =====================================================================
-          # v154.0 TARGETED FIXES IN INDEX.HTML
+          # v154.1 TARGETED FIXES IN INDEX.HTML
           # =====================================================================
 
           # FIX 1: Trending Now click MUST read from sorted `window._v1532RenderedTrendingItems`!
@@ -3975,11 +3975,11 @@ jobs:
           html = html.replace("const k = spring.dragging ? 520 : 340;", "const k = spring.dragging ? 540 : 420;", 1)
           html = html.replace("const d = spring.dragging ? 38 : 29;", "const d = spring.dragging ? 40 : 34;", 1)
           html = html.replace("animeList.length >= 340", "animeList.length >= 1000", 1)
-          print("Applied ALL v154.0 fixes in index.html!")
+          print("Applied ALL v154.1 fixes in index.html!")
 
 
           # =====================================================================
-          # v154.0 PREMIUM CINEMA AUTO-UPDATING HERO BANNER
+          # v154.1 PREMIUM CINEMA AUTO-UPDATING HERO BANNER
           # - GPU-only Ken Burns zoom (scale 1.0 -> 1.065) + Staggered Text Reveal
           # - Editorial Year/Studio badge + Dynamic per-anime color ambience
           # - Visible Trailer button beside Watch & Bookmark + 6.5s GPU scaleX thumb progress bar
@@ -4010,7 +4010,7 @@ jobs:
           assert old_inplace_title in html, "old_inplace_title not found in index.html!"
           html = html.replace(old_inplace_title, new_inplace_title, 1)
 
-          # Trigger v154.0 visual transition hook at the end of renderHeroSpotlight()
+          # Trigger v154.1 visual transition hook at the end of renderHeroSpotlight()
           old_hero_rhs = 'function renderHeroSpotlight() {\n      window.currentHeroIdx = currentHeroIdx;'
           new_hero_rhs = (
               'function renderHeroSpotlight() {\n'
@@ -4024,7 +4024,7 @@ jobs:
 
           v1533_hero_addon = """
             <style id="v1533PremiumHeroCss">
-              /* v154.0 PREMIUM CINEMA HERO BANNER (60FPS GPU-ONLY ANIMATIONS) */
+              /* v154.1 PREMIUM CINEMA HERO BANNER (60FPS GPU-ONLY ANIMATIONS) */
               #v99HeroStage {
                 --v1533-hero-accent: #38BDF8;
                 --v1533-hero-glow: rgba(56, 189, 248, 0.28);
@@ -4217,15 +4217,14 @@ jobs:
                   const slideKey = `${idx}|${slide.title}`;
                   if (slideKey !== _lastRenderedHeroKey) {
                     _lastRenderedHeroKey = slideKey;
-                    // Restart Ken Burns cleanly
+                    // v154.1: True double-rAF GPU animation restart (zero forced reflow, 100% triggers every slide!)
                     const img = document.getElementById("v99HeroImg");
-                    if (img) {
-                      img.classList.remove("is-v1533-kenburns");
-                                  img.classList.add("is-v1533-kenburns");
-                    }
-                    // Restart Staggered Text Entrance cleanly
+                    if (img) img.classList.remove("is-v1533-kenburns");
                     stage.classList.remove("is-v1533-enter");
-                              stage.classList.add("is-v1533-enter");
+                    requestAnimationFrame(() => requestAnimationFrame(() => {
+                      if (img) img.classList.add("is-v1533-kenburns");
+                      stage.classList.add("is-v1533-enter");
+                    }));
 
                     // Restart active thumbnail 6.5s progress bar & scroll into view
                     const strip = document.getElementById("v99ThumbStrip");
@@ -4437,11 +4436,11 @@ jobs:
 
           if "v1533PremiumHeroCss" not in html:
               html = html.replace("</body>", v1533_hero_addon, 1)
-          print("Injected v154.0 Premium Cinema Auto-Updating Hero Banner (Ken Burns + Staggered Text + Dynamic Ambience + Auto AniList/AniZip 16:9 Feed)!")
+          print("Injected v154.1 Premium Cinema Auto-Updating Hero Banner (Ken Burns + Staggered Text + Dynamic Ambience + Auto AniList/AniZip 16:9 Feed)!")
 
 
           # =====================================================================
-          # v154.0 MASTER UPGRADE: ZERO-LAG + TALL EDITORIAL HERO + WEEKLY HERO +
+          # v154.1 MASTER UPGRADE: ZERO-LAG + TALL EDITORIAL HERO + WEEKLY HERO +
           # CATEGORY FIX + RECENTLY WATCHED ORDER + EDITORIAL DETAIL + OBSIDIAN CLOUD
           # =====================================================================
 
@@ -4514,13 +4513,13 @@ jobs:
           old_weekly_inner = '<div class="v90-ref-schedule-wrap space-y-4">'
           new_weekly_inner = (
               '<div class="v90-ref-schedule-wrap space-y-4">\n'
-              '        <!-- v154.0 Weekly Spotlight Hero Banner (Today / Pinned Weekly Shows) -->\n'
+              '        <!-- v154.1 Weekly Spotlight Hero Banner (Today / Pinned Weekly Shows) -->\n'
               '        <div id="v154WeeklyHeroBanner" class="hidden"></div>'
           )
           assert old_weekly_inner in html, "old_weekly_inner not found in index.html!"
           html = html.replace(old_weekly_inner, new_weekly_inner, 1)
 
-          # F. INJECT v154.0 MASTER CSS & RUNTIME (Tall Editorial Hero matching video_1.mp4 + Weekly Hero + Editorial Detail + Obsidian Cloud + Clean Footer + Global Recently Watched!)
+          # F. INJECT v154.1 MASTER CSS & RUNTIME (Tall Editorial Hero matching video_1.mp4 + Weekly Hero + Editorial Detail + Obsidian Cloud + Clean Footer + Global Recently Watched!)
           v1540_addon = """
             <style id="v1540MasterPremiumCss">
               /* 1. GLOBAL ZERO-HORIZONTAL-GLITCH & CLEAN NATIVE END-OF-SCROLL */
@@ -4875,21 +4874,33 @@ jobs:
                   `<button type="button" data-v154-wk-jump="${di}" style="width:${di === idx ? "18px" : "6px"};height:5px;border-radius:9999px;background:${di === idx ? "#F43F5E" : "rgba(255,255,255,0.32)"};transition:width 180ms ease;"></button>`
                 ).join("");
 
+                const posterUrl = (typeof getPosterUrl === "function" ? getPosterUrl(item) : (item.poster || bgUrl)) || bgUrl;
+                const genreChips = (Array.isArray(item.genres) && item.genres.length ? item.genres.slice(0, 2) : [item.categoryName || "Anime"])
+                  .map(gn => `<span style="padding:2px 7px;border-radius:9999px;background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:9.5px;font-weight:600;">${String(gn)}</span>`)
+                  .join("");
                 host.innerHTML = `
-                  <img class="v154-wk-bg" src="${String(bgUrl).replace(/"/g, "&quot;")}" alt="" decoding="async" referrerpolicy="no-referrer" />
+                  <img class="v154-wk-bg v1541-wk-blur-bg" src="${String(posterUrl).replace(/"/g, "&quot;")}" alt="" decoding="async" referrerpolicy="no-referrer" />
                   <div class="v154-wk-scrim"></div>
-                  <div class="v154-wk-body">
-                    <div class="flex items-center gap-2">
-                      <span style="padding:2px 8px;border-radius:9999px;background:${isToday ? "rgba(225,29,72,0.88)" : "rgba(255,255,255,0.14)"};color:#fff;font-family:'JetBrains Mono',monospace;font-size:9.5px;font-weight:800;letter-spacing:0.06em;">${isToday ? "TODAY · " + todayName.toUpperCase() : "WEEKLY · " + String(item.weeklyDay || item.day || "SCHEDULED").toUpperCase()}</span>
-                      <span style="font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;color:#FCD34D;">★ ${sc}</span>
+                  <div class="v1541-wk-split-body">
+                    <div class="min-w-0 flex-1 flex flex-col justify-between gap-2">
+                      <div class="space-y-1.5">
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span style="padding:2px 8px;border-radius:9999px;background:${isToday ? "rgba(225,29,72,0.92)" : "rgba(255,255,255,0.14)"};color:#fff;font-family:'JetBrains Mono',monospace;font-size:9.5px;font-weight:800;letter-spacing:0.06em;">${isToday ? "TODAY · " + todayName.toUpperCase() : "WEEKLY · " + String(item.weeklyDay || item.day || "SCHEDULED").toUpperCase()}</span>
+                          <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:800;color:#FCD34D;">★ ${sc}</span>
+                        </div>
+                        <h3 style="font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:800;line-height:1.12;color:#fff;" class="line-clamp-2">${String(item.title)}</h3>
+                        <p class="text-[11px] text-slate-300 truncate">${String(s?.name || "Season 1")} · ${Number(s?.episodeCount) || 12} EP</p>
+                        <div class="flex items-center gap-1.5 flex-wrap">${genreChips}</div>
+                      </div>
+                      <div class="flex items-center gap-2.5 pt-1 flex-wrap">
+                        <button type="button" data-v154-wk-open="${String(item.id).replace(/"/g, "&quot;")}" style="padding:7px 14px;border-radius:11px;background:linear-gradient(135deg,#F43F5E,#E11D48);color:#fff;font-size:11.5px;font-weight:800;display:inline-flex;align-items:center;gap:5px;box-shadow:0 6px 14px -4px rgba(225,29,72,0.5);">
+                          <span>▶</span><span>Watch Now</span>
+                        </button>
+                        <div class="flex items-center gap-1.5">${dots}</div>
+                      </div>
                     </div>
-                    <h3 style="font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:800;line-height:1.1;color:#fff;max-width:85%;" class="line-clamp-2">${String(item.title)}</h3>
-                    <p class="text-[11px] text-slate-300 truncate">${String(s?.name || "Season 1")} · ${Number(s?.episodeCount) || 12} EP</p>
-                    <div class="flex items-center justify-between gap-2 pt-1">
-                      <button type="button" data-v154-wk-open="${String(item.id).replace(/"/g, "&quot;")}" style="padding:8px 16px;border-radius:12px;background:linear-gradient(135deg,#F43F5E,#E11D48);color:#fff;font-size:12px;font-weight:800;display:inline-flex;align-items:center;gap:6px;">
-                        <span>▶</span><span>Watch Now</span>
-                      </button>
-                      <div class="flex items-center gap-1.5">${dots}</div>
+                    <div data-v154-wk-open="${String(item.id).replace(/"/g, "&quot;")}" class="v1541-wk-poster-frame shrink-0 cursor-pointer">
+                      <img src="${String(posterUrl).replace(/"/g, "&quot;")}" alt="${String(item.title).replace(/"/g, "&quot;")}" decoding="async" referrerpolicy="no-referrer" />
                     </div>
                   </div>`;
               }
@@ -4931,7 +4942,295 @@ jobs:
 
           if "v1540MasterPremiumCss" not in html:
               html = html.replace("</body>", v1540_addon, 1)
-          print("Applied v154.0 Zero-Lag + Tall Editorial Hero + Weekly Hero + Category Fix + Recently Watched Order + Obsidian Cloud!")
+          print("Applied v154.1 Zero-Lag + Tall Editorial Hero + Weekly Hero + Category Fix + Recently Watched Order + Obsidian Cloud!")
+
+
+          # =====================================================================
+          # v154.1 MASTER POLISH PATCH:
+          # 1. ELIMINATE 600px BOTTOM BLACK VOID ON EVERY TAB (Clean DOM + Zero Stacked Padding)
+          # 2. FIX MALFORMED v1518ProUnlockModal ATTRIBUTE & REMOVE 68dvh/62dvh INLINE HEIGHTS
+          # 3. EDITORIAL ANIME DETAIL PAGE (Grave of the Fireflies / Princess Mononoke Style) + SMOOTH OPEN ANIMATION + SCENE STILLS GALLERY
+          # 4. MOVE POSTER RATING PILL TO BOTTOM-LEFT (ZERO OVERLAP WITH MY LIST `✕` BUTTON)
+          # =====================================================================
+
+          html = re.sub(
+              r'<div id="v1518ProUnlockModal",\s*"topSettingsPopover",\s*"topNotifPopover"',
+              '<div id="v1518ProUnlockModal"',
+              html,
+              count=1
+          )
+
+          html = html.replace('id="cloudSection" class="hidden space-y-4" style="min-height:68dvh;"', 'id="cloudSection" class="hidden space-y-4"', 1)
+          html = html.replace('id="downloadsSection" class="hidden space-y-4" style="min-height:62dvh;"', 'id="downloadsSection" class="hidden space-y-4"', 1)
+
+          old_seasons_hdr = '      <!-- SEASONS WATCH-ORDER POSTER DECK & EPISODE VAULT -->\n      <div class="p-4 sm:p-5 space-y-3.5 pb-12">'
+          new_seasons_hdr = (
+              '      <!-- v154.1 Editorial Scene Stills Gallery (Populated Lazily from AniList) -->\n'
+              '      <div id="v1541DetailStillsWrap" class="hidden px-4 sm:px-6 pt-3 pb-1 space-y-2">\n'
+              '        <div class="flex items-center justify-between">\n'
+              '          <span class="font-mono-tech text-[10px] uppercase tracking-widest text-slate-400 font-bold">Scenes &amp; Stills</span>\n'
+              '        </div>\n'
+              '        <div id="v1541DetailStillsStrip" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>\n'
+              '      </div>\n\n'
+              '      <!-- SEASONS WATCH-ORDER POSTER DECK & EPISODE VAULT -->\n'
+              '      <div class="p-4 sm:p-5 space-y-3.5 pb-12">'
+          )
+          if old_seasons_hdr in html:
+              html = html.replace(old_seasons_hdr, new_seasons_hdr, 1)
+
+          v1541_addon = """
+            <style id="v1541MasterPolishCss">
+              /* 1. KILL 600px BOTTOM BLACK VOID ON EVERY TAB (HOME, WEEKLY, DOWNLOAD, MY LIST, CLOUD) */
+              html,
+              html.v99,
+              body,
+              html.v99 body,
+              body.min-h-screen,
+              body.pb-28 {
+                height: auto !important;
+                min-height: 0 !important;
+                padding-bottom: 0 !important;
+                margin-bottom: 0 !important;
+              }
+              main {
+                min-height: 0 !important;
+                padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+                margin-bottom: 0 !important;
+              }
+              #weeklySection,
+              html.v99 #weeklySection,
+              #cloudSection,
+              #downloadsSection,
+              #animeGrid,
+              footer.v35-footer,
+              #gridLoadSentinel {
+                min-height: 0 !important;
+                padding-bottom: 0 !important;
+                margin-bottom: 0 !important;
+                content-visibility: visible !important;
+                contain-intrinsic-size: none !important;
+              }
+              footer.v35-footer {
+                margin-top: 18px !important;
+                padding: 16px 14px 8px !important;
+                gap: 16px !important;
+              }
+              footer.v35-footer.hidden {
+                display: none !important;
+              }
+
+              /* 2. REFINED 60FPS CINEMA HERO ANIMATION & EDITORIAL PROPORTIONS */
+              html.v99 #v99HeroStage,
+              #v99HeroStage.v99-cinema-hero {
+                min-height: 456px !important;
+                max-height: 515px !important;
+              }
+              @keyframes v1541HeroSettle {
+                0%   { opacity: 0.72; transform: scale(1.06) translate3d(0, 0, 0); }
+                15%  { opacity: 1; }
+                100% { opacity: 1; transform: scale(1.00) translate3d(-0.8%, -0.4%, 0); }
+              }
+              html.v99 #v99BgStage #v99HeroImg.is-v1533-kenburns {
+                animation: v1541HeroSettle 6.5s cubic-bezier(0.22, 0.61, 0.36, 1) forwards !important;
+              }
+
+              /* 3. SPLIT EDITORIAL WEEKLY SPOTLIGHT CARD (UNCUT 2:3 POSTER + BLURRED ATMOSPHERE) */
+              #v154WeeklyHeroBanner {
+                min-height: 176px !important;
+                border-radius: 20px !important;
+                border: 1px solid rgba(255, 255, 255, 0.12) !important;
+                background: #10131C !important;
+                overflow: hidden !important;
+              }
+              #v154WeeklyHeroBanner img.v1541-wk-blur-bg {
+                filter: blur(18px) brightness(0.32) saturate(1.25) !important;
+                transform: scale(1.18) !important;
+                object-position: center center !important;
+              }
+              @keyframes v1541WkSlideIn {
+                0%   { opacity: 0; transform: translate3d(0, 8px, 0); }
+                100% { opacity: 1; transform: translate3d(0, 0, 0); }
+              }
+              .v1541-wk-split-body {
+                position: relative;
+                z-index: 3;
+                padding: 14px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 14px;
+                animation: v1541WkSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+              }
+              .v1541-wk-poster-frame {
+                width: 96px;
+                aspect-ratio: 2 / 3;
+                border-radius: 14px;
+                overflow: hidden;
+                border: 1.5px solid rgba(255, 255, 255, 0.22);
+                box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65);
+                background: #0A0C12;
+              }
+              .v1541-wk-poster-frame img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                object-position: center top;
+                display: block;
+              }
+
+              /* 4. EDITORIAL ANIME DETAIL PAGE (GRAVE OF THE FIREFLIES & PRINCESS MONONOKE REFERENCES) + SMOOTH OPEN ANIMATION */
+              @keyframes v1541DetailSheetEnter {
+                0%   { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.975); }
+                100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+              }
+              #detailModal:not(.hidden) #detailSheet {
+                animation: v1541DetailSheetEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+                background: var(--v1541-detail-canvas, #0D1018) !important;
+              }
+              #detailInfoBanner {
+                border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+                background: transparent !important;
+              }
+              #detailInfoBanner .v24-detail-backdrop-scrim {
+                background: linear-gradient(180deg, rgba(8, 10, 16, 0.16) 0%, rgba(8, 10, 16, 0.52) 55%, var(--v1541-detail-canvas, #0D1018) 100%) !important;
+              }
+              /* Match Reference Layout: Crisp 2:3 Poster on LEFT + Editorial Title, Meta & Synopsis on RIGHT! */
+              #detailInfoBanner .v90-ref-detail-inner > .flex.items-start.justify-between {
+                flex-direction: row-reverse !important;
+                align-items: flex-start !important;
+                gap: 14px !important;
+              }
+              #detailInfoBanner .v90-ref-detail-poster {
+                width: 98px !important;
+                min-width: 98px !important;
+                aspect-ratio: 2 / 3 !important;
+                border-radius: 14px !important;
+                border: 1.5px solid rgba(255, 255, 255, 0.24) !important;
+                box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72) !important;
+              }
+              #detailTitle {
+                font-family: Georgia, 'Times New Roman', serif !important;
+                font-size: 23px !important;
+                font-weight: 800 !important;
+                line-height: 1.1 !important;
+                text-shadow: 0 3px 14px rgba(0, 0, 0, 0.65) !important;
+              }
+              .v1541-still-card {
+                width: 142px;
+                aspect-ratio: 16 / 9;
+                border-radius: 10px;
+                overflow: hidden;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                background: #0A0C12;
+                flex-shrink: 0;
+              }
+              .v1541-still-card img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                display: block;
+              }
+
+              /* 5. FIX MY LIST RATING BADGE OVERLAP WITH TOP-RIGHT `✕` BUTTON -> MOVE TO BOTTOM-LEFT! */
+              .v153-poster-rating-pill {
+                top: auto !important;
+                right: auto !important;
+                bottom: 8px !important;
+                left: 8px !important;
+                z-index: 6 !important;
+              }
+            </style>
+
+            <script id="v1541EditorialDetailRuntime">
+            (function bootBitAnimeV1541EditorialDetail() {
+              "use strict";
+
+              const _stillsCache = new Map();
+
+              function pickDetailCanvasTheme(anime) {
+                const g = ((anime?.categoryName || "") + " " + (Array.isArray(anime?.genres) ? anime.genres.join(" ") : "")).toLowerCase();
+                if (/fantasy|adventure|nature|slice of life/.test(g)) return "#0D1E17";
+                if (/drama|historical|romance|classic/.test(g)) return "#1C1410";
+                if (/mystery|supernatural|sci-fi|thriller/.test(g)) return "#101324";
+                return "#130E16";
+              }
+
+              async function hydrateDetailEditorialLook(animeId) {
+                try {
+                  const sheet = document.getElementById("detailSheet");
+                  const stillsWrap = document.getElementById("v1541DetailStillsWrap");
+                  const stillsStrip = document.getElementById("v1541DetailStillsStrip");
+                  const anime = Array.isArray(animeList) ? animeList.find(a => String(a.id) === String(animeId)) : null;
+                  if (!anime || !sheet) return;
+
+                  sheet.style.setProperty("--v1541-detail-canvas", pickDetailCanvasTheme(anime));
+
+                  if (!stillsWrap || !stillsStrip) return;
+                  const cacheKey = String(anime.anilistId || anime.title || "").toLowerCase();
+                  if (_stillsCache.has(cacheKey)) {
+                    renderStills(_stillsCache.get(cacheKey), stillsWrap, stillsStrip);
+                    return;
+                  }
+                  stillsWrap.classList.add("hidden");
+                  if (navigator.onLine === false) return;
+
+                  const q = Number(anime.anilistId) > 0
+                    ? `query($id:Int){ Media(id:$id,type:ANIME){ bannerImage streamingEpisodes{ thumbnail title } } }`
+                    : `query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ bannerImage streamingEpisodes{ thumbnail title } } }`;
+                  const vars = Number(anime.anilistId) > 0 ? { id: Number(anime.anilistId) } : { s: anime.title };
+                  const res = await fetch("https://graphql.anilist.co", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", Accept: "application/json" },
+                    body: JSON.stringify({ query: q, variables: vars })
+                  });
+                  if (!res.ok) return;
+                  const m = (await res.json())?.data?.Media;
+                  const urls = [];
+                  if (Array.isArray(m?.streamingEpisodes)) {
+                    for (const ep of m.streamingEpisodes) {
+                      if (ep?.thumbnail && /^https:\/\//i.test(ep.thumbnail) && !/ytimg\.com|youtube\.com/i.test(ep.thumbnail)) {
+                        urls.push(ep.thumbnail);
+                      }
+                    }
+                  }
+                  if (m?.bannerImage && /^https:\/\//i.test(m.bannerImage)) urls.push(m.bannerImage);
+                  const uniq = [...new Set(urls)].slice(0, 6);
+                  _stillsCache.set(cacheKey, uniq);
+                  if (typeof currentDetailAnimeId !== "undefined" && String(currentDetailAnimeId) === String(animeId)) {
+                    renderStills(uniq, stillsWrap, stillsStrip);
+                  }
+                } catch (_) {}
+              }
+
+              function renderStills(urls, wrap, strip) {
+                if (!Array.isArray(urls) || urls.length < 2) {
+                  wrap.classList.add("hidden");
+                  return;
+                }
+                strip.innerHTML = urls.map(u => `
+                  <div class="v1541-still-card">
+                    <img src="${String(u).replace(/"/g, "&quot;")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.style.display='none'" />
+                  </div>`).join("");
+                wrap.classList.remove("hidden");
+              }
+
+              if (typeof window.openAnimeDetail === "function" || typeof openAnimeDetail === "function") {
+                const _origOpenDetail = typeof openAnimeDetail === "function" ? openAnimeDetail : window.openAnimeDetail;
+                const wrappedOpen = function(animeId) {
+                  const res = _origOpenDetail.apply(this, arguments);
+                  hydrateDetailEditorialLook(animeId);
+                  return res;
+                };
+                window.openAnimeDetail = wrappedOpen;
+                try { openAnimeDetail = wrappedOpen; } catch (_) {}
+              }
+            })();
+            </script>
+          </body>"""
+
+          if "v1541MasterPolishCss" not in html:
+              html = html.replace("</body>", v1541_addon, 1)
+          print("Applied v154.1 Master Polish (Zero Bottom Void + True 60fps Hero Animation + Split Weekly Card + Editorial Detail + Stills Gallery + Bottom-Left Rating Pill)!")
 
           html_p.write_text(html, encoding="utf-8")
 
@@ -4950,7 +5249,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v154.0 (Build 218)!")
+          print("Successfully upgraded source tree to BitAnime Pro v154.1 (Build 219)!")
           PY
 
           test -s android/app/build.gradle
@@ -4979,6 +5278,9 @@ jobs:
           grep -Fq 'v1540MasterPremiumCss' android/app/src/main/assets/public/index.html
           grep -Fq 'v154WeeklyHeroBanner' android/app/src/main/assets/public/index.html
           grep -Fq '__v154RecordRecentlyWatched' android/app/src/main/assets/public/index.html
+          grep -Fq 'v1541MasterPolishCss' android/app/src/main/assets/public/index.html
+          grep -Fq 'v1541EditorialDetailRuntime' android/app/src/main/assets/public/index.html
+          grep -Fq 'v1541-wk-split-body' android/app/src/main/assets/public/index.html
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
@@ -5150,7 +5452,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v154.0 (Build 218): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v154.1 (Build 219): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -5214,7 +5516,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V154_0_CHANGELOG.md"
+          NOTES_FILE="docs/V154_1_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

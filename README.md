@@ -1,14 +1,13 @@
-# BitAnime Pro v154.1 (Build 219)
+# BitAnime Pro v154.2 (Build 220)
 
 Android private anime library with Google Drive Cloud streaming and offline copies.
 
-## v154.1 release improvements
+## v154.2 release improvements
 
-- Removed the 600px empty black void at the bottom of tabs by correcting stacked padding, oversized viewport min-heights, malformed modal markup, and non-Home footer visibility.
-- Fixed Hero Banner Ken Burns and staggered text animations with a reliable double-requestAnimationFrame restart.
-- Redesigned Weekly Spotlight as a Split Editorial Card with an uncropped 2:3 poster.
-- Upgraded Anime Detail with a smooth open animation, dynamic ambient theme canvas, left-poster editorial layout, and AniList Scene Stills gallery.
-- Moved the poster rating pill to the bottom-left to avoid overlapping the My List remove (✕) control.
+- Removed the legacy Hero Banner animation blocker and rebuilt the full-bleed editorial banner at `clamp(496px, 64dvh, 558px)`, with dual-layer crossfade, Ken Burns settle, top pagination, Studio credit, and staggered text.
+- Moved poster rating pills to the top-left on Home and My List to keep Season 1 labels clear.
+- Added per-anime dynamic themes for the detail backdrop, player bar, and episode tiles.
+- Eliminated empty bottom scroll space across all tabs.
 
 ## Preserved features
 
@@ -20,10 +19,10 @@ Android private anime library with Google Drive Cloud streaming and offline copi
 ## App metadata
 
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `154.1`
-- **Version Code:** `219`
+- **Version Name:** `154.2`
+- **Version Code:** `220`
 - **Source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (unchanged)
 
 ## Build and verification
 
-The workflow extracts the existing source ZIP, applies the v154.1 release patches, checks all inline JavaScript blocks, builds Debug and signed Release APKs, verifies package/version metadata and the existing release signing identity, and uploads APK artifacts.
+The workflow extracts the existing source ZIP, applies the v154.2 release patches, checks all inline JavaScript blocks, builds Debug and signed Release APKs, verifies package/version metadata and the existing release signing identity, and uploads APK artifacts.

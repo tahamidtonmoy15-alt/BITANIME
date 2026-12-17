@@ -4454,10 +4454,10 @@ jobs:
               re.S
           )
           poster_healer_fast = """      // v153.4: PosterService IntersectionObserver handles lazy hydration.
-      // Do not scan every poster card during normal scrolling.
-      if (!io) {
-        let _v1534ScrollHealRaf = 0;
-        window.addEventListener("scroll", () => {
+          // Do not scan every poster card during normal scrolling.
+          if (!io) {
+          let _v1534ScrollHealRaf = 0;
+          window.addEventListener("scroll", () => {
           if (_v1534ScrollHealRaf) return;
           _v1534ScrollHealRaf = requestAnimationFrame(() => {
             _v1534ScrollHealRaf = 0;
@@ -4479,10 +4479,10 @@ jobs:
               }
             });
           });
-        }, { passive: true });
-      }
+          }, { passive: true });
+          }
 
-      """
+          """
           html, poster_healer_count = poster_healer_pattern.subn(poster_healer_fast, html, count=1)
           assert poster_healer_count == 1, "v153.4 poster scroll-healer replacement failed"
 
@@ -4492,9 +4492,9 @@ jobs:
               re.S
           )
           grid_loader_fast = """    let _v1534GridLoadRaf = 0;
-      function ensureMoreGridChunksIfNearBottom() {
-        if (_v1534GridLoadRaf) return;
-        _v1534GridLoadRaf = requestAnimationFrame(() => {
+          function ensureMoreGridChunksIfNearBottom() {
+          if (_v1534GridLoadRaf) return;
+          _v1534GridLoadRaf = requestAnimationFrame(() => {
           _v1534GridLoadRaf = 0;
           const list = window._currentGridList || [];
           if (!list.length || (window._currentGridOffset || 0) >= list.length) return;
@@ -4506,19 +4506,19 @@ jobs:
           if (sentinel.getBoundingClientRect().top <= (window.innerHeight || 800) + 700) {
             appendNextGridChunk();
           }
-        });
-      }
+          });
+          }
 
-      (function initGridChunkObserver() {
-        const sentinel = document.getElementById("gridLoadSentinel");
-        if (sentinel && typeof IntersectionObserver !== "undefined") {
+          (function initGridChunkObserver() {
+          const sentinel = document.getElementById("gridLoadSentinel");
+          if (sentinel && typeof IntersectionObserver !== "undefined") {
           const obs = new IntersectionObserver((entries) => {
             if (entries.some(e => e.isIntersecting)) ensureMoreGridChunksIfNearBottom();
           }, { rootMargin: "700px" });
           obs.observe(sentinel);
-        }
-        window.addEventListener("scroll", ensureMoreGridChunksIfNearBottom, { passive: true });
-      })();"""
+          }
+          window.addEventListener("scroll", ensureMoreGridChunksIfNearBottom, { passive: true });
+          })();"""
           html, grid_loader_count = grid_loader_pattern.subn(grid_loader_fast, html, count=1)
           assert grid_loader_count == 1, "v153.4 grid chunk loader replacement failed"
 
@@ -4527,8 +4527,8 @@ jobs:
           dock_end = html.find('\n        const stepSpring = (ts) => {', dock_start)
           assert dock_start >= 0 and dock_end > dock_start, "v153.4 dock spring anchor not found"
           dock_frame_fast = """        const navIconWraps = navTabs.map(tab => tab.querySelector(".nav-tab-icon-wrap"));
-        let lastDockVisualTab = -1;
-        const applyLensFrame = () => {
+          let lastDockVisualTab = -1;
+          const applyLensFrame = () => {
           const safeX = clampX(spring.x);
           const tabW = getTabWidth();
           dock.style.setProperty("--pill-px", String(safeX.toFixed(2)) + "px");
@@ -4550,68 +4550,68 @@ jobs:
               tab.style.opacity = "1";
             });
           }
-        };
-"""
+          };
+          """
           html = html[:dock_start] + dock_frame_fast + html[dock_end:]
 
           # 4) Render only the selected tab on dock navigation; skip unrelated Home sections.
           active_dock_renderer = """    function renderActiveDockView() {
-      const isDownloads = activeNav === "DOWNLOADS";
-      const downloadsSection = document.getElementById("downloadsSection");
-      const libraryToolbar = document.getElementById("libraryToolbar");
-      const animeGrid = document.getElementById("animeGrid");
-      const emptyState = document.getElementById("emptyState");
-      const playlistsSection = document.getElementById("customPlaylistsSection");
-      const categorySection = document.getElementById("categoryStripSection") || document.getElementById("categoryStrip")?.closest("section");
-      const weeklySection = document.getElementById("weeklySection");
+          const isDownloads = activeNav === "DOWNLOADS";
+          const downloadsSection = document.getElementById("downloadsSection");
+          const libraryToolbar = document.getElementById("libraryToolbar");
+          const animeGrid = document.getElementById("animeGrid");
+          const emptyState = document.getElementById("emptyState");
+          const playlistsSection = document.getElementById("customPlaylistsSection");
+          const categorySection = document.getElementById("categoryStripSection") || document.getElementById("categoryStrip")?.closest("section");
+          const weeklySection = document.getElementById("weeklySection");
 
-      if (downloadsSection) downloadsSection.classList.toggle("hidden", !isDownloads);
-      if (libraryToolbar) libraryToolbar.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
-      if (animeGrid) animeGrid.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
-      if (emptyState && (isDownloads || activeNav === "WEEKLY")) emptyState.classList.add("hidden");
-      if (playlistsSection) playlistsSection.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
-      if (categorySection) categorySection.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
-      if (weeklySection) weeklySection.classList.toggle("hidden", activeNav !== "WEEKLY");
+          if (downloadsSection) downloadsSection.classList.toggle("hidden", !isDownloads);
+          if (libraryToolbar) libraryToolbar.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
+          if (animeGrid) animeGrid.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
+          if (emptyState && (isDownloads || activeNav === "WEEKLY")) emptyState.classList.add("hidden");
+          if (playlistsSection) playlistsSection.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
+          if (categorySection) categorySection.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
+          if (weeklySection) weeklySection.classList.toggle("hidden", activeNav !== "WEEKLY");
 
-      if (activeNav !== "HOME") {
-        [
+          if (activeNav !== "HOME") {
+          [
           "heroSpotlight", "trendingShowcaseSection", "allTimePopularSection",
           "topRatedShowcaseSection", "v35TrailersShowcaseSection",
           "v35BentoNewsSection", "v78SeasonalRadarSection", "recentlyWatchedSection"
-        ].forEach(id => document.getElementById(id)?.classList.add("hidden"));
-      }
+          ].forEach(id => document.getElementById(id)?.classList.add("hidden"));
+          }
 
-      if (activeNav === "HOME") {
-        renderCategoryStrip();
-        renderHeroSpotlight();
-        renderTrendingShowcase();
-        renderCuratedShowcaseRows();
-        renderV35HomeEditorialSections();
-        renderRecentlyWatched();
-        renderWeeklySection();
-        renderMainGrid();
-      } else if (activeNav === "WATCHING") {
-        renderCategoryStrip();
-        renderMainGrid();
-      } else if (activeNav === "WEEKLY") {
-        renderWeeklySection();
-        updateNavBadges();
-      } else if (isDownloads) {
-        updateNavBadges();
-        if (typeof window.__v150RenderDownloadsSection === "function") {
+          if (activeNav === "HOME") {
+          renderCategoryStrip();
+          renderHeroSpotlight();
+          renderTrendingShowcase();
+          renderCuratedShowcaseRows();
+          renderV35HomeEditorialSections();
+          renderRecentlyWatched();
+          renderWeeklySection();
+          renderMainGrid();
+          } else if (activeNav === "WATCHING") {
+          renderCategoryStrip();
+          renderMainGrid();
+          } else if (activeNav === "WEEKLY") {
+          renderWeeklySection();
+          updateNavBadges();
+          } else if (isDownloads) {
+          updateNavBadges();
+          if (typeof window.__v150RenderDownloadsSection === "function") {
           window.__v150RenderDownloadsSection();
-        }
-      } else {
-        renderAll();
-        return;
-      }
+          }
+          } else {
+          renderAll();
+          return;
+          }
 
-      if (typeof window.__v1506SyncMiniPlayerVisibility === "function") {
-        window.__v1506SyncMiniPlayerVisibility();
-      }
-    }
+          if (typeof window.__v1506SyncMiniPlayerVisibility === "function") {
+          window.__v1506SyncMiniPlayerVisibility();
+          }
+          }
 
-"""
+          """
           assert '    function renderAll() {' in html, "v153.4 renderActiveDockView insertion anchor missing"
           html = html.replace('    function renderAll() {', active_dock_renderer + '    function renderAll() {', 1)
 
@@ -4649,6 +4649,8 @@ jobs:
             html = html.replace("</body>", v1534_perf_css + "</body>", 1)
 
           print("Applied v153.4 targeted smooth-scroll, lazy-poster, one-chunk-per-frame, active-tab render and dock-spring optimizations!")
+          html_p.write_text(html, encoding="utf-8")
+
           # 7. MANDATORY PRE-COMPILE JS SYNTAX GATE (node --check on ALL <script> blocks!)
           # =====================================================================
           if shutil.which("node"):

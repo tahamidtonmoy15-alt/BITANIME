@@ -4441,7 +4441,6 @@ jobs:
               html = html.replace("</body>", v1533_hero_addon, 1)
           print("Injected v153.3 Premium Cinema Auto-Updating Hero Banner (Ken Burns + Staggered Text + Dynamic Ambience + Auto AniList/AniZip 16:9 Feed)!")
 
-          html_p.write_text(html, encoding="utf-8")
 
           # =====================================================================
           # =====================================================================
@@ -4557,7 +4556,7 @@ jobs:
           # 4) Keep the existing v153.x lazy per-tab navigation renderer unchanged.
           # The original workflow has already replaced monolithic renderAll() with
           # an instant per-tab switcher; do not inject a second renderer or reset handler.
-# 5) Disable browser scroll anchoring while poster/grid content hydrates; retain native scrolling.
+          # 5) Disable browser scroll anchoring while poster/grid content hydrates; retain native scrolling.
           v1534_perf_css = """
             <style id="v1534SmoothNavigationPerformanceCss">
               html, body, #animeGrid {

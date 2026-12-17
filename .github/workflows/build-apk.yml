@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v153.3 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v153.4 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v153.3 (Build 217) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v153.4 (Build 218) performance fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v153.3 (Build 217)
+          # 1. VERSION BUMP -> v153.4 (Build 218)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 217', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "153.3"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 218', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "153.4"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -1079,16 +1079,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v153.3 (Build 217)
+          # 6a. Version bump -> v153.4 (Build 218)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v153.3 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v153.3"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v153.3 · Build 217"),
-              (">v152.0</span>", ">v153.3</span>"),
-              (">v152.0 (194)</span>", ">v153.3 (217)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v153.3 (217)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v153.3 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v153.3 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v153.4 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v153.4"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v153.4 · Build 218"),
+              (">v152.0</span>", ">v153.4</span>"),
+              (">v152.0 (194)</span>", ">v153.4 (218)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v153.4 (218)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v153.4 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v153.4 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -4444,6 +4444,211 @@ jobs:
           html_p.write_text(html, encoding="utf-8")
 
           # =====================================================================
+          # =====================================================================
+          # v153.4 PERFORMANCE FIX: smooth startup, scroll, tab navigation and dock
+          # =====================================================================
+
+          # 1) Replace full-grid scroll poster rescans with the existing IntersectionObserver.
+          poster_healer_pattern = re.compile(
+              r'      // v147\.6: Debounced visible-card poster healer on scroll.*?(?=      function sweepBrokenVisibleImgs\(\))',
+              re.S
+          )
+          poster_healer_fast = """      // v153.4: PosterService IntersectionObserver handles lazy hydration.
+      // Do not scan every poster card during normal scrolling.
+      if (!io) {
+        let _v1534ScrollHealRaf = 0;
+        window.addEventListener("scroll", () => {
+          if (_v1534ScrollHealRaf) return;
+          _v1534ScrollHealRaf = requestAnimationFrame(() => {
+            _v1534ScrollHealRaf = 0;
+            if (navigator.onLine === false) return;
+            const vh = window.innerHeight || 800;
+            document.querySelectorAll("#animeGrid .poster-card[data-anime-id]").forEach((card) => {
+              const rect = card.getBoundingClientRect();
+              if (rect.bottom < -300 || rect.top > vh + 500) return;
+              const id = card.getAttribute("data-anime-id");
+              const img = card.querySelector(".poster-wrap img");
+              const anime = resolveAnimeObj(id);
+              if (!anime || !img) return;
+              const src = img.getAttribute("src") || "";
+              if (!src || src.startsWith("data:image/svg") || (img.complete && img.naturalWidth < 40)) {
+                const seasonIdx = Math.min(Math.max(0, Number(anime.activeSeasonIndex) || 0), Math.max(0, (anime.seasons?.length || 1) - 1));
+                const poster = get(anime, seasonIdx);
+                if (poster.state !== "fallback" && poster.src && !poster.src.startsWith("data:image/svg")) img.src = poster.src;
+                else enqueueHydrate(anime, true);
+              }
+            });
+          });
+        }, { passive: true });
+      }
+
+      """
+          html, poster_healer_count = poster_healer_pattern.subn(poster_healer_fast, html, count=1)
+          assert poster_healer_count == 1, "v153.4 poster scroll-healer replacement failed"
+
+          # 2) Load at most one 16-card grid chunk per animation frame.
+          grid_loader_pattern = re.compile(
+              r'    function ensureMoreGridChunksIfNearBottom\(\) \{.*?    \}\n\n    \(function initGridChunkObserver\(\) \{.*?    \}\)\(\);',
+              re.S
+          )
+          grid_loader_fast = """    let _v1534GridLoadRaf = 0;
+      function ensureMoreGridChunksIfNearBottom() {
+        if (_v1534GridLoadRaf) return;
+        _v1534GridLoadRaf = requestAnimationFrame(() => {
+          _v1534GridLoadRaf = 0;
+          const list = window._currentGridList || [];
+          if (!list.length || (window._currentGridOffset || 0) >= list.length) return;
+          if (activeNav !== "HOME" && activeNav !== "WATCHING") return;
+          const modal = document.getElementById("detailModal");
+          if (modal && !modal.classList.contains("hidden")) return;
+          const sentinel = document.getElementById("gridLoadSentinel");
+          if (!sentinel) return;
+          if (sentinel.getBoundingClientRect().top <= (window.innerHeight || 800) + 700) {
+            appendNextGridChunk();
+          }
+        });
+      }
+
+      (function initGridChunkObserver() {
+        const sentinel = document.getElementById("gridLoadSentinel");
+        if (sentinel && typeof IntersectionObserver !== "undefined") {
+          const obs = new IntersectionObserver((entries) => {
+            if (entries.some(e => e.isIntersecting)) ensureMoreGridChunksIfNearBottom();
+          }, { rootMargin: "700px" });
+          obs.observe(sentinel);
+        }
+        window.addEventListener("scroll", ensureMoreGridChunksIfNearBottom, { passive: true });
+      })();"""
+          html, grid_loader_count = grid_loader_pattern.subn(grid_loader_fast, html, count=1)
+          assert grid_loader_count == 1, "v153.4 grid chunk loader replacement failed"
+
+          # 3) Cache dock icon nodes and only update their lift when the nearest tab changes.
+          dock_start = html.find('        const applyLensFrame = () => {', html.find('const dock = document.getElementById("liquidGlassDock")'))
+          dock_end = html.find('\n        const stepSpring = (ts) => {', dock_start)
+          assert dock_start >= 0 and dock_end > dock_start, "v153.4 dock spring anchor not found"
+          dock_frame_fast = """        const navIconWraps = navTabs.map(tab => tab.querySelector(".nav-tab-icon-wrap"));
+        let lastDockVisualTab = -1;
+        const applyLensFrame = () => {
+          const safeX = clampX(spring.x);
+          const tabW = getTabWidth();
+          dock.style.setProperty("--pill-px", String(safeX.toFixed(2)) + "px");
+          dock.style.setProperty("--pill-sx", spring.scaleX.toFixed(4));
+          dock.style.setProperty("--pill-sy", spring.scaleY.toFixed(4));
+          const centerPct = ((PAD + safeX + tabW * 0.5) / Math.max(1, dock.clientWidth)) * 100;
+          dock.style.setProperty("--catch-x", String(centerPct.toFixed(1)) + "%");
+
+          // v153.4: avoid five style writes and five selector reads on every spring frame.
+          const visualTab = Math.max(0, Math.min(navTabs.length - 1, Math.round(safeX / tabW)));
+          if (visualTab !== lastDockVisualTab) {
+            lastDockVisualTab = visualTab;
+            navTabs.forEach((tab, i) => {
+              const iconWrap = navIconWraps[i];
+              if (iconWrap) iconWrap.style.transform = i === visualTab
+                ? "translate3d(0, -1px, 0) scale(1.08)"
+                : "";
+              tab.style.transform = "";
+              tab.style.opacity = "1";
+            });
+          }
+        };
+"""
+          html = html[:dock_start] + dock_frame_fast + html[dock_end:]
+
+          # 4) Render only the selected tab on dock navigation; skip unrelated Home sections.
+          active_dock_renderer = """    function renderActiveDockView() {
+      const isDownloads = activeNav === "DOWNLOADS";
+      const downloadsSection = document.getElementById("downloadsSection");
+      const libraryToolbar = document.getElementById("libraryToolbar");
+      const animeGrid = document.getElementById("animeGrid");
+      const emptyState = document.getElementById("emptyState");
+      const playlistsSection = document.getElementById("customPlaylistsSection");
+      const categorySection = document.getElementById("categoryStripSection") || document.getElementById("categoryStrip")?.closest("section");
+      const weeklySection = document.getElementById("weeklySection");
+
+      if (downloadsSection) downloadsSection.classList.toggle("hidden", !isDownloads);
+      if (libraryToolbar) libraryToolbar.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
+      if (animeGrid) animeGrid.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
+      if (emptyState && (isDownloads || activeNav === "WEEKLY")) emptyState.classList.add("hidden");
+      if (playlistsSection) playlistsSection.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
+      if (categorySection) categorySection.classList.toggle("hidden", isDownloads || activeNav === "WEEKLY");
+      if (weeklySection) weeklySection.classList.toggle("hidden", activeNav !== "WEEKLY");
+
+      if (activeNav !== "HOME") {
+        [
+          "heroSpotlight", "trendingShowcaseSection", "allTimePopularSection",
+          "topRatedShowcaseSection", "v35TrailersShowcaseSection",
+          "v35BentoNewsSection", "v78SeasonalRadarSection", "recentlyWatchedSection"
+        ].forEach(id => document.getElementById(id)?.classList.add("hidden"));
+      }
+
+      if (activeNav === "HOME") {
+        renderCategoryStrip();
+        renderHeroSpotlight();
+        renderTrendingShowcase();
+        renderCuratedShowcaseRows();
+        renderV35HomeEditorialSections();
+        renderRecentlyWatched();
+        renderWeeklySection();
+        renderMainGrid();
+      } else if (activeNav === "WATCHING") {
+        renderCategoryStrip();
+        renderMainGrid();
+      } else if (activeNav === "WEEKLY") {
+        renderWeeklySection();
+        updateNavBadges();
+      } else if (isDownloads) {
+        updateNavBadges();
+        if (typeof window.__v150RenderDownloadsSection === "function") {
+          window.__v150RenderDownloadsSection();
+        }
+      } else {
+        renderAll();
+        return;
+      }
+
+      if (typeof window.__v1506SyncMiniPlayerVisibility === "function") {
+        window.__v1506SyncMiniPlayerVisibility();
+      }
+    }
+
+"""
+          assert '    function renderAll() {' in html, "v153.4 renderActiveDockView insertion anchor missing"
+          html = html.replace('    function renderAll() {', active_dock_renderer + '    function renderAll() {', 1)
+
+          old_dock_activation = """          if (changed) {
+            if (typeof window.appleHaptic === "function") window.appleHaptic(8);
+            renderAll();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }"""
+          new_dock_activation = """          if (changed) {
+            if (typeof window.appleHaptic === "function") window.appleHaptic(8);
+            // Scroll first without a competing smooth-scroll animation, then render only the active view.
+            if ((window.scrollY || 0) > 0) window.scrollTo(0, 0);
+            renderActiveDockView();
+          }"""
+          assert old_dock_activation in html, "v153.4 dock activation patch anchor missing"
+          html = html.replace(old_dock_activation, new_dock_activation, 1)
+
+          # 5) Disable browser scroll anchoring while poster/grid content hydrates; retain native scrolling.
+          v1534_perf_css = """
+            <style id="v1534SmoothNavigationPerformanceCss">
+              html, body, #animeGrid {
+                overflow-anchor: none !important;
+              }
+              .liquid-glass-dock-shell,
+              .liquid-glass-dock,
+              .liquid-active-pill {
+                backface-visibility: hidden !important;
+              }
+              .liquid-active-pill {
+                will-change: transform !important;
+              }
+            </style>
+          """
+          if "v1534SmoothNavigationPerformanceCss" not in html:
+            html = html.replace("</body>", v1534_perf_css + "</body>", 1)
+
+          print("Applied v153.4 targeted smooth-scroll, lazy-poster, one-chunk-per-frame, active-tab render and dock-spring optimizations!")
           # 7. MANDATORY PRE-COMPILE JS SYNTAX GATE (node --check on ALL <script> blocks!)
           # =====================================================================
           if shutil.which("node"):
@@ -4458,7 +4663,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v153.3 (Build 217)!")
+          print("Successfully upgraded source tree to BitAnime Pro v153.4 (Build 218)!")
           PY
 
           test -s android/app/build.gradle
@@ -4655,7 +4860,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v153.3 (Build 217): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v153.4 (Build 218): Smooth startup and navigation; active-tab-only rendering; IntersectionObserver poster loading without full-grid scroll scans; one grid chunk per animation frame; lighter floating dock spring; preserved v153.3 cinema Hero Banner and Cloud/player fixes."
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -4719,7 +4924,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V153_3_CHANGELOG.md"
+          NOTES_FILE="docs/V153_4_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

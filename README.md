@@ -1,21 +1,29 @@
-# BitAnime Pro v153.3 (Build 217)
+# BitAnime Pro v153.4 (Build 218)
 
 Android private anime library with Google Drive Cloud streaming and offline copies.
 
-## v153.1 release summary
+## v153.4 performance improvements
 
-- Fixes the second-launch JavaScript temporal-dead-zone crash affecting Cloud state after app restart.
-- Restores the proven v152.0 Google Drive `drive.file` OAuth scope with silent session refresh.
-- Fixes cross-script references in `v1523MasterZeroLagRuntime`.
-- Preserves v153.0 features: five-tab navigation, top Search, four-thread parallel resumable downloads, Cloud poster preview/multi-select/reset, and three-step Permanent Cloud Delete.
+- Tab navigation now renders only the selected destination instead of rebuilding unrelated Home, Weekly, and Downloads sections.
+- Removed the full-grid poster scan from normal scroll events; the existing IntersectionObserver handles lazy poster hydration.
+- Coalesced grid pagination through requestAnimationFrame and loads at most one 16-card batch per frame.
+- Reduced floating dock spring-frame work by caching icon elements and updating the active icon only when the nearest tab changes.
+- Prevented browser scroll anchoring from shifting the page while posters and grid content hydrate.
+
+## Preserved features
+
+- Premium cinema Hero Banner, AniList/AniZip Fanart feed, and Custom pinned mode.
+- Five-tab navigation, Home/Search, My List, Weekly and Downloads.
+- Google Drive Cloud, video-only listing, season locking, poster tools and permanent Cloud delete.
+- MX-Player controls, offline downloads, watch progress and OTA compatibility.
 
 ## App metadata
 
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `153.1`
-- **Version Code:** `215`
+- **Version Name:** `153.4`
+- **Version Code:** `218`
 - **Source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (unchanged)
 
 ## Build and verification
 
-The workflow extracts the existing source ZIP, applies the v153.1 CI patches, checks inline JavaScript syntax, builds Debug and signed Release APKs, verifies package/version metadata and the existing release signing identity, and uploads APK artifacts.
+The workflow extracts the existing source ZIP, applies the v153.4 performance patches, checks all inline JavaScript blocks, builds Debug and signed Release APKs, verifies package/version metadata and the existing release signing identity, and uploads APK artifacts.

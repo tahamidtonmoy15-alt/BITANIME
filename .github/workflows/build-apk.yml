@@ -4487,40 +4487,38 @@ jobs:
           assert poster_healer_count == 1, "v153.4 poster scroll-healer replacement failed"
 
           # 2) Load at most one 16-card grid chunk per animation frame.
-          grid_loader_pattern = re.compile(
-              r'    function ensureMoreGridChunksIfNearBottom\(\) \{.*?    \}\n\n    \(function initGridChunkObserver\(\) \{.*?    \}\)\(\);',
-              re.S
-          )
-          grid_loader_fast = """    let _v1534GridLoadRaf = 0;
-          function ensureMoreGridChunksIfNearBottom() {
-          if (_v1534GridLoadRaf) return;
-          _v1534GridLoadRaf = requestAnimationFrame(() => {
-          _v1534GridLoadRaf = 0;
-          const list = window._currentGridList || [];
-          if (!list.length || (window._currentGridOffset || 0) >= list.length) return;
-          if (activeNav !== "HOME" && activeNav !== "WATCHING") return;
-          const modal = document.getElementById("detailModal");
-          if (modal && !modal.classList.contains("hidden")) return;
-          const sentinel = document.getElementById("gridLoadSentinel");
-          if (!sentinel) return;
-          if (sentinel.getBoundingClientRect().top <= (window.innerHeight || 800) + 700) {
-            appendNextGridChunk();
-          }
-          });
-          }
+                    grid_loader_start = html.find("function ensureMoreGridChunksIfNearBottom()")
+                    grid_loader_end = html.find("function renderTrendingShowcase()", grid_loader_start)
+                    assert grid_loader_start >= 0 and grid_loader_end > grid_loader_start, "v153.4 grid chunk loader bounds not found"
+                    grid_loader_line_start = html.rfind("\n", 0, grid_loader_start) + 1
+                    grid_loader_fast = """    let _v1534GridLoadRaf = 0;
+              function ensureMoreGridChunksIfNearBottom() {
+                if (_v1534GridLoadRaf) return;
+                _v1534GridLoadRaf = requestAnimationFrame(() => {
+                  _v1534GridLoadRaf = 0;
+                  const list = window._currentGridList || [];
+                  if (!list.length || (window._currentGridOffset || 0) >= list.length) return;
+                  if (activeNav !== "HOME" && activeNav !== "WATCHING") return;
+                  const modal = document.getElementById("detailModal");
+                  if (modal && !modal.classList.contains("hidden")) return;
+                  const sentinel = document.getElementById("gridLoadSentinel");
+                  if (!sentinel) return;
+                  if (sentinel.getBoundingClientRect().top <= (window.innerHeight || 800) + 700) appendNextGridChunk();
+                });
+              }
 
-          (function initGridChunkObserver() {
-          const sentinel = document.getElementById("gridLoadSentinel");
-          if (sentinel && typeof IntersectionObserver !== "undefined") {
-          const obs = new IntersectionObserver((entries) => {
-            if (entries.some(e => e.isIntersecting)) ensureMoreGridChunksIfNearBottom();
-          }, { rootMargin: "700px" });
-          obs.observe(sentinel);
-          }
-          window.addEventListener("scroll", ensureMoreGridChunksIfNearBottom, { passive: true });
-          })();"""
-          html, grid_loader_count = grid_loader_pattern.subn(grid_loader_fast, html, count=1)
-          assert grid_loader_count == 1, "v153.4 grid chunk loader replacement failed"
+              (function initGridChunkObserver() {
+                const sentinel = document.getElementById("gridLoadSentinel");
+                if (sentinel && typeof IntersectionObserver !== "undefined") {
+                  const obs = new IntersectionObserver((entries) => {
+                    if (entries.some(e => e.isIntersecting)) ensureMoreGridChunksIfNearBottom();
+                  }, { rootMargin: "700px" });
+                  obs.observe(sentinel);
+                }
+                window.addEventListener("scroll", ensureMoreGridChunksIfNearBottom, { passive: true });
+              })();"""
+                    html = html[:grid_loader_line_start] + grid_loader_fast + "\n\n    " + html[grid_loader_end:]
+                    print("Applied v153.4 rAF-throttled grid chunk loader using function-boundary replacement.")
 
           # 3) Cache dock icon nodes and only update their lift when the nearest tab changes.
           dock_start = html.find('        const applyLensFrame = () => {', html.find('const dock = document.getElementById("liquidGlassDock")'))

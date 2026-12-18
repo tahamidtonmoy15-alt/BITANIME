@@ -1,4 +1,4 @@
-# BitAnime Pro v156.0 (Build 224)
+# BitAnime Pro v157.0 (Build 225)
 
 Android private anime library with Google Drive Cloud streaming and offline copies.
 
@@ -21,10 +21,10 @@ Android private anime library with Google Drive Cloud streaming and offline copi
 ## App metadata
 
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `156.0`
-- **Version Code:** `224`
+- **Version Name:** `157.0`
+- **Version Code:** `225`
 - **Source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (unchanged)
 
 ## Build and verification
 
-The workflow extracts the existing source ZIP, applies the v156.0 release patches, checks all inline JavaScript blocks, builds Debug and signed Release APKs, verifies package/version metadata and the existing release signing identity, and uploads APK artifacts.
+The workflow extracts the existing source ZIP and applies the current version's release patches, checks all inline JavaScript blocks, builds Debug and signed Release APKs, verifies package/version metadata and the existing release signing identity, and uploads APK artifacts.

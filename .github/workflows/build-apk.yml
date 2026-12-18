@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v155.1 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v155.2 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract source ZIP & apply BitAnime Pro v155.1 (Build 222) fixes
+      - name: Extract source ZIP & apply BitAnime Pro v155.2 (Build 223) fixes
         id: verify_src
         shell: bash
         run: |
@@ -87,12 +87,12 @@ jobs:
           from pathlib import Path
 
           # =====================================================================
-          # 1. VERSION BUMP -> v155.1 (Build 222)
+          # 1. VERSION BUMP -> v155.2 (Build 223)
           # =====================================================================
           gradle_p = Path("android/app/build.gradle")
           g = gradle_p.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 222', g, count=1)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "155.1"', g, count=1)
+          g = re.sub(r'versionCode\s+\d+', 'versionCode 223', g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "155.2"', g, count=1)
           gradle_p.write_text(g, encoding="utf-8")
 
           # =====================================================================
@@ -174,7 +174,7 @@ jobs:
           if old_dpe in ma:
               ma = ma.replace(old_dpe, new_dpe, 1)
 
-          # v155.1: Permanent mobile storage deletion for offline downloaded videos
+          # v155.2: Permanent mobile storage deletion for offline downloaded videos
           if "deleteLocalVaultFile(" not in ma:
               old_ddf = (
                   '        @JavascriptInterface\n'
@@ -307,7 +307,7 @@ jobs:
                   1
               )
 
-          # v155.1 BITANIMEHYBRIDPLAYER.JAVA:
+          # v155.2 BITANIMEHYBRIDPLAYER.JAVA:
           if "gestureBlockUntilMs" not in hp:
               hp = hp.replace(
                   "private long gestureSeekBasePos = 0L;",
@@ -597,7 +597,7 @@ jobs:
               print("Patched BitAnimeDriveManager.java: 2 MiB chunks + REAL network-ACK speed/ETA + 950ms UI throttle!")
 
           # =====================================================================
-          # v155.1 PROVEN v152.0 `drive.file` OAUTH (UNCHANGED SCOPE — ZERO DISCONNECT / ZERO WHITE SCREEN!)
+          # v155.2 PROVEN v152.0 `drive.file` OAUTH (UNCHANGED SCOPE — ZERO DISCONNECT / ZERO WHITE SCREEN!)
           # + EXPANDED VIDEO-ONLY FILTER + 3-STEP PERMANENT CLOUD DELETE + SILENT SESSION REFRESH
           # =====================================================================
           dm = dm.replace(
@@ -743,7 +743,7 @@ jobs:
           print("Patched BitAnimeDriveManager.java: Restored EXACT v152.0 drive.file OAuth + silentSignIn + video-only filter + 3-step Permanent Delete!")
 
           # =====================================================================
-          # v155.1 PARALLEL 4-THREAD CHUNKED DOWNLOADER + RESUME SUPPORT (.part)
+          # v155.2 PARALLEL 4-THREAD CHUNKED DOWNLOADER + RESUME SUPPORT (.part)
           # =====================================================================
           for imp_line in [
               "import java.io.RandomAccessFile;",
@@ -1079,16 +1079,16 @@ jobs:
           html_p = Path("android/app/src/main/assets/public/index.html")
           html = html_p.read_text(encoding="utf-8")
 
-          # 6a. Version bump -> v155.1 (Build 222)
+          # 6a. Version bump -> v155.2 (Build 223)
           for old_v, new_v in [
-              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v155.1 — Premium Anime Library"),
-              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v155.1"'),
-              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v155.1 · Build 222"),
-              (">v152.0</span>", ">v155.1</span>"),
-              (">v152.0 (194)</span>", ">v155.1 (222)</span>"),
-              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v155.1 (222)"),
-              ("v152.0 • Website &amp; Android APK Ready", "v155.1 • Website &amp; Android APK Ready"),
-              ('"v152.0 (Web)"', '"v155.1 (Web)"'),
+              ("BitAnime.pro v152.0 — Premium Anime Library", "BitAnime.pro v155.2 — Premium Anime Library"),
+              ('title="BitAnime.pro v152.0"', 'title="BitAnime.pro v155.2"'),
+              ("BitAnime.pro v152.0 · Build 194", "BitAnime.pro v155.2 · Build 223"),
+              (">v152.0</span>", ">v155.2</span>"),
+              (">v152.0 (194)</span>", ">v155.2 (223)</span>"),
+              ("com.bitanime.pro · v152.0 (194)", "com.bitanime.pro · v155.2 (223)"),
+              ("v152.0 • Website &amp; Android APK Ready", "v155.2 • Website &amp; Android APK Ready"),
+              ('"v152.0 (Web)"', '"v155.2 (Web)"'),
           ]:
               html = html.replace(old_v, new_v)
 
@@ -1126,7 +1126,7 @@ jobs:
           # 6d. KILL MAJOR LAG SOURCE #2: Disable deadly document.body subtree MutationObserver (heroObs) & Layout B JS!
           html = html.replace(
               'heroObs.observe(document.body, { childList: true, subtree: true });',
-              '/* v155.1: Disabled document.body subtree MutationObserver that caused severe app lag */'
+              '/* v155.2: Disabled document.body subtree MutationObserver that caused severe app lag */'
           )
           html = html.replace(
               'function applyDualHeroLayout() {',
@@ -1147,7 +1147,7 @@ jobs:
           html = html.replace(
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;',
               '        if (autoCatRunning || (!manual && !autoCatEnabled) || navigator.onLine === false) return 0;\n'
-              '        // v155.1 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
+              '        // v155.2 Lag Guard: Pause automatic background catalog adds while uploading or when library >= 340 titles!\n'
               '        if (!manual && (window.__v1523IsUploading || (Array.isArray(animeList) && animeList.length >= 340))) return 0;',
               1
           )
@@ -1254,9 +1254,9 @@ jobs:
                     spring.vw += ((spring.targetW - spring.w) * 320 - spring.vw * 28) * dt;
                     spring.w = Math.max(42, spring.w + spring.vw * dt);
 
-                    const speedRatio = Math.min(0.14, Math.abs(spring.vx) / 2200);
+                    const speedRatio = Math.min(0.28, Math.abs(spring.vx) / 1350);
                     const goalSX = spring.targetScaleX + speedRatio;
-                    const goalSY = spring.targetScaleY - speedRatio * 0.25;
+                    const goalSY = Math.max(0.78, spring.targetScaleY - speedRatio * 0.44);
                     const lerp = 1 - Math.exp(-16 * dt);
                     spring.scaleX += (goalSX - spring.scaleX) * lerp;
                     spring.scaleY += (goalSY - spring.scaleY) * lerp;
@@ -1366,6 +1366,32 @@ jobs:
                       renderAll({ fromTabSwitch: true });
                       window.scrollTo(0, 0);
                     }
+                  };
+
+                  window.__v1552GetDockIdx = () => currentDockIdx;
+                  window.__v1552GetDockCount = () => navTabs.length;
+                  window.__v1552ActivateDockTab = (idx) => activateDockTab(idx, true);
+                  window.__v1552PeekDockProgress = (floatIdx, isDraggingNow) => {
+                    const maxIdx = Math.max(0, navTabs.length - 1);
+                    const clamped = Math.max(0, Math.min(maxIdx, floatIdx));
+                    const lo = Math.floor(clamped);
+                    const hi = Math.min(maxIdx, Math.ceil(clamped));
+                    const frac = clamped - lo;
+                    const lx = getTabLeft(lo), hx = getTabLeft(hi);
+                    const lw = getTabExactW(lo), hw = getTabExactW(hi);
+                    spring.dragging = Boolean(isDraggingNow);
+                    spring.targetX = clampX(lx + (hx - lx) * frac);
+                    spring.targetW = lw + (hw - lw) * frac;
+                    if (isDraggingNow) {
+                      activePill.classList.add("is-lifted");
+                      spring.targetScaleX = 1.09;
+                      spring.targetScaleY = 0.91;
+                    } else {
+                      activePill.classList.remove("is-lifted");
+                      spring.targetScaleX = 1;
+                      spring.targetScaleY = 1;
+                    }
+                    wakeSpring();
                   };
 
                   window.__v1524SyncDockPill = () => {
@@ -2058,7 +2084,7 @@ jobs:
           """
           if old_cloud_export in html:
               html = html.replace(old_cloud_export, new_cloud_export, 1)
-              print("Injected v155.1 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
+              print("Injected v155.2 Cloud Reassignment Engine (unified key + relative EP remap) + JSON filter + 3-tier Auto-Poster!")
 
           # Trigger auto-poster resolver right from renderCloudSection() whenever any card has no poster!
           html = html.replace(
@@ -2369,9 +2395,9 @@ jobs:
           if "v1523CriticalFirstPaintCss" not in html:
               html = html.replace("</head>", critical_head_css, 1)
 
-          # 6n. INJECT v155.1 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
+          # 6n. INJECT v155.2 MASTER CSS + LONG-PRESS CLOUD SEASON/POSTER SWITCHER MODAL + ZERO-LAG RUNTIME
           v1523_master = """
-            <!-- v155.1 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
+            <!-- v155.2 Cloud Long-Press Season & Poster Switcher Modal (Switch Season WITHOUT Deleting Videos!) -->
             <div id="v1523CloudSeasonPickerModal" class="hidden" style="position:fixed;inset:0;z-index:10060;background:rgba(4,6,10,0.88);align-items:flex-end;justify-content:center;padding:12px;">
               <div style="width:100%;max-width:520px;max-height:82dvh;background:#10131C;border:1px solid rgba(255,255,255,0.14);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 28px 64px rgba(0,0,0,0.95);">
                 <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141824;">
@@ -2475,7 +2501,7 @@ jobs:
                   inset 0 1px 1px rgba(255, 255, 255, 0.48),
                   inset 0 -1px 1px rgba(255, 255, 255, 0.10),
                   0 6px 18px rgba(0, 0, 0, 0.42) !important;
-                transform: translate3d(var(--pill-px, 0px), 0, 0) scale(var(--pill-sy, 1)) !important;
+                transform: translate3d(var(--pill-px, 0px), 0, 0) scaleX(var(--pill-sx, 1)) scaleY(var(--pill-sy, 1)) !important;
                 transition: none !important;
                 will-change: transform, width !important;
                 pointer-events: none !important;
@@ -2993,7 +3019,7 @@ jobs:
           )
 
           # =====================================================================
-          # v155.1 HTML/JS FIXES:
+          # v155.2 HTML/JS FIXES:
           # 1. STRICT ANIME-VIDEO-ONLY FILTER IN CLOUD
           # 2. BULLETPROOF PERMANENT CLOUD DELETE UI + PERSISTENT HIDDEN IDS
           # =====================================================================
@@ -3007,7 +3033,7 @@ jobs:
                   return true;
                 }"""
 
-          # CRITICAL FIX (v155.1): Declare V1529 filter Sets AT THE VERY TOP of bootV151MasterUpgrade()
+          # CRITICAL FIX (v155.2): Declare V1529 filter Sets AT THE VERY TOP of bootV151MasterUpgrade()
           # BEFORE `cloudEpisodes = cloudEpisodes.map(...).filter(isValidCloudVideoRecord)` runs on 2nd launch!
           html = html.replace(
               '      const CLOUD_STORE_KEY = "bitanime_v151_cloud_episodes_v1";',
@@ -3202,13 +3228,13 @@ jobs:
 
 
           # =====================================================================
-          # v155.1 COMPLETE 22-POINT UI, UX, CLOUD SYNC & ZERO-LAG PERFORMANCE PATCH
+          # v155.2 COMPLETE 22-POINT UI, UX, CLOUD SYNC & ZERO-LAG PERFORMANCE PATCH
           # =====================================================================
 
           # A. TOP BAR (#10): Remove Notification Bell icon -> Replace with Search icon button!
           old_notif_bell = """          <!-- v151.7 Daily Release Notification Bell (Today & Yesterday Auto-Pruning) -->
                     <button id="topNotifBellBtn" type="button" title="Daily Releases & Hindi Dub Notifications (Today & Yesterday)" aria-label="Notifications" class="relative h-8 w-8 rounded-full liquid-pill-surface flex items-center justify-center text-white active:scale-95 transition">"""
-          new_top_search_btn = """          <!-- v155.1 Top Header Search Button (Replaces Notification Bell) -->
+          new_top_search_btn = """          <!-- v155.2 Top Header Search Button (Replaces Notification Bell) -->
                     <button id="v153TopSearchBtn" type="button" title="Search Anime & Watch Order" aria-label="Search" class="relative h-8 w-8 rounded-full flex items-center justify-center text-white active:scale-95 transition" style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.16);">
                       <svg class="w-4 h-4 text-slate-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="11" cy="11" r="7.5"/>
@@ -3355,7 +3381,7 @@ jobs:
           # E. SEASONAL RELEASES (#5): Auto-include next year (e.g. 2027) dynamically + Winter/Spring/Summer/Fall upcoming + "Not Found" empty state!
           html = html.replace(
               '        // v150.4: Strictly up to the current/recent year (no future years cluttering the year picker!)\n        const maxY = curNow.year;',
-              '        // v155.1: Automatically include current year + upcoming year (e.g., 2027) so future seasons work seamlessly!\n        const maxY = curNow.year + 1;',
+              '        // v155.2: Automatically include current year + upcoming year (e.g., 2027) so future seasons work seamlessly!\n        const maxY = curNow.year + 1;',
               1
           )
           html = html.replace(
@@ -3547,7 +3573,7 @@ jobs:
           html, n_pk = picker_re.subn(new_picker_modal, html, count=1)
           assert n_pk == 1, "v1523SeasonPickerGrid modal regex did not match!"
 
-          # L. INJECT v155.1 PERFORMANCE & ZERO-LAG CATEGORY FILTER CSS + RUNTIME HOOKS
+          # L. INJECT v155.2 PERFORMANCE & ZERO-LAG CATEGORY FILTER CSS + RUNTIME HOOKS
           v1530_addon = """
             <style id="v1530ZeroLagAndVisualCss">
               /* 1. REMOVE NOTIFICATION POPOVER & TOP BAR CLEANUP */
@@ -3765,7 +3791,7 @@ jobs:
 
           if "v1530ZeroLagAndVisualCss" not in html:
               html = html.replace("</body>", v1530_addon, 1)
-          print("Applied v155.1 22-point Home, Search, Watch Order, Permanent Cloud Poster Sync & Zero-Lag patch!")
+          print("Applied v155.2 22-point Home, Search, Watch Order, Permanent Cloud Poster Sync & Zero-Lag patch!")
 
           html = html.replace(
               'b.driveBackupUserSync(JSON.stringify(payload), "BITANIME CLOUD");\n      } catch (_) {}\n    }',
@@ -3774,7 +3800,7 @@ jobs:
           )
 
           # =====================================================================
-          # v155.1 TARGETED FIXES IN INDEX.HTML
+          # v155.2 TARGETED FIXES IN INDEX.HTML
           # =====================================================================
 
           # FIX 1: Trending Now click MUST read from sorted `window._v1532RenderedTrendingItems`!
@@ -3973,14 +3999,14 @@ jobs:
           if "v1532BitChordDockAndPolishCss" not in html:
               html = html.replace("</body>", v1532_extra_css, 1)
 
-          html = html.replace("const k = spring.dragging ? 520 : 340;", "const k = spring.dragging ? 540 : 420;", 1)
-          html = html.replace("const d = spring.dragging ? 38 : 29;", "const d = spring.dragging ? 40 : 34;", 1)
+          html = html.replace("const k = spring.dragging ? 520 : 340;", "const k = spring.dragging ? 480 : 340;", 1)
+          html = html.replace("const d = spring.dragging ? 38 : 29;", "const d = spring.dragging ? 26 : 19;", 1)
           html = html.replace("animeList.length >= 340", "animeList.length >= 1000", 1)
-          print("Applied ALL v155.1 fixes in index.html!")
+          print("Applied ALL v155.2 fixes in index.html!")
 
 
           # =====================================================================
-          # v155.1 PREMIUM CINEMA AUTO-UPDATING HERO BANNER
+          # v155.2 PREMIUM CINEMA AUTO-UPDATING HERO BANNER
           # - GPU-only Ken Burns zoom (scale 1.0 -> 1.065) + Staggered Text Reveal
           # - Editorial Year/Studio badge + Dynamic per-anime color ambience
           # - Visible Trailer button beside Watch & Bookmark + 6.5s GPU scaleX thumb progress bar
@@ -4011,7 +4037,7 @@ jobs:
           assert old_inplace_title in html, "old_inplace_title not found in index.html!"
           html = html.replace(old_inplace_title, new_inplace_title, 1)
 
-          # Trigger v155.1 visual transition hook at the end of renderHeroSpotlight()
+          # Trigger v155.2 visual transition hook at the end of renderHeroSpotlight()
           old_hero_rhs = 'function renderHeroSpotlight() {\n      window.currentHeroIdx = currentHeroIdx;'
           new_hero_rhs = (
               'function renderHeroSpotlight() {\n'
@@ -4025,7 +4051,7 @@ jobs:
 
           v1533_hero_addon = """
             <style id="v1533PremiumHeroCss">
-              /* v155.1 PREMIUM CINEMA HERO BANNER (60FPS GPU-ONLY ANIMATIONS) */
+              /* v155.2 PREMIUM CINEMA HERO BANNER (60FPS GPU-ONLY ANIMATIONS) */
               #v99HeroStage {
                 --v1533-hero-accent: #38BDF8;
                 --v1533-hero-glow: rgba(56, 189, 248, 0.28);
@@ -4218,7 +4244,7 @@ jobs:
                   const slideKey = `${idx}|${slide.title}`;
                   if (slideKey !== _lastRenderedHeroKey) {
                     _lastRenderedHeroKey = slideKey;
-                    // v155.1: True double-rAF GPU animation restart (zero forced reflow, 100% triggers every slide!)
+                    // v155.2: True double-rAF GPU animation restart (zero forced reflow, 100% triggers every slide!)
                     const img = document.getElementById("v99HeroImg");
                     if (img) img.classList.remove("is-v1533-kenburns");
                     stage.classList.remove("is-v1533-enter");
@@ -4437,11 +4463,11 @@ jobs:
 
           if "v1533PremiumHeroCss" not in html:
               html = html.replace("</body>", v1533_hero_addon, 1)
-          print("Injected v155.1 Premium Cinema Auto-Updating Hero Banner (Ken Burns + Staggered Text + Dynamic Ambience + Auto AniList/AniZip 16:9 Feed)!")
+          print("Injected v155.2 Premium Cinema Auto-Updating Hero Banner (Ken Burns + Staggered Text + Dynamic Ambience + Auto AniList/AniZip 16:9 Feed)!")
 
 
           # =====================================================================
-          # v155.1 MASTER UPGRADE: ZERO-LAG + TALL EDITORIAL HERO + WEEKLY HERO +
+          # v155.2 MASTER UPGRADE: ZERO-LAG + TALL EDITORIAL HERO + WEEKLY HERO +
           # CATEGORY FIX + RECENTLY WATCHED ORDER + EDITORIAL DETAIL + OBSIDIAN CLOUD
           # =====================================================================
 
@@ -4514,13 +4540,13 @@ jobs:
           old_weekly_inner = '<div class="v90-ref-schedule-wrap space-y-4">'
           new_weekly_inner = (
               '<div class="v90-ref-schedule-wrap space-y-4">\n'
-              '        <!-- v155.1 Weekly Spotlight Hero Banner (Today / Pinned Weekly Shows) -->\n'
+              '        <!-- v155.2 Weekly Spotlight Hero Banner (Today / Pinned Weekly Shows) -->\n'
               '        <div id="v154WeeklyHeroBanner" class="hidden"></div>'
           )
           assert old_weekly_inner in html, "old_weekly_inner not found in index.html!"
           html = html.replace(old_weekly_inner, new_weekly_inner, 1)
 
-          # F. INJECT v155.1 MASTER CSS & RUNTIME (Tall Editorial Hero matching video_1.mp4 + Weekly Hero + Editorial Detail + Obsidian Cloud + Clean Footer + Global Recently Watched!)
+          # F. INJECT v155.2 MASTER CSS & RUNTIME (Tall Editorial Hero matching video_1.mp4 + Weekly Hero + Editorial Detail + Obsidian Cloud + Clean Footer + Global Recently Watched!)
           v1540_addon = """
             <style id="v1540MasterPremiumCss">
               /* 1. GLOBAL ZERO-HORIZONTAL-GLITCH & CLEAN NATIVE END-OF-SCROLL */
@@ -4943,11 +4969,11 @@ jobs:
 
           if "v1540MasterPremiumCss" not in html:
               html = html.replace("</body>", v1540_addon, 1)
-          print("Applied v155.1 Zero-Lag + Tall Editorial Hero + Weekly Hero + Category Fix + Recently Watched Order + Obsidian Cloud!")
+          print("Applied v155.2 Zero-Lag + Tall Editorial Hero + Weekly Hero + Category Fix + Recently Watched Order + Obsidian Cloud!")
 
 
           # =====================================================================
-          # v155.1 MASTER POLISH PATCH:
+          # v155.2 MASTER POLISH PATCH:
           # 1. ELIMINATE 600px BOTTOM BLACK VOID ON EVERY TAB (Clean DOM + Zero Stacked Padding)
           # 2. FIX MALFORMED v1518ProUnlockModal ATTRIBUTE & REMOVE 68dvh/62dvh INLINE HEIGHTS
           # 3. EDITORIAL ANIME DETAIL PAGE (Grave of the Fireflies / Princess Mononoke Style) + SMOOTH OPEN ANIMATION + SCENE STILLS GALLERY
@@ -4966,7 +4992,7 @@ jobs:
 
           old_seasons_hdr = '      <!-- SEASONS WATCH-ORDER POSTER DECK & EPISODE VAULT -->\n      <div class="p-4 sm:p-5 space-y-3.5 pb-12">'
           new_seasons_hdr = (
-              '      <!-- v155.1 Editorial Scene Stills Gallery (Populated Lazily from AniList) -->\n'
+              '      <!-- v155.2 Editorial Scene Stills Gallery (Populated Lazily from AniList) -->\n'
               '      <div id="v1541DetailStillsWrap" class="hidden px-4 sm:px-6 pt-3 pb-1 space-y-2">\n'
               '        <div class="flex items-center justify-between">\n'
               '          <span class="font-mono-tech text-[10px] uppercase tracking-widest text-slate-400 font-bold">Scenes &amp; Stills</span>\n'
@@ -5231,11 +5257,11 @@ jobs:
 
           if "v1541MasterPolishCss" not in html:
               html = html.replace("</body>", v1541_addon, 1)
-          print("Applied v155.1 Master Polish (Zero Bottom Void + True 60fps Hero Animation + Split Weekly Card + Editorial Detail + Stills Gallery + Bottom-Left Rating Pill)!")
+          print("Applied v155.2 Master Polish (Zero Bottom Void + True 60fps Hero Animation + Split Weekly Card + Editorial Detail + Stills Gallery + Bottom-Left Rating Pill)!")
 
 
           # =====================================================================
-          # v155.1 MASTER FIXES:
+          # v155.2 MASTER FIXES:
           # 1. KILL LEGACY HERO ANIMATION BLOCKER (`animation: none !important; transition: none !important;`)
           # 2. EXACT video_1.mp4 HERO BANNER (Tall 62dvh Full-Bleed + Dual-Layer Crossfade + Ken Burns + Top Dots + Director/Studio Line)
           # 3. ZERO-OVERLAP POSTER RATING STAR (`top: 8px; left: 8px;` on Home; `top: 38px; left: 8px;` on My List — zero collision with `Season 1`!)
@@ -5246,7 +5272,7 @@ jobs:
           # A. Remove legacy CSS animation kill-switch on .v99-cinema-hero * so Hero animations ACTUALLY RUN at 60fps!
           html = re.sub(
               r'html\.v99\s+\.v99-cinema-hero\s+\*,\s*html\.v99\s+\.v99-cinema-hero\s+\*::before,\s*html\.v99\s+\.v99-cinema-hero\s+\*::after\s*\{[^}]+\}',
-              '/* v155.1: Removed legacy animation:none kill-switch so Hero Banner animations run smoothly at 60fps */',
+              '/* v155.2: Removed legacy animation:none kill-switch so Hero Banner animations run smoothly at 60fps */',
               html
           )
 
@@ -5276,7 +5302,7 @@ jobs:
               1
           )
 
-          # C. Inject v155.1 Master CSS + Dual-Layer Hero Crossfade + Per-Anime Dynamic Theme Engine!
+          # C. Inject v155.2 Master CSS + Dual-Layer Hero Crossfade + Per-Anime Dynamic Theme Engine!
           v1542_addon = """
             <style id="v1542UltimateHeroAndThemeCss">
               /* =====================================================================
@@ -5889,24 +5915,24 @@ jobs:
 
           if "v1542UltimateHeroAndThemeCss" not in html:
               html = html.replace("</body>", v1542_addon, 1)
-          print("Applied v155.1 Ultimate Hero (video_1.mp4 match) + Zero-Overlap Poster Rating + Per-Anime Dynamic Theme Engine + Zero Bottom Void!")
+          print("Applied v155.2 Ultimate Hero (video_1.mp4 match) + Zero-Overlap Poster Rating + Per-Anime Dynamic Theme Engine + Zero Bottom Void!")
 
 
           # =====================================================================
-          # v155.1 FLAGSHIP APPLE TV+ / CRUNCHYROLL FULL-BLEED HERO BANNER
+          # v155.2 FLAGSHIP APPLE TV+ / CRUNCHYROLL FULL-BLEED HERO BANNER
           # + 100% ANIME "GALLERY & SCENES" (3-TIER: LOCAL + ANILIST + JIKAN MAL + ANIZIP)
           # + FULL-SCREEN INTERACTIVE LIGHTBOX (CLICK ANY POSTER OR SCENE, SWIPE, DOUBLE-TAP ZOOM!)
           # + DETAIL PAGE SINGLE-LINE POLISHED ACTION RAILS & ZERO GAP ABOVE TRENDING NOW
           # =====================================================================
 
-          # Disable legacy v1541 stills runtime so v155.1's 100%-coverage Gallery & Lightbox owns #v1541DetailStillsWrap cleanly
+          # Disable legacy v1541 stills runtime so v155.2's 100%-coverage Gallery & Lightbox owns #v1541DetailStillsWrap cleanly
           html = html.replace(
               'async function hydrateDetailEditorialLook(animeId) {',
-              'async function hydrateDetailEditorialLook(animeId) { return; /* Upgraded to v155.1 3-Tier Gallery & Lightbox */',
+              'async function hydrateDetailEditorialLook(animeId) { return; /* Upgraded to v155.2 3-Tier Gallery & Lightbox */',
               1
           )
 
-          # Disable legacy v1523 auto-advance timer so ONLY v155.1's single clean 6.5s timer drives the Hero
+          # Disable legacy v1523 auto-advance timer so ONLY v155.2's single clean 6.5s timer drives the Hero
           html = html.replace(
               'if (typeof window.__v1489AdvanceRandomSlide === "function") {\n                    window.__v1489AdvanceRandomSlide();',
               'if (false && typeof window.__v1489AdvanceRandomSlide === "function") {\n                    window.__v1489AdvanceRandomSlide();',
@@ -5914,12 +5940,12 @@ jobs:
           )
           html = html.replace(
               'window.currentHeroIdx = ((Number(window.currentHeroIdx) || 0) + 1) % HERO_SLIDES.length;\n                    renderHeroSpotlight();',
-              '/* v155.1: handled by single v1551FlagshipHeroEngine timer */',
+              '/* v155.2: handled by single v1551FlagshipHeroEngine timer */',
               1
           )
 
           v1551_master_addon = """
-            <!-- v155.1 FULL-SCREEN CINEMA LIGHTBOX VIEWER (FOR ALL GALLERY SCENES & ANIME POSTERS) -->
+            <!-- v155.2 FULL-SCREEN CINEMA LIGHTBOX VIEWER (FOR ALL GALLERY SCENES & ANIME POSTERS) -->
             <div id="v1551LightboxModal" class="hidden" role="dialog" aria-modal="true" aria-label="Artwork Lightbox Viewer">
               <div class="v1551-lb-topbar">
                 <div class="min-w-0 flex-1">
@@ -6816,7 +6842,7 @@ jobs:
 
                 const setTxt = (id, val) => { const el = root.querySelector("#" + id); if (el) el.textContent = val; };
                 setTxt("v1551Eyebrow", `${yearStr} · ${genreStr.toUpperCase()}`);
-                setTxt("v155Title", slide.title);
+                setTxt("v155Title", String(slide.title || "").replace(/\s*\(\d{4}\)\s*$/, "").trim() || slide.title);
                 setTxt("v155Score", `★ ${scoreStr}`);
                 setTxt("v155Audio", audioStr);
                 setTxt("v155Credit", creditStr ? `· ${creditStr}` : "");
@@ -6844,7 +6870,7 @@ jobs:
                   strip.dataset.sig = deckSig;
                   strip.innerHTML = deck.map((sl, ti) => {
                     const mA = Array.isArray(animeList) ? animeList.find(a => a && typeof normalizeTitle === "function" && normalizeTitle(a.title) === normalizeTitle(sl.title)) : null;
-                    const tImg = sl.verifiedOfficialWide || sl.backdrop || getBestMobileHeroPoster(sl, mA);
+                    const tImg = getBestMobileHeroPoster(sl, mA) || sl.poster || sl.backdrop;
                     return `
                       <button type="button" class="v155-thumb-card${ti === idx ? " is-current" : ""}" data-v155-jump="${ti}">
                         <img src="${escH(tImg)}" alt="${escH(sl.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
@@ -7252,7 +7278,437 @@ jobs:
 
           if "v1551FlagshipHeroAndGalleryCss" not in html:
               html = html.replace("</body>", v1551_master_addon, 1)
-          print("Applied v155.1 Flagship Full-Bleed Mobile Hero + 100%-Coverage Gallery & Scenes + Interactive Full-Screen Lightbox!")
+          print("Applied v155.2 Flagship Full-Bleed Mobile Hero + 100%-Coverage Gallery & Scenes + Interactive Full-Screen Lightbox!")
+
+
+          # =====================================================================
+          # v155.2 MASTER UPGRADE:
+          # 1. STRICT OFFICIAL ULTRA-HD POSTERS ONLY (AniList extraLarge + MAL l.jpg auto-upgrade)
+          # 2. REFINED EDITORIAL HERO TYPOGRAPHY & CRYSTAL-CLEAR UPPER ARTWORK
+          # 3. LIQUID JELLY BOTTOM NAVIGATION BAR (Elastic squash/stretch + glossy glass + jelly icon bounce)
+          # 4. INSTAGRAM-STYLE HORIZONTAL SWIPE BETWEEN ALL 5 TABS (Home <-> Weekly <-> Download <-> My List <-> Cloud)
+          # =====================================================================
+
+          v1552_addon = """
+            <style id="v1552JellyAndHdHeroCss">
+              /* =========================================================================
+                 1. CRYSTAL-SHARP OFFICIAL HD HERO ARTWORK + REFINED EDITORIAL TYPOGRAPHY
+                 ========================================================================= */
+              #v155HeroRoot #v155VisualStage {
+                height: clamp(446px, 58dvh, 504px) !important;
+                background: #07090F !important;
+              }
+              #v155HeroRoot .v1551-art-curr,
+              #v155HeroRoot .v1551-art-prev {
+                object-fit: cover !important;
+                object-position: center 12% !important;
+                image-rendering: -webkit-optimize-contrast !important;
+                filter: contrast(1.07) saturate(1.11) brightness(1.02) !important;
+                -webkit-backface-visibility: hidden !important;
+                backface-visibility: hidden !important;
+              }
+              /* Keep upper 58% of the official poster 100% pure, bright & crystal-sharp; smooth velvet fade only below! */
+              #v155HeroRoot .v1551-scrim {
+                background:
+                  radial-gradient(ellipse 90% 38% at 50% 68%, var(--h-glow) 0%, transparent 74%),
+                  linear-gradient(180deg,
+                    rgba(7, 9, 15, 0.22) 0%,
+                    rgba(7, 9, 15, 0.00) 14%,
+                    rgba(7, 9, 15, 0.00) 50%,
+                    rgba(7, 9, 15, 0.42) 64%,
+                    rgba(7, 9, 15, 0.88) 81%,
+                    #07090F 100%
+                  ) !important;
+              }
+
+              /* Editorial Typography Refinement (Balanced Spacing, Sharp Hierarchy) */
+              #v155HeroRoot .v1551-content {
+                padding: 16px 16px 12px 16px !important;
+                gap: 8px !important;
+              }
+              #v155HeroRoot .v1551-eyebrow {
+                padding: 3px 10px !important;
+                border-radius: 9999px !important;
+                background: rgba(8, 10, 18, 0.72) !important;
+                border: 1px solid rgba(255, 255, 255, 0.18) !important;
+                font-size: 9.5px !important;
+                font-weight: 800 !important;
+                letter-spacing: 0.10em !important;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
+              }
+              #v155HeroRoot .v1551-title {
+                font-size: clamp(29px, 8.2vw, 37px) !important;
+                font-weight: 800 !important;
+                line-height: 1.03 !important;
+                letter-spacing: -0.025em !important;
+                color: #FFFFFF !important;
+                text-shadow: 0 2px 10px rgba(0, 0, 0, 0.90), 0 6px 24px rgba(0, 0, 0, 0.65) !important;
+                margin: 2px 0 1px 0 !important;
+              }
+              #v155HeroRoot .v1551-meta-row {
+                gap: 6px !important;
+                font-size: 11px !important;
+                margin-bottom: 2px !important;
+              }
+              #v155HeroRoot .v1551-star {
+                padding: 1px 7px !important;
+                border-radius: 6px !important;
+                background: rgba(251, 191, 36, 0.16) !important;
+                border: 1px solid rgba(251, 191, 36, 0.36) !important;
+                color: #FDE047 !important;
+                font-size: 10.5px !important;
+              }
+              #v155HeroRoot .v1551-pill-tag {
+                padding: 2px 7px !important;
+                border-radius: 6px !important;
+                background: rgba(255, 255, 255, 0.13) !important;
+                border: 1px solid rgba(255, 255, 255, 0.12) !important;
+                font-size: 9.5px !important;
+              }
+              #v155HeroRoot .v1551-syn {
+                font-size: 12px !important;
+                line-height: 1.46 !important;
+                color: #F1F5F9 !important;
+                max-width: 96% !important;
+                margin: 2px 0 4px 0 !important;
+              }
+
+              /* Official HD Preview Cards in Bottom Rail (Sharp Portrait-Balanced Framing, Zero Blurry Screenshots!) */
+              #v155HeroRoot .v155-thumb-card {
+                flex: 0 0 112px !important;
+                width: 112px !important;
+                height: 70px !important;
+                border-radius: 13px !important;
+                border: 1.5px solid rgba(255, 255, 255, 0.14) !important;
+              }
+              #v155HeroRoot .v155-thumb-card img {
+                object-position: center 16% !important;
+                filter: contrast(1.05) saturate(1.08) !important;
+              }
+
+              /* =========================================================================
+                 2. LIQUID JELLY BOTTOM NAVIGATION BAR (SQUISHY, GLOSSY, ELASTIC BOUNCE!)
+                 ========================================================================= */
+              html.v99 .liquid-glass-dock-shell.v150-unified-dock-shell,
+              .liquid-glass-dock-shell.v150-unified-dock-shell {
+                left: 10px !important;
+                right: 10px !important;
+                bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
+                max-width: 444px !important;
+              }
+              html.v99 .liquid-glass-dock.v150-unified-dock,
+              .liquid-glass-dock.v150-unified-dock {
+                height: 62px !important;
+                padding: 5px !important;
+                border-radius: 9999px !important;
+                background: linear-gradient(180deg, rgba(24, 28, 42, 0.78) 0%, rgba(12, 14, 22, 0.86) 100%) !important;
+                backdrop-filter: blur(20px) saturate(180%) !important;
+                -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+                border: 1px solid rgba(255, 255, 255, 0.18) !important;
+                box-shadow:
+                  inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
+                  inset 0 -1px 2px rgba(0, 0, 0, 0.45),
+                  0 14px 36px rgba(0, 0, 0, 0.68) !important;
+              }
+              html.v99 .v150-unified-dock .liquid-active-pill,
+              .v150-unified-dock .liquid-active-pill {
+                top: 5px !important;
+                bottom: 5px !important;
+                border-radius: 9999px !important;
+                background:
+                  radial-gradient(ellipse 88% 52% at 50% 8%, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.08) 62%, rgba(244, 63, 94, 0.16) 100%),
+                  linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(244, 63, 94, 0.14) 100%) !important;
+                border: 1px solid rgba(255, 255, 255, 0.34) !important;
+                box-shadow:
+                  inset 0 2px 2px rgba(255, 255, 255, 0.56),
+                  inset 0 -2px 4px rgba(225, 29, 72, 0.28),
+                  0 6px 18px rgba(225, 29, 72, 0.24) !important;
+                transform-origin: center center !important;
+                transform: translate3d(var(--pill-px, 0px), 0, 0) scaleX(var(--pill-sx, 1)) scaleY(var(--pill-sy, 1)) !important;
+                will-change: transform, width !important;
+              }
+              html.v99 .v150-unified-dock .liquid-active-pill.is-lifted,
+              .v150-unified-dock .liquid-active-pill.is-lifted {
+                background:
+                  radial-gradient(ellipse 95% 58% at 50% 6%, rgba(255, 255, 255, 0.54) 0%, rgba(255, 255, 255, 0.12) 66%, rgba(244, 63, 94, 0.24) 100%),
+                  linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(244, 63, 94, 0.18) 100%) !important;
+                border-color: rgba(255, 255, 255, 0.50) !important;
+                box-shadow:
+                  inset 0 2px 3px rgba(255, 255, 255, 0.68),
+                  0 8px 24px rgba(225, 29, 72, 0.36) !important;
+              }
+
+              /* Bouncy Liquid Jelly Icon Squash & Stretch on Tap/Swipe */
+              @keyframes v1552JellyIconPop {
+                0%   { transform: scale(1, 1); }
+                28%  { transform: scale(1.24, 0.80) translateY(-1px); }
+                55%  { transform: scale(0.90, 1.16) translateY(-2px); }
+                78%  { transform: scale(1.06, 0.95); }
+                100% { transform: scale(1, 1); }
+              }
+              html.v99 .v150-unified-dock .nav-tab.dock-pop .nav-tab-icon-wrap,
+              .v150-unified-dock .nav-tab.dock-pop .nav-tab-icon-wrap {
+                animation: v1552JellyIconPop 440ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+              }
+
+              /* =========================================================================
+                 3. INSTAGRAM-STYLE SMOOTH HORIZONTAL TAB SLIDE TRANSITIONS
+                 ========================================================================= */
+              @keyframes v1552TabSlideFromRight {
+                0%   { opacity: 0.38; transform: translate3d(42px, 0, 0); }
+                100% { opacity: 1; transform: translate3d(0, 0, 0); }
+              }
+              @keyframes v1552TabSlideFromLeft {
+                0%   { opacity: 0.38; transform: translate3d(-42px, 0, 0); }
+                100% { opacity: 1; transform: translate3d(0, 0, 0); }
+              }
+              main.is-v1552-enter-right,
+              #heroSpotlight.is-v1552-enter-right {
+                animation: v1552TabSlideFromRight 240ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+              }
+              main.is-v1552-enter-left,
+              #heroSpotlight.is-v1552-enter-left {
+                animation: v1552TabSlideFromLeft 240ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+              }
+            </style>
+
+            <script id="v1552HdPosterAndInstaSwipeRuntime">
+            (function bootBitAnimeV1552() {
+              "use strict";
+
+              // =========================================================================
+              // 1. STRICT OFFICIAL ULTRA-HD POSTER UPGRADER (AniList extraLarge + MAL l.jpg)
+              // =========================================================================
+              const HD_CACHE_KEY = "bitanime_v1552_official_hd_posters_v1";
+              let _hdPosterMap = {};
+              try { _hdPosterMap = JSON.parse(localStorage.getItem(HD_CACHE_KEY) || "{}") || {}; } catch (_) { _hdPosterMap = {}; }
+
+              function upgradeUrlToMaxHd(url) {
+                if (!url || typeof url !== "string") return "";
+                let u = url.trim();
+                if (/anilistcdn\/media\/anime\/cover\/medium\//i.test(u)) {
+                  u = u.replace(/\/cover\/medium\//i, "/cover/large/");
+                }
+                if (/myanimelist\.net\/images\/anime\/\d+\/\d+\.(jpg|webp)$/i.test(u)) {
+                  u = u.replace(/\.([a-z]+)$/i, "l.$1");
+                }
+                return u;
+              }
+
+              function applyCachedHdPostersToHeroDeck() {
+                if (typeof HERO_SLIDES === "undefined" || !Array.isArray(HERO_SLIDES)) return false;
+                let changed = false;
+                for (const sl of HERO_SLIDES) {
+                  if (!sl || !sl.title) continue;
+                  const key = String(sl.title).toLowerCase().trim();
+                  const hit = _hdPosterMap[key];
+                  if (hit && hit.poster) {
+                    if (sl.poster !== hit.poster) { sl.poster = hit.poster; changed = true; }
+                    if (hit.studio && !sl.studioCredit) sl.studioCredit = "Studio: " + hit.studio;
+                  } else if (sl.poster) {
+                    const up = upgradeUrlToMaxHd(sl.poster);
+                    if (up !== sl.poster) { sl.poster = up; changed = true; }
+                  }
+                }
+                return changed;
+              }
+
+              async function hydrateHeroOfficialExtraLargePosters() {
+                if (navigator.onLine === false || typeof HERO_SLIDES === "undefined" || !Array.isArray(HERO_SLIDES)) return;
+                const deck = HERO_SLIDES.slice(0, 12);
+                let updated = false;
+                for (const sl of deck) {
+                  if (!sl || !sl.title) continue;
+                  const key = String(sl.title).toLowerCase().trim();
+                  if (_hdPosterMap[key]?.poster && _hdPosterMap[key].poster.includes("extraLarge")) continue;
+                  const alreadyXl = typeof sl.poster === "string" && /anilistcdn\/media\/anime\/cover\/large\/bx/i.test(sl.poster);
+                  if (alreadyXl && sl.studioCredit) continue;
+
+                  try {
+                    const cleanName = String(sl.title).replace(/\s*\(\d{4}\)\s*$/, "").trim();
+                    const q = Number(sl.anilistId) > 0
+                      ? `query($id:Int){ Media(id:$id,type:ANIME){ coverImage{extraLarge} studios(isMain:true){ nodes{name} } } }`
+                      : `query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ coverImage{extraLarge} studios(isMain:true){ nodes{name} } } }`;
+                    const vars = Number(sl.anilistId) > 0 ? { id: Number(sl.anilistId) } : { s: cleanName };
+                    const r = await fetch("https://graphql.anilist.co", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json", Accept: "application/json" },
+                      body: JSON.stringify({ query: q, variables: vars })
+                    });
+                    if (!r.ok) continue;
+                    const m = (await r.json())?.data?.Media;
+                    const xl = m?.coverImage?.extraLarge || "";
+                    const stName = m?.studios?.nodes?.[0]?.name || "";
+                    if (xl && /^https:\/\//i.test(xl)) {
+                      sl.poster = xl;
+                      if (stName) sl.studioCredit = "Studio: " + stName;
+                      _hdPosterMap[key] = { poster: xl, studio: stName };
+                      updated = true;
+                    }
+                  } catch (_) {}
+                }
+                if (updated) {
+                  try { localStorage.setItem(HD_CACHE_KEY, JSON.stringify(_hdPosterMap)); } catch (_) {}
+                  const strip = document.getElementById("v155ThumbStrip");
+                  if (strip) strip.dataset.sig = "";
+                  if (typeof window.__v155RenderCinemaHero === "function") window.__v155RenderCinemaHero();
+                }
+              }
+
+              if (applyCachedHdPostersToHeroDeck() && typeof window.__v155RenderCinemaHero === "function") {
+                window.__v155RenderCinemaHero();
+              }
+              setTimeout(() => {
+                if ("requestIdleCallback" in window) requestIdleCallback(() => hydrateHeroOfficialExtraLargePosters(), { timeout: 3000 });
+                else hydrateHeroOfficialExtraLargePosters();
+              }, 900);
+
+              // =========================================================================
+              // 2. INSTAGRAM-STYLE FULL-SCREEN HORIZONTAL SWIPE BETWEEN ALL 5 TABS
+              //    (Home <-> Weekly <-> Download <-> My List <-> Cloud)
+              // =========================================================================
+              const BLOCKING_MODAL_IDS = [
+                "detailModal", "mobileSearchOverlay", "v1551LightboxModal", "trailerModal",
+                "addAnimeModal", "newsHubModal", "weeklyPickerModal", "heroCustomModal",
+                "v1517CloudAnimeModal", "v1517CloudDeleteModal", "v150DownloadEpisodesModal",
+                "v150HindiQuickAddModal", "v1523CloudSeasonPickerModal", "topSettingsPopover",
+                "v1518ProUnlockModal", "v99ConfirmSheet"
+              ];
+
+              function isAnyOverlayOpen() {
+                for (const id of BLOCKING_MODAL_IDS) {
+                  const el = document.getElementById(id);
+                  if (!el) continue;
+                  if (!el.classList.contains("hidden") && el.style.display !== "none") return true;
+                }
+                if (document.getElementById("v122PosterHealthModal")?.classList.contains("is-open")) return true;
+                if (document.getElementById("v14710UploadedVideosModal")?.classList.contains("is-open")) return true;
+                return false;
+              }
+
+              function isInsideInteractiveHorizontalArea(target) {
+                if (!target || !target.closest) return false;
+                if (target.closest(".liquid-glass-dock, #v155VisualStage, #v154WeeklyHeroBanner, input, textarea, select")) return true;
+                let el = target;
+                while (el && el !== document.body && el !== document.documentElement) {
+                  if (el.scrollWidth > el.clientWidth + 10) {
+                    const ovx = getComputedStyle(el).overflowX;
+                    if (ovx === "auto" || ovx === "scroll") return true;
+                  }
+                  el = el.parentElement;
+                }
+                return false;
+              }
+
+              function playTabSlideEnterAnim(direction) {
+                const cls = direction > 0 ? "is-v1552-enter-right" : "is-v1552-enter-left";
+                const mainEl = document.querySelector("main");
+                const heroEl = document.getElementById("heroSpotlight");
+                [mainEl, heroEl].forEach(el => {
+                  if (!el) return;
+                  el.classList.remove("is-v1552-enter-right", "is-v1552-enter-left");
+                  requestAnimationFrame(() => el.classList.add(cls));
+                  setTimeout(() => el.classList.remove(cls), 280);
+                });
+              }
+
+              let swActive = false, swLocked = "", swStartX = 0, swStartY = 0, swLastX = 0, swStartT = 0, swStartIdx = 0;
+
+              document.addEventListener("touchstart", (e) => {
+                swActive = false;
+                swLocked = "";
+                if (!e.touches || e.touches.length !== 1) return;
+                if (isAnyOverlayOpen()) return;
+                if (isInsideInteractiveHorizontalArea(e.target)) return;
+                swStartX = e.touches[0].clientX;
+                swStartY = e.touches[0].clientY;
+                swLastX = swStartX;
+                swStartT = Date.now();
+                swStartIdx = typeof window.__v1552GetDockIdx === "function" ? window.__v1552GetDockIdx() : 0;
+                swActive = true;
+              }, { passive: true });
+
+              document.addEventListener("touchmove", (e) => {
+                if (!swActive || !e.touches || e.touches.length !== 1) return;
+                const x = e.touches[0].clientX;
+                const y = e.touches[0].clientY;
+                const dx = x - swStartX;
+                const dy = y - swStartY;
+                swLastX = x;
+
+                if (!swLocked) {
+                  if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx) * 0.9) {
+                    swLocked = "V";
+                    swActive = false;
+                    return;
+                  }
+                  if (Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.45) {
+                    swLocked = "H";
+                  } else {
+                    return;
+                  }
+                }
+
+                if (swLocked === "H") {
+                  const count = typeof window.__v1552GetDockCount === "function" ? window.__v1552GetDockCount() : 5;
+                  const width = Math.max(280, window.innerWidth || 360);
+                  const progress = Math.max(-1, Math.min(1, -dx / (width * 0.65)));
+                  const targetFloat = swStartIdx + progress;
+                  if (typeof window.__v1552PeekDockProgress === "function") {
+                    window.__v1552PeekDockProgress(Math.max(0, Math.min(count - 1, targetFloat)), true);
+                  }
+                  const mainEl = document.querySelector("main");
+                  if (mainEl) {
+                    const damp = ((swStartIdx === 0 && dx > 0) || (swStartIdx >= count - 1 && dx < 0)) ? 0.14 : 0.24;
+                    mainEl.style.transform = `translate3d(${(dx * damp).toFixed(1)}px, 0, 0)`;
+                  }
+                }
+              }, { passive: true });
+
+              function finishInstaSwipe() {
+                if (!swActive && swLocked !== "H") return;
+                const wasH = (swLocked === "H");
+                swActive = false;
+                swLocked = "";
+
+                const mainEl = document.querySelector("main");
+                if (mainEl) mainEl.style.transform = "";
+                if (!wasH) return;
+
+                const dx = swLastX - swStartX;
+                const dt = Math.max(1, Date.now() - swStartT);
+                const velocity = Math.abs(dx) / dt;
+                const count = typeof window.__v1552GetDockCount === "function" ? window.__v1552GetDockCount() : 5;
+                const threshold = velocity > 0.45 ? 42 : 76;
+
+                let nextIdx = swStartIdx;
+                let dir = 0;
+                if (dx <= -threshold && swStartIdx < count - 1) {
+                  nextIdx = swStartIdx + 1;
+                  dir = 1;
+                } else if (dx >= threshold && swStartIdx > 0) {
+                  nextIdx = swStartIdx - 1;
+                  dir = -1;
+                }
+
+                if (nextIdx !== swStartIdx && typeof window.__v1552ActivateDockTab === "function") {
+                  window.__v1552PeekDockProgress && window.__v1552PeekDockProgress(nextIdx, false);
+                  window.__v1552ActivateDockTab(nextIdx);
+                  playTabSlideEnterAnim(dir);
+                } else if (typeof window.__v1552PeekDockProgress === "function") {
+                  window.__v1552PeekDockProgress(swStartIdx, false);
+                }
+              }
+
+              document.addEventListener("touchend", finishInstaSwipe, { passive: true });
+              document.addEventListener("touchcancel", finishInstaSwipe, { passive: true });
+            })();
+            </script>
+          </body>"""
+
+          if "v1552JellyAndHdHeroCss" not in html:
+              html = html.replace("</body>", v1552_addon, 1)
+          print("Applied v155.2 Official Ultra-HD Posters + Refined Editorial Hero Typography + Liquid Jelly Bottom Nav + Instagram Horizontal Tab Swipe!")
 
           html_p.write_text(html, encoding="utf-8")
 
@@ -7271,7 +7727,7 @@ jobs:
                   if res.returncode != 0:
                       raise SystemExit(f"JS SyntaxError in script #{idx}: {res.stderr}")
               print(f"node --check PASS on all {len(scripts)} <script> blocks in index.html!")
-          print("Successfully upgraded source tree to BitAnime Pro v155.1 (Build 222)!")
+          print("Successfully upgraded source tree to BitAnime Pro v155.2 (Build 223)!")
           PY
 
           test -s android/app/build.gradle
@@ -7308,6 +7764,9 @@ jobs:
           grep -Fq 'v1542HeroPrevImg' android/app/src/main/assets/public/index.html
           grep -Fq 'v1551FlagshipHeroAndGalleryCss' android/app/src/main/assets/public/index.html
           grep -Fq 'v1551LightboxModal' android/app/src/main/assets/public/index.html
+          grep -Fq 'v1552JellyAndHdHeroCss' android/app/src/main/assets/public/index.html
+          grep -Fq 'v1552HdPosterAndInstaSwipeRuntime' android/app/src/main/assets/public/index.html
+          grep -Fq '__v1552ActivateDockTab' android/app/src/main/assets/public/index.html
           grep -Fq '__v155RenderCinemaHero' android/app/src/main/assets/public/index.html
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
@@ -7480,7 +7939,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v155.1 (Build 222): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
+              "BitAnime Pro v155.2 (Build 223): Zero-lag performance fix (killed body MutationObservers, duplicate virtualizers & saveState/upload UI freezes), real-time 2 MiB network-ACK upload speed & ticking ETA, restored Apple Liquid Glass dynamic sliding dock pill, Cloud genre filter pills, Long-Press Cloud Poster to switch Season/Poster without deleting videos, and fixed full-bleed Hero Banner"
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -7544,7 +8003,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V155_1_CHANGELOG.md"
+          NOTES_FILE="docs/V155_2_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else

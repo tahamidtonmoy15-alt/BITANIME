@@ -1,18 +1,19 @@
-# BitAnime Pro v155.2 (Build 223)
+# BitAnime Pro v156.0 (Build 224)
 
 Android private anime library with Google Drive Cloud streaming and offline copies.
 
-## v155.2 release improvements
+## v156.0 release improvements
 
-- Enforced official ultra-HD poster upgrades across the Hero stage and `01`–`10` preview cards, using AniList `extraLarge` and automatic MAL `l.jpg` upgrades, with sharper contrast and no upper haze.
-- Refined editorial Hero typography by removing redundant year suffixes and improving the golden rating pill and spacing.
-- Upgraded the Bottom Navigation Bar with glossy elastic Liquid Jelly physics, including squash-and-stretch spring motion and a bouncy jelly icon pop.
-- Added Instagram-style full-screen horizontal tab-swipe navigation across Home, Weekly, Download, My List and Cloud, with live jelly-pill tracking and smart carousel/modal guards.
+- Fixed My 10 (`CUSTOM`) Hero auto-cycling so it loops strictly within the pinned ten titles without adding random anime.
+- Added canvas-based Smart Focal-Point / Face-Safe Hero text positioning and real release years.
+- Upgraded Detail `Gallery & Scenes` to a free four-source API waterfall: AniZip episode stills, AniList, Kitsu and Jikan MAL v4, fetching 6–14 real 16:9 scenes per title.
+- Added an end-of-scroll 16:9 anime discovery banner, a floating Liquid Jelly Search orb and a compact `BitAnime Studio` footer.
+- Upgraded the Category bar and header icons to Liquid Jelly; redesigned Downloads, Cloud, Weekly, My List (with real anime scores) and Settings in a unified Obsidian Aurora & Liquid Crimson theme.
+- Replaced the Pull-to-Refresh `✓` checkmark permanently with a smooth glass arc spinner.
 
 ## Preserved features
 
-- Detail Page `Gallery & Scenes`, three-tier AniList / Jikan (MAL) / AniZip fetcher, and full-screen cinema Lightbox.
-- Premium cinema Hero Banner, AniList/AniZip Fanart feed, and Custom pinned mode.
+- Premium cinema Hero Banner, official poster improvements and My 10 custom pinned mode.
 - Five-tab navigation, Home/Search, My List, Weekly and Downloads.
 - Google Drive Cloud, video-only listing, season locking, poster tools and permanent Cloud delete.
 - MX-Player controls, offline downloads, watch progress and OTA compatibility.
@@ -20,10 +21,10 @@ Android private anime library with Google Drive Cloud streaming and offline copi
 ## App metadata
 
 - **Application ID:** `com.bitanime.pro`
-- **Version Name:** `155.2`
-- **Version Code:** `223`
+- **Version Name:** `156.0`
+- **Version Code:** `224`
 - **Source archive:** `BitAnime_Pro_v152_0_GitHub_APK_Complete.zip` (unchanged)
 
 ## Build and verification
 
-The workflow extracts the existing source ZIP, applies the v155.2 release patches, checks all inline JavaScript blocks, builds Debug and signed Release APKs, verifies package/version metadata and the existing release signing identity, and uploads APK artifacts.
+The workflow extracts the existing source ZIP, applies the v156.0 release patches, checks all inline JavaScript blocks, builds Debug and signed Release APKs, verifies package/version metadata and the existing release signing identity, and uploads APK artifacts.

@@ -1,0 +1,262 @@
+{
+  "app": {
+    "name": "BitAnime Pro",
+    "packageName": "com.bitanime.pro",
+    "versionName": "2.0",
+    "versionCode": 254,
+    "minimumSupportedVersionCode": 94,
+    "theme": {
+      "background": "#000000",
+      "surface": "#0B0B0D",
+      "card": "#23252B",
+      "metadataText": "#A0A0A0",
+      "accentPrimary": "#FF4081",
+      "accentDark": "#C2185B",
+      "accentLight": "#FF80AB"
+    }
+  },
+  "buildToolchain": {
+    "java": "17 (Temurin)",
+    "node": "20",
+    "gradle": "8.11.1",
+    "androidCompileSdk": 35,
+    "androidTargetSdk": 35,
+    "androidMinSdk": 26,
+    "androidBuildTools": "35.0.0"
+  },
+  "githubSecretsRequired": [
+    "KEYSTORE_BASE64",
+    "KEYSTORE_PASSWORD",
+    "KEY_ALIAS",
+    "KEY_PASSWORD"
+  ],
+  "apis": {
+    "anilist": {
+      "baseUrl": "https://graphql.anilist.co",
+      "method": "POST",
+      "authRequired": false,
+      "apiKey": null,
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      "graphqlQueries": [
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ id idMal title{english romaji} coverImage{extraLarge large} bannerImage episodes averageScore seasonYear format genres description(asHtml:false) } }",
+        "query($minY:Int){ Page(page:1,perPage:24){ media(type:ANIME,status_in:[RELEASING,NOT_YET_RELEASED],seasonYear_greater:$minY,format_in:[TV,ONA,MOVIE],isAdult:false,sort:[TRENDING_DESC,UPDATED_AT_DESC]){ id title{english romaji} trailer{id site} seasonYear trending popularity } } }",
+        "query($minY:Int,$maxOldY:Int){ latest: Page(page:1,perPage:28){ media(type:ANIME,seasonYear_greater:$minY,status_in:[RELEASING,FINISHED],format_in:[TV,MOVIE],sort:[TRENDING_DESC,POPULARITY_DESC],averageScore_greater:76,popularity_greater:35000,isAdult:false){ id idMal seasonYear status trending popularity averageScore episodes format genres title{english romaji} coverImage{extraLarge large color} bannerImage description(asHtml:false) trailer{id site} } } evergreen: Page(page:1,perPage:12){ media(type:ANIME,seasonYear_lesser:$maxOldY,status_in:[RELEASING,FINISHED],format_in:[TV,MOVIE],sort:[TRENDING_DESC,POPULARITY_DESC],averageScore_greater:85,popularity_greater:480000,isAdult:false){ id idMal seasonYear status trending popularity averageScore episodes format genres title{english romaji} coverImage{extraLarge large color} bannerImage description(asHtml:false) trailer{id site} } } }",
+        "query($id:Int){ Media(id:$id,type:ANIME){ bannerImage streamingEpisodes{ thumbnail title } } }",
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ bannerImage streamingEpisodes{ thumbnail title } } }",
+        "query($id:Int){ Media(id:$id,type:ANIME){ id idMal bannerImage streamingEpisodes{ thumbnail title } } }",
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ id idMal bannerImage streamingEpisodes{ thumbnail title } } }",
+        "query($id:Int){ Media(id:$id,type:ANIME){ coverImage{extraLarge} studios(isMain:true){ nodes{name} } } }",
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ coverImage{extraLarge} studios(isMain:true){ nodes{name} } } }",
+        "query($id:Int){ Media(id:$id,type:ANIME){ id idMal format seasonYear status averageScore episodes title{english romaji} coverImage{extraLarge large} bannerImage streamingEpisodes{thumbnail title} relations{edges{relationType node{id idMal format seasonYear status averageScore episodes title{english romaji} coverImage{extraLarge large} bannerImage}}} } }",
+        "query($s:String){ Page(page:1,perPage:8){ media(search:$s,type:ANIME,isAdult:false,sort:[SEARCH_MATCH,POPULARITY_DESC]){ id idMal format seasonYear status averageScore episodes title{english romaji} coverImage{extraLarge large} bannerImage streamingEpisodes{thumbnail title} relations{edges{relationType node{id idMal format seasonYear status averageScore episodes title{english romaji} coverImage{extraLarge large} bannerImage}}} } } }",
+        "query($p:Int,$minY:Int){ Page(page:$p,perPage:24){ media(type:ANIME,seasonYear_greater:$minY,status_in:[RELEASING,FINISHED],format_in:[TV,MOVIE,ONA],sort:[POPULARITY_DESC,TRENDING_DESC],averageScore_greater:73,popularity_greater:20000,isAdult:false){ id idMal seasonYear status trending popularity averageScore episodes format genres title{english romaji} coverImage{extraLarge large color} bannerImage description(asHtml:false) trailer{id site} } } }",
+        "query{ Page(page:1,perPage:28){ media(type:ANIME,status_in:[RELEASING,FINISHED],format_in:[TV,MOVIE],sort:[POPULARITY_DESC,SCORE_DESC],averageScore_greater:81,isAdult:false){ id bannerImage } } }",
+        "query($s:String){ a:Media(search:$s,type:ANIME,isAdult:false){coverImage{extraLarge large}} m:Media(search:$s,type:MANGA,isAdult:false){coverImage{extraLarge large}} }",
+        "query($p:Int,$minY:Int){ Page(page:$p,perPage:30){ media(type:ANIME,seasonYear_greater:$minY,status_in:[RELEASING,FINISHED],format_in:[TV,MOVIE],sort:[POPULARITY_DESC,TRENDING_DESC],averageScore_greater:75,popularity_greater:28000,isAdult:false){ id idMal seasonYear status trending popularity averageScore episodes format genres title{english romaji} coverImage{extraLarge color} description(asHtml:false) trailer{id site} } } }",
+        "query($id:Int){ Media(id:$id,type:ANIME){ coverImage{ extraLarge large } } }",
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ coverImage{ extraLarge large } } }",
+        "query($minY:Int){ Page(page:1,perPage:50){ media(type:ANIME,seasonYear_greater:$minY,status_in:[RELEASING,FINISHED],format_in:[TV,MOVIE],sort:[TRENDING_DESC,POPULARITY_DESC],averageScore_greater:74,popularity_greater:25000,isAdult:false){ id idMal seasonYear status trending popularity averageScore episodes format genres title{english romaji} coverImage{extraLarge large color} description(asHtml:false) trailer{id site} } } }",
+        "query($ids:[Int]){ Page(page:1,perPage:50){ media(id_in:$ids,type:ANIME){ id averageScore } } }",
+        "query($q:String){ Media(search:$q,type:ANIME,isAdult:false){ id idMal title{romaji english} format episodes seasonYear status averageScore startDate{year month day} coverImage{large} relations{ edges{ relationType node{ id idMal type title{romaji english} format episodes seasonYear status averageScore startDate{year month day} coverImage{large} relations{ edges{ relationType node{ id idMal type title{romaji english} format episodes seasonYear status averageScore startDate{year month day} coverImage{large} }}} }}} } }",
+        "query($minY:Int){ Page(page:1,perPage:40){ media(type:ANIME,seasonYear_greater:$minY,status_in:[RELEASING,FINISHED],format_in:[TV,MOVIE],sort:[TRENDING_DESC,POPULARITY_DESC],averageScore_greater:75,popularity_greater:30000,isAdult:false){ id idMal seasonYear status trending popularity averageScore episodes format genres title{english romaji} coverImage{extraLarge color} bannerImage description(asHtml:false) trailer{id site} } } }",
+        "query($ids:[Int]){ Page(page:1,perPage:50){ media(id_in:$ids,type:ANIME){ id averageScore seasonYear startDate{year} status } } }",
+        "query($s:Int,$e:Int){ Page(page:1,perPage:35){ airingSchedules(airingAt_greater:$s,airingAt_lesser:$e,sort:TIME_DESC){ id episode airingAt media{ id idMal isAdult format status averageScore episodes seasonYear genres title{english romaji} coverImage{extraLarge large} bannerImage } } } }",
+        "query{Page(page:1,perPage:24){media(type:ANIME,status:NOT_YET_RELEASED,format_in:[TV,ONA,MOVIE],sort:[POPULARITY_DESC],isAdult:false){id idMal format status averageScore episodes season seasonYear genres title{english romaji} coverImage{extraLarge large} bannerImage}}}",
+        "query($s:MediaSeason,$y:Int){Page(page:1,perPage:24){media(type:ANIME,season:$s,seasonYear:$y,status_in:[RELEASING,FINISHED,NOT_YET_RELEASED],format_in:[TV,ONA,MOVIE],sort:[POPULARITY_DESC,SCORE_DESC],isAdult:false){id idMal format status averageScore episodes season seasonYear genres title{english romaji} coverImage{extraLarge large} bannerImage}}}",
+        "query($ids:[Int]){Page(page:1,perPage:50){media(id_in:$ids,type:ANIME){id idMal format status averageScore episodes season seasonYear genres title{english romaji} coverImage{extraLarge large} bannerImage}}}",
+        "query($s:Int,$e:Int,$p:Int){ Page(page:$p,perPage:50){ pageInfo{hasNextPage} airingSchedules(airingAt_greater:$s,airingAt_lesser:$e,sort:TIME){ id episode airingAt media{id idMal isAdult format status averageScore episodes seasonYear genres title{english romaji} coverImage{extraLarge large} bannerImage} } } }",
+        "query($id:Int){ Media(id:$id,type:ANIME){ coverImage{extraLarge large color} } }",
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ coverImage{extraLarge large color} } }",
+        "query($id:Int){ Media(id:$id,type:ANIME){ coverImage{extraLarge large} } }",
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ coverImage{extraLarge large} } }",
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false,sort:[SEARCH_MATCH,POPULARITY_DESC]){ id idMal episodes seasonYear averageScore coverImage{extraLarge large} bannerImage } }",
+        "query($p:Int){ Page(page:$p,perPage:20){ pageInfo{hasNextPage} media(type:ANIME,format_in:[TV,MOVIE,OVA,ONA],sort:[POPULARITY_DESC,SCORE_DESC],isAdult:false){ id idMal title{english romaji native} synonyms coverImage{extraLarge large color} bannerImage seasonYear averageScore episodes format status genres tags{name} externalLinks{site url language} description(asHtml:false) } } }",
+        "query($ids:[Int]){ Page(page:1,perPage:20){ media(id_in:$ids,type:ANIME){ id characters(page:1,perPage:6){ edges{ voiceActors(language:HINDI){ id } } } } } }",
+        "query($ids:[Int]){ Page(page:1,perPage:20){ media(id_in:$ids,type:ANIME){ id characters(page:1,perPage:6){ edges{ voiceActors{ id languageV2 } } } } } }",
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ trailer{id site} coverImage{extraLarge} } }",
+        "query($id:Int){ Media(id:$id,type:ANIME){ id idMal title{english romaji} episodes seasonYear format status averageScore coverImage{extraLarge large} relations{ edges{ relationType node{ id idMal title{english romaji} episodes seasonYear format status averageScore coverImage{extraLarge large} } } } } }",
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ id idMal title{english romaji} episodes seasonYear format status averageScore coverImage{extraLarge large} relations{ edges{ relationType node{ id idMal title{english romaji} episodes seasonYear format status averageScore coverImage{extraLarge large} } } } } }",
+        "query($id:Int){ Media(id:$id,type:ANIME){ id averageScore genres } }",
+        "query($s:String){ Media(search:$s,type:ANIME,isAdult:false){ id averageScore genres } }"
+      ]
+    },
+    "jikan_mal": {
+      "baseUrl": "https://api.jikan.moe/v4",
+      "authRequired": false,
+      "apiKey": null,
+      "endpoints": [
+        "GET https://api.jikan.moe/v4/anime?q={query}&limit=3&sfw=true",
+        "GET https://api.jikan.moe/v4/anime/{malId}",
+        "GET https://api.jikan.moe/v4/anime/{malId}/pictures",
+        "GET https://api.jikan.moe/v4/anime/{malId}/videos",
+        "GET https://api.jikan.moe/v4/anime/{malId}/videos/episodes",
+        "GET https://api.jikan.moe/v4/schedules?filter={dayName}",
+        "GET https://api.jikan.moe/v4/top/anime?filter=airing&limit=25"
+      ]
+    },
+    "anizip": {
+      "baseUrl": "https://api.ani.zip",
+      "authRequired": false,
+      "apiKey": null,
+      "endpoints": [
+        "GET https://api.ani.zip/mappings?anilist_id={anilistId}",
+        "GET https://api.ani.zip/mappings?mal_id={malId}"
+      ]
+    },
+    "kitsu": {
+      "baseUrl": "https://kitsu.io/api/edge",
+      "authRequired": false,
+      "apiKey": null,
+      "endpoints": [
+        "GET https://kitsu.io/api/edge/anime?filter[text]={query}&page[limit]=2",
+        "GET https://kitsu.io/api/edge/anime/{kitsuId}/episodes?page[limit]=18"
+      ]
+    },
+    "tmdb_optional": {
+      "baseUrl": "https://api.themoviedb.org/3",
+      "imageBaseUrl": "https://image.tmdb.org/t/p/original",
+      "authRequired": true,
+      "apiKey": "USER_PROVIDED_AT_RUNTIME (no bundled key)",
+      "storageKey": "bitanime_tmdb_api_key_v1",
+      "endpoints": [
+        "GET https://api.themoviedb.org/3/search/tv?api_key={tmdbKey}&query={title}",
+        "GET https://api.themoviedb.org/3/search/movie?api_key={tmdbKey}&query={title}"
+      ]
+    },
+    "google_drive": {
+      "baseUrl": "https://www.googleapis.com/drive/v3",
+      "uploadBaseUrl": "https://www.googleapis.com/upload/drive/v3",
+      "authMethod": "Android Google Sign-In OAuth 2.0 (GoogleAuthUtil.getToken)",
+      "oauthScope": "https://www.googleapis.com/auth/drive.file",
+      "clientIdNote": "Configure Android OAuth Client ID in Google Cloud Console matching package com.bitanime.pro and your signing keystore SHA-1",
+      "rootFolderName": "BITANIME CLOUD",
+      "syncFileName": "bitanime_user_sync.json",
+      "endpoints": [
+        "GET https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress,photoLink),storageQuota(limit,usage,usageInDrive,usageInDriveTrash)",
+        "GET https://www.googleapis.com/drive/v3/files?q={query}&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,parents,appProperties)&pageSize=100",
+        "POST https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable",
+        "GET https://www.googleapis.com/drive/v3/files/{fileId}?alt=media&acknowledgeAbuse=true (with Range header)",
+        "DELETE https://www.googleapis.com/drive/v3/files/{fileId}",
+        "PATCH https://www.googleapis.com/drive/v3/files/{fileId} (body: {\"trashed\":true} fallback on HTTP 403)"
+      ]
+    },
+    "youtube": {
+      "authRequired": false,
+      "apiKey": null,
+      "endpoints": [
+        "https://www.youtube-nocookie.com/embed/{ytId}?autoplay=1&rel=0&modestbranding=1",
+        "https://www.youtube.com/watch?v={ytId}",
+        "https://i.ytimg.com/vi/{ytId}/hqdefault.jpg",
+        "https://www.youtube.com/results?search_query={query}+official+anime+trailer"
+      ]
+    },
+    "github_ota": {
+      "endpoint": "https://github.com/{OWNER}/{REPO}/releases/latest/download/latest.json",
+      "apkUrlPattern": "https://github.com/{OWNER}/{REPO}/releases/download/v{versionName}/BitAnime-Pro-v{versionName}-Release-Signed.apk"
+    }
+  },
+  "nativeJsBridgeMethods": [
+    "driveGetStatusJson()",
+    "driveSignIn()",
+    "driveSignOut()",
+    "driveSyncLibrary(String rootFolder)",
+    "driveGetStorageQuota()",
+    "drivePickAndUpload(String animeTitle, int seasonNum, int epNum)",
+    "driveGetUploadQueueState()",
+    "driveRetryOrResumeUploads()",
+    "driveClearFinishedUploads()",
+    "driveCancelUploads()",
+    "drivePlayEpisode(String driveFileId, String title, long resumeMs)",
+    "driveDownloadOffline(String driveFileId, String animeId, int seasonIdx, String seasonName, String animeTitle, int seasonNum, int epNum, String fileName)",
+    "driveCancelDownload(String driveFileId)",
+    "driveDeleteFile(String driveFileId, String label)",
+    "driveBackupUserSync(String jsonPayload, String rootFolder)",
+    "driveRestoreUserSync(String rootFolder)",
+    "deleteLocalVaultFile(String localPath)",
+    "savePermanentCloudOverrides(String json)",
+    "loadPermanentCloudOverrides()",
+    "checkForOtaUpdate(boolean manual)"
+  ],
+  "nativeToJsCallbacks": [
+    "window.__onBitAnimeDriveStatus(obj)",
+    "window.__onBitAnimeDriveQuota(obj)",
+    "window.__onBitAnimeDriveLibrarySynced(obj)",
+    "window.__onBitAnimeDriveUploadProgress(obj)",
+    "window.__onBitAnimeDriveDownloadProgress(obj)",
+    "window.__onBitAnimeDriveOfflineSaved(obj)",
+    "window.__onBitAnimeDriveFileDeleted(obj)",
+    "window.__onBitAnimeDriveUserSyncRestored(obj)",
+    "window.__onBitAnimeDriveError(msg)",
+    "window.__bitAnimeNativeProgress(posMs, durMs, isPlaying)"
+  ],
+  "sharedPreferences": {
+    "bitanime_permanent_prefs": [
+      "cloud_season_overrides_v2"
+    ]
+  },
+  "localStorageKeysInV175_8": [
+    "bitanime_hybrid_player",
+    "bitanime_permanent_prefs",
+    "bitanime_random_hero_slides_v1",
+    "bitanime_recent_searches_v1",
+    "bitanime_script_",
+    "bitanime_tmdb_api_key_v1",
+    "bitanime_user_sync",
+    "bitanime_v1484_random_cache",
+    "bitanime_v1518_upload_snapshot",
+    "bitanime_v151_cloud_episodes_v1",
+    "bitanime_v1523_cloud_season_overrides_v1",
+    "bitanime_v1523_daily_trailers_",
+    "bitanime_v1524_cloud_reassign_v1",
+    "bitanime_v1529_hidden_cloud_ids_v1",
+    "bitanime_v1529_non_anime_titles_v1",
+    "bitanime_v1533_auto_hero_cache_v1",
+    "bitanime_v1552_hd_posters",
+    "bitanime_v1552_official_hd_posters_v1",
+    "bitanime_v159_hype_hero_v1",
+    "bitanime_v160_hero_clean_done",
+    "bitanime_v160_hype_hero_v2",
+    "bitanime_v161_footer_banners_v1",
+    "bitanime_v161_hero_clean_done",
+    "bitanime_v161_official_hype_hero_v3",
+    "bitanime_v163_cloud_gallery_v1",
+    "bitanime_v163_last_hero_title",
+    "bitanime_v163_season_scores_v1",
+    "bitanime_v164_cache_purged",
+    "bitanime_v165_clean_v1",
+    "bitanime_v166_live_hero_pool_v1",
+    "bitanime_v166_seen_hero_titles_v1",
+    "bitanime_v167_real_scores_v1",
+    "bitanime_v168_last_hero_snap_v1",
+    "bitanime_v170_wo_cache_v1",
+    "bitanime_v171_clean_done",
+    "bitanime_v171_verified_hero_v1",
+    "bitanime_v171_verified_pool_v1",
+    "bitanime_v172_cloud_locks_backup_v1",
+    "bitanime_v172_cloud_sync_dirty_v1",
+    "bitanime_v173_4k_art_cache_v1",
+    "bitanime_v173_seasonal_v1_",
+    "bitanime_v173_yesterday_cache_v1",
+    "bitanime_v174_day3_bd_v1",
+    "bitanime_v174_hero_db",
+    "bitanime_v174_hero_meta_v1",
+    "bitanime_v174_locked_posters_v1",
+    "bitanime_v174_seasonal_v1_",
+    "bitanime_v174_weekly_bd_v1",
+    "bitanime_v1754_hero4k_cache_v1",
+    "bitanime_v1754_poster_ok_v1",
+    "bitanime_v1755_autocat_last_v1",
+    "bitanime_v1755_autocat_page_v1",
+    "bitanime_v1755_hindi_dub_registry_v1",
+    "bitanime_v1756_hindi_resolved_ids_v1",
+    "bitanime_v1757_canonical_scores_v1",
+    "bitanime_v1757_hero_cache_reset_v1",
+    "bitanime_v1757_seasons_cache_v1",
+    "bitanime_v1758_canonical_genres_v1",
+    "bitanime_v175_meta_clean_v1",
+    "bitanime_v175_my_top10_v1"
+  ]
+}

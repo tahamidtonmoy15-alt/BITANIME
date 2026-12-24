@@ -2307,3 +2307,63 @@ img {
   border-radius: var(--radius-md);
   object-fit: contain;
 }
+
+/* ==================== CLOUD STREAMING & NOW PLAYING BAR (v176.1) ==================== */
+.detail-now-playing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 14px 4px;
+  padding: 10px 12px;
+  background: #0e0e12;
+  border: 1px solid rgba(255, 64, 129, 0.45);
+  border-radius: var(--radius-md);
+}
+
+.dnp-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dnp-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.dnp-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dnp-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.cloud-play-pill {
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: none;
+  background: var(--pink);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.cloud-play-pill:active {
+  transform: scale(0.95);
+}
+

@@ -408,9 +408,12 @@ public class MainActivity extends AppCompatActivity {
             }
             @Override
             public void onDriveError(@NonNull String message) {
-                runOnUiThread(() -> evalJs(
-                    "if(window.__onBitAnimeDriveError){window.__onBitAnimeDriveError(" + JSONObject.quote(message) + ");}"
-                ));
+                runOnUiThread(() -> {
+                    if (hybridPlayer != null) hybridPlayer.abortPendingLoadIfIdle();
+                    evalJs(
+                        "if(window.__onBitAnimeDriveError){window.__onBitAnimeDriveError(" + JSONObject.quote(message) + ");}"
+                    );
+                });
             }
             @Override
             public void onDriveStreamReady(@NonNull String streamUrl, @NonNull String title, long resumeMs, @NonNull Map<String, String> headers) {

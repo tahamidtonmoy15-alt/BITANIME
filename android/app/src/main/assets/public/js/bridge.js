@@ -1,9 +1,11 @@
-/* BitAnime Pro v176.0 (Build 256) — Native Android Bridge & Safe Callbacks */
+/* BitAnime Pro v176.1 (Build 257) — Native Android Bridge & Complete Hybrid Player Callbacks */
 (function () {
   "use strict";
 
   let syncWatchdog = null;
   let lastPlayingCtx = null;
+  let initialAutoSyncDone = false;
+  let lastProgressPersistMs = 0;
 
   function b() {
     return window.Store.getNativeBridge();
@@ -27,17 +29,60 @@
     if (typeof window.showToast === "function") window.showToast(msg, ms);
   }
 
+  function saveProgressFromNative(posMs, durMs, forcePersist = false) {
+    if (!lastPlayingCtx || !lastPlayingCtx.animeId) return;
+    const p = Number(posMs) || 0;
+    const d = Number(durMs) || 0;
+    const rk = `${lastPlayingCtx.animeId}__s${Number(lastPlayingCtx.seasonIdx) || 0}__e${Number(lastPlayingCtx.epNum) || 1}`;
+    window.Store.state.resumeMap[rk] = { posMs: p, durMs: d, updatedAt: Date.now() };
+    const now = Date.now();
+    if (forcePersist || now - lastProgressPersistMs > 10000) {
+      lastProgressPersistMs = now;
+      window.Store.persist();
+    }
+    // Auto-mark episode watched at >= 85% progress (P33!)
+    if (d > 0 && p / d >= 0.85) {
+      const sIdx = Number(lastPlayingCtx.seasonIdx) || 0;
+      const epNum = Number(lastPlayingCtx.epNum) || 1;
+      if (!window.Store.isEpisodeWatched(lastPlayingCtx.animeId, sIdx, epNum)) {
+        window.Store.setEpisodeWatched(lastPlayingCtx.animeId, sIdx, epNum, true);
+        toast(`Marked watched: EP ${epNum}`);
+      }
+    }
+  }
+
+  function clearPlayingUiState() {
+    const detailEl = document.getElementById("detailView");
+    if (detailEl) detailEl.classList.remove("detail-playing-ep");
+    if (window.Detail && typeof window.Detail.syncNowPlaying === "function") {
+      window.Detail.syncNowPlaying(null, "hidden");
+    }
+  }
+
   // Register ALL native -> JS callbacks
   window.__onBitAnimeDriveStatus = function (raw) {
     const obj = parseObj(raw);
     if (!obj) return;
     const ds = window.Store.state.driveStatus;
+    const wasConnected = !!ds.connected;
     ds.connected = !!obj.connected;
     if (obj.accountEmail != null) ds.accountEmail = String(obj.accountEmail || "");
     if (obj.displayName) ds.displayName = String(obj.displayName);
     if (obj.photoUrl) ds.photoUrl = String(obj.photoUrl);
     if (obj.rootFolder) ds.rootFolder = String(obj.rootFolder);
     window.Store.emit("drive-status");
+
+    // Trigger automatic sync when silent Google Sign-In restores a session on app launch
+    if (ds.connected && (!wasConnected || !initialAutoSyncDone)) {
+      const bridge = b();
+      if (bridge) {
+        initialAutoSyncDone = true;
+        try {
+          if (typeof bridge.driveGetStorageQuota === "function") bridge.driveGetStorageQuota();
+        } catch (_) {}
+        window.Bridge.syncLibrary(true);
+      }
+    }
   };
 
   window.__onBitAnimeDriveStorageQuota = function (raw) {
@@ -57,6 +102,7 @@
 
   window.__onBitAnimeDriveSynced = function (raw) {
     clearSyncWatchdog();
+    initialAutoSyncDone = true;
     const obj = parseObj(raw);
     if (!obj) {
       window.Store.emit("cloud");
@@ -78,10 +124,14 @@
       epNum: Number(e.epNum) || 1,
       partNum: Number(e.partNum) || 0,
       isMovie: !!e.isMovie,
+      isSpecial: !!e.isSpecial,
       seasonHint: e.seasonHint || "",
       size: Number(e.size || e.fileSize) || 0,
-      seasonTag: e.seasonTag || "",
+      mimeType: e.mimeType || "video/mp4",
+      seasonTag: e.seasonTag || e.sTag || "",
       epTag: e.epTag || "",
+      dedupKey: e.dedupKey || "",
+      uploadedAt: Number(e.uploadedAt) || 0,
     })).filter((e) => e.fileId);
 
     window.Store.reconcileCloudEpisodes();
@@ -95,15 +145,22 @@
     if (!obj) return;
     const uq = window.Store.state.uploadQueue;
     uq.state = obj.state || "uploading";
-    uq.percent = Number(obj.percent) || 0;
+    uq.percent = Number(obj.overallPercent != null ? obj.overallPercent : obj.percent) || 0;
     uq.message = obj.message || obj.fileName || "";
-    if (Array.isArray(obj.items)) uq.items = obj.items;
+    const list = Array.isArray(obj.tasks) ? obj.tasks : (Array.isArray(obj.items) ? obj.items : null);
+    if (list) uq.items = list;
     window.Store.emit("upload-progress");
   };
 
   window.__onBitAnimeDriveDownloadProgress = function (raw) {
     const obj = parseObj(raw);
     if (!obj || !obj.driveFileId) return;
+    const dlState = String(obj.state || "").toLowerCase();
+    if (dlState === "done" || dlState === "cancelled" || dlState === "error") {
+      delete window.Store.state.downloadProgress[obj.driveFileId];
+      window.Store.emit("downloads");
+      return;
+    }
     window.Store.state.downloadProgress[obj.driveFileId] = {
       driveFileId: obj.driveFileId,
       animeTitle: obj.animeTitle || "",
@@ -162,23 +219,88 @@
 
   window.__onBitAnimeDriveError = function (msg) {
     clearSyncWatchdog();
+    if (lastPlayingCtx && !lastPlayingCtx.started) {
+      lastPlayingCtx.active = false;
+      clearPlayingUiState();
+    }
     window.Store.emit("cloud");
     if (msg) toast(String(msg), 3400);
   };
 
-  window.__bitAnimeNativeProgress = function (posMs, durMs, isPlaying) {
-    if (!lastPlayingCtx || !lastPlayingCtx.animeId) return;
-    const p = Number(posMs) || 0;
-    const d = Number(durMs) || 0;
-    const rk = `${lastPlayingCtx.animeId}__s${lastPlayingCtx.seasonIdx}__e${lastPlayingCtx.epNum}`;
-    window.Store.state.resumeMap[rk] = { posMs: p, durMs: d, updatedAt: Date.now() };
-    // Auto-mark episode watched at >= 85% progress (P33!)
-    if (d > 0 && p / d >= 0.85) {
-      if (!window.Store.isEpisodeWatched(lastPlayingCtx.animeId, lastPlayingCtx.seasonIdx, lastPlayingCtx.epNum)) {
-        window.Store.setEpisodeWatched(lastPlayingCtx.animeId, lastPlayingCtx.seasonIdx, lastPlayingCtx.epNum, true);
-        toast(`Marked watched: EP ${lastPlayingCtx.epNum}`);
+  window.__bitAnimeNativeStateChanged = function (stateName) {
+    const st = String(stateName || "hidden").toLowerCase();
+    const detailEl = document.getElementById("detailView");
+    const bridge = b();
+
+    if (st === "portrait" || st === "fullscreen") {
+      if (lastPlayingCtx) {
+        lastPlayingCtx.active = true;
+        lastPlayingCtx.started = true;
       }
+      if (st === "portrait" && lastPlayingCtx && lastPlayingCtx.animeId && window.Detail) {
+        if (detailEl && detailEl.classList.contains("hidden")) {
+          window.Detail.open(lastPlayingCtx.animeId, {
+            seasonIdx: Number(lastPlayingCtx.seasonIdx) || 0,
+            preservePlaying: true,
+          });
+        }
+      }
+      if (detailEl) detailEl.classList.add("detail-playing-ep");
+      if (window.Detail && typeof window.Detail.syncNowPlaying === "function") {
+        window.Detail.syncNowPlaying(lastPlayingCtx, st);
+      }
+    } else if (st === "minimized") {
+      if (detailEl) detailEl.classList.remove("detail-playing-ep");
+      if (window.Detail && typeof window.Detail.syncNowPlaying === "function") {
+        window.Detail.syncNowPlaying(null, "minimized");
+      }
+      if (bridge) {
+        try {
+          if (typeof bridge.nativeSetMiniBottomOffset === "function") bridge.nativeSetMiniBottomOffset(66);
+          if (typeof bridge.nativeSetMiniVisible === "function") bridge.nativeSetMiniVisible(true);
+        } catch (_) {}
+      }
+    } else {
+      if (lastPlayingCtx) lastPlayingCtx.active = false;
+      clearPlayingUiState();
     }
+  };
+
+  window.__bitAnimeNativeProgress = function (posMs, durMs, isPlaying) {
+    saveProgressFromNative(posMs, durMs, false);
+  };
+
+  window.__bitAnimeNativeVlcReturned = function (posMs, durMs) {
+    saveProgressFromNative(posMs, durMs, true);
+    if (lastPlayingCtx) lastPlayingCtx.active = false;
+    clearPlayingUiState();
+    if (window.Detail && typeof window.Detail.refreshIfOpen === "function") {
+      window.Detail.refreshIfOpen();
+    }
+  };
+
+  window.__bitAnimeNativePlayerNav = function (dir) {
+    if (window.Detail && typeof window.Detail.navigatePlayingEpisode === "function") {
+      window.Detail.navigatePlayingEpisode(String(dir || ""), lastPlayingCtx);
+    }
+  };
+
+  window.__bitAnimeRequestNativeEpPicker = function () {
+    const bridge = b();
+    if (!bridge || typeof bridge.nativeShowEpisodePicker !== "function") return;
+    if (!window.Detail || typeof window.Detail.getEpisodePickerData !== "function") return;
+    const data = window.Detail.getEpisodePickerData(lastPlayingCtx);
+    if (data && Array.isArray(data.labels) && data.labels.length) {
+      try {
+        bridge.nativeShowEpisodePicker(JSON.stringify(data.labels), Math.max(0, Number(data.currentIdx) || 0));
+      } catch (_) {}
+    }
+  };
+
+  window.__onBitAnimePushTap = function (title, epNum) {
+    if (!title || !window.Detail) return;
+    const anime = window.Store.findAnime(String(title));
+    if (anime) window.Detail.open(anime, { autoPlayEp: Number(epNum) || undefined });
   };
 
   window.__bitAnimeHandleBack = function () {
@@ -196,19 +318,22 @@
       const el = document.getElementById(id);
       if (el && !el.classList.contains("hidden")) {
         closeFn();
-        return true;
+        return "handled";
       }
     }
     if (window.Store.state.activeTab !== "home") {
       if (window.App) window.App.switchTab("home");
-      return true;
+      return "handled";
     }
-    return false;
+    return "exit";
   };
 
   window.Bridge = {
     isNative() {
       return !!b();
+    },
+    getPlayingContext() {
+      return lastPlayingCtx;
     },
     setPlayingContext(ctx) {
       lastPlayingCtx = ctx || null;
@@ -221,10 +346,6 @@
           const st = parseObj(bridge.driveGetStatusJson());
           if (st) {
             window.__onBitAnimeDriveStatus(st);
-            if (st.connected) {
-              if (typeof bridge.driveGetStorageQuota === "function") bridge.driveGetStorageQuota();
-              this.syncLibrary(true);
-            }
           }
         }
       } catch (_) {}
@@ -243,6 +364,7 @@
       const bridge = b();
       if (!bridge) return false;
       clearSyncWatchdog();
+      initialAutoSyncDone = false;
       window.Store.state.driveStatus.connected = false;
       window.Store.emit("drive-status");
       if (typeof bridge.driveDisconnect === "function") return bridge.driveDisconnect();
@@ -302,26 +424,104 @@
       window.Store.emit("upload-progress");
     },
     playDriveEpisode(fileId, title, ctx) {
-      this.setPlayingContext(ctx);
-      const rk = ctx ? `${ctx.animeId}__s${ctx.seasonIdx}__e${ctx.epNum}` : "";
-      const resumeMs = (rk && window.Store.state.resumeMap[rk]) ? Number(window.Store.state.resumeMap[rk].posMs) || 0 : 0;
+      const fid = String(fileId || "").trim();
+      const label = String(title || "BitAnime Cloud");
+      lastPlayingCtx = {
+        ...(ctx || {}),
+        fileId: fid,
+        title: label,
+        sourceType: "cloud",
+        active: true,
+        started: false,
+      };
+      const rk = ctx && ctx.animeId ? `${ctx.animeId}__s${Number(ctx.seasonIdx) || 0}__e${Number(ctx.epNum) || 1}` : "";
+      const resumeMs = (rk && window.Store.state.resumeMap[rk]) ? Math.max(0, Math.round(Number(window.Store.state.resumeMap[rk].posMs) || 0)) : 0;
       const bridge = b();
-      if (bridge && typeof bridge.drivePlayEpisode === "function") {
-        bridge.drivePlayEpisode(fileId, title, resumeMs);
-        return true;
+      if (bridge) {
+        try {
+          if (ctx && ctx.posterUrl && typeof bridge.nativeSetMiniPoster === "function") {
+            bridge.nativeSetMiniPoster(String(ctx.posterUrl));
+          }
+          if (typeof bridge.nativeSetMiniBottomOffset === "function") {
+            bridge.nativeSetMiniBottomOffset(66);
+          }
+        } catch (_) {}
+        toast(`Streaming from Cloud: ${label}`);
+        if (typeof bridge.drivePlayEpisode === "function") {
+          const ok = bridge.drivePlayEpisode(fid, label, resumeMs);
+          return ok !== false;
+        }
+        if (typeof bridge.playDriveFile === "function") {
+          const ok = bridge.playDriveFile(fid, label, resumeMs);
+          return ok !== false;
+        }
       }
-      toast("Native player launches on Android APK");
+      toast(`Streaming from Cloud (APK Hybrid Player): ${label}`);
       return false;
     },
     playLocalPath(path, title, ctx) {
-      this.setPlayingContext(ctx);
+      const localPath = String(path || "").trim();
+      const label = String(title || "Offline Episode");
+      lastPlayingCtx = {
+        ...(ctx || {}),
+        localPath,
+        title: label,
+        sourceType: "offline",
+        active: true,
+        started: false,
+      };
+      const rk = ctx && ctx.animeId ? `${ctx.animeId}__s${Number(ctx.seasonIdx) || 0}__e${Number(ctx.epNum) || 1}` : "";
+      const resumeMs = (rk && window.Store.state.resumeMap[rk]) ? Math.max(0, Math.round(Number(window.Store.state.resumeMap[rk].posMs) || 0)) : 0;
       const bridge = b();
-      if (bridge && typeof bridge.playUriInNativePlayer === "function") {
-        bridge.playUriInNativePlayer(path, title, 0);
-        return true;
+      if (bridge) {
+        try {
+          if (ctx && ctx.posterUrl && typeof bridge.nativeSetMiniPoster === "function") {
+            bridge.nativeSetMiniPoster(String(ctx.posterUrl));
+          }
+          if (typeof bridge.nativeSetMiniBottomOffset === "function") {
+            bridge.nativeSetMiniBottomOffset(66);
+          }
+        } catch (_) {}
+        if (typeof bridge.playUriInNativePlayer === "function") {
+          const ok = bridge.playUriInNativePlayer(localPath, label, resumeMs, "auto");
+          return ok !== false;
+        }
+        if (typeof bridge.playInlineNativeVideo === "function") {
+          const ok = bridge.playInlineNativeVideo(localPath, label, resumeMs, "auto");
+          return ok !== false;
+        }
       }
-      toast("Native player launches on Android APK");
+      toast(`Native player launches on Android APK: ${label}`);
       return false;
+    },
+    nativeToggleFullscreen() {
+      const bridge = b();
+      if (bridge && typeof bridge.nativeToggleFullscreen === "function") bridge.nativeToggleFullscreen();
+    },
+    nativeMinimizePlayer() {
+      const bridge = b();
+      if (bridge && typeof bridge.nativeMinimizePlayer === "function") bridge.nativeMinimizePlayer();
+    },
+    nativeClosePlayer() {
+      const bridge = b();
+      if (bridge && typeof bridge.nativeClosePlayer === "function") bridge.nativeClosePlayer();
+      else clearPlayingUiState();
+    },
+    nativeOpenSubtitles() {
+      const bridge = b();
+      if (bridge && typeof bridge.nativeOpenSubtitles === "function") bridge.nativeOpenSubtitles();
+    },
+    nativeOpenAudioTracks() {
+      const bridge = b();
+      if (bridge && typeof bridge.nativeOpenAudioTracks === "function") bridge.nativeOpenAudioTracks();
+    },
+    nativeCycleSpeed() {
+      const bridge = b();
+      if (bridge && typeof bridge.nativeCycleSpeed === "function") bridge.nativeCycleSpeed();
+    },
+    nativeEnterPip() {
+      const bridge = b();
+      if (bridge && typeof bridge.nativeEnterPip === "function") bridge.nativeEnterPip();
     },
     downloadOffline(ep, anime, seasonIdx) {
       const bridge = b();

@@ -1,4 +1,4 @@
-/* BitAnime Pro v176.0 (Build 256) — BitAnime Cloud (P38-P40, P60, P70, P87 + Priority Fixes #2 & #3) */
+/* BitAnime Pro v176.1 (Build 257) — BitAnime Cloud (P38-P40, P60, P70, P87 + Direct Hybrid Cloud Streaming) */
 (function () {
   "use strict";
 
@@ -196,16 +196,22 @@
         ${genrePills.map((p) => `<button type="button" class="pill ${filterGenre === p.key ? "active" : ""}" data-cl-genre="${escHtml(p.key)}">${escHtml(p.label)} (${p.count})</button>`).join("")}
       </div>
       ${filtered.length
-        ? `<div class="poster-grid">${filtered.map((g) => `
+        ? `<div class="poster-grid">${filtered.map((g) => {
+            const epNums = g.episodes.map((e) => Number(e.epNum) || 1).sort((a, b) => a - b);
+            const watched = window.Store.getWatched(g.anime.id, g.seasonIdx);
+            const nextCloudEp = epNums.find((n) => !watched.includes(n)) ?? epNums[0] ?? 1;
+            return `
             <article class="grid-card" data-open-anime-id="${escHtml(g.anime.id)}" data-open-season-idx="${g.seasonIdx}">
               <div class="poster-frame ${g.poster ? "is-loading" : "is-fallback"}">
                 ${g.poster ? `<img src="${escHtml(g.poster)}" alt="${escHtml(g.anime.title)}" data-title="${escHtml(g.anime.title)}" loading="lazy">` : ""}
                 <div class="card-bot-left"><span class="tag-badge">☁ ${g.episodes.length} EP${g.episodes.length === 1 ? "" : "s"}</span></div>
+                <div class="card-bot-right"><button type="button" class="cloud-play-pill" data-cloud-play-id="${escHtml(g.anime.id)}" data-cloud-play-sidx="${g.seasonIdx}" data-cloud-play-ep="${nextCloudEp}">▶ Play</button></div>
                 <div class="card-top-right"><button type="button" class="list-pill" data-reassign-fid="${escHtml(g.episodes[0].fileId)}">⇄ Move</button></div>
               </div>
               <h3 class="card-title">${escHtml(g.anime.title)}</h3>
               <p class="card-sub">${escHtml(g.seasonName)} · ${fmtSize(g.totalBytes)}</p>
-            </article>`).join("")}</div>`
+            </article>`;
+          }).join("")}</div>`
         : `<div class="empty-state"><strong>${totalEps ? "No matches for this filter" : "Your Cloud vault is empty"}</strong>${totalEps ? "Try clearing the search filter above." : "Connect Google Drive and tap Sync or Upload to organize episodes automatically."}</div>`
       }
       ${window.UI.renderExploreAndStudioFooter()}
@@ -257,6 +263,17 @@
       btn.onclick = (e) => {
         e.stopPropagation();
         openReassign(btn.dataset.reassignFid);
+      };
+    });
+    view.querySelectorAll("[data-cloud-play-id]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const aId = btn.dataset.cloudPlayId;
+        const sIdx = Number(btn.dataset.cloudPlaySidx) || 0;
+        const epNum = Number(btn.dataset.cloudPlayEp) || 1;
+        if (window.Detail) {
+          window.Detail.open(aId, { seasonIdx: sIdx, autoPlayEp: epNum });
+        }
       };
     });
 

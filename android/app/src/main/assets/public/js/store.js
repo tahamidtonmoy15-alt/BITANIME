@@ -1,4 +1,4 @@
-/* BitAnime Pro v176.0 (Build 256) — Unified State Store, Legacy Migration & Permanent Cloud Locks */
+/* BitAnime Pro v176.1 (Build 257) — Unified State Store, Legacy Migration & Permanent Cloud Locks */
 (function () {
   "use strict";
 
@@ -24,7 +24,7 @@
   }
 
   function normTitle(s) {
-    return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return String(s || "").toLowerCase().replace(/['\u2018\u2019`]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   }
 
   function escHtml(s) {
@@ -152,7 +152,7 @@
 
   function indexAnime(a) {
     if (!a || !a.id) return;
-    if (!a.normTitle) a.normTitle = normTitle(a.title);
+    a.normTitle = normTitle(a.title);
     state.byId.set(a.id, a);
     if (a.anilistId) state.byAlId.set(Number(a.anilistId), a);
     if (a.normTitle) state.byNorm.set(a.normTitle, a);
@@ -254,10 +254,31 @@
     if (/^\d+$/.test(str) && state.byAlId.has(Number(str))) return state.byAlId.get(Number(str));
     const nt = normTitle(str);
     if (state.byNorm.has(nt)) return state.byNorm.get(nt);
-    // Fuzzy containment match (e.g. "Bleach: Thousand-Year Blood War" -> "Bleach")
+    // Strip common trailing upload tags (Season N, S0N, Part N, Cour N, Hindi, Dub, Sub, 1080p, 720p, Movie)
+    const stripped = str
+      .replace(/(?:\s+|[-._:|\u2013\u2014]+)(?:season\s*\d+|s\d{1,2}|part\s*\d+|cour\s*\d+|hindi(?:\s+dub)?|dub(?:bed)?|sub(?:bed)?|dual\s*audio|1080p|720p|480p|2160p|4k|movie|film)\b.*$/i, "")
+      .trim();
+    const ns = normTitle(stripped);
+    if (ns && state.byNorm.has(ns)) return state.byNorm.get(ns);
+    const probe = ns || nt;
+    // Fuzzy prefix/containment match against anime titles
     for (const a of state.catalog) {
-      if (a.normTitle && nt && (nt.startsWith(a.normTitle + " ") || a.normTitle.startsWith(nt + " "))) {
+      if (a.normTitle && probe && (probe.startsWith(a.normTitle + " ") || a.normTitle.startsWith(probe + " "))) {
         return a;
+      }
+    }
+    // Check against franchise season fullLabel / name
+    if (probe && probe.length >= 4) {
+      for (const a of state.catalog) {
+        if (!Array.isArray(a.seasons)) continue;
+        for (const s of a.seasons) {
+          const sf = normTitle(s.fullLabel);
+          const sn = normTitle(s.name);
+          if ((sf && (sf === probe || sf.startsWith(probe + " ") || probe.startsWith(sf + " "))) ||
+              (sn && sn.length >= 6 && (sn === probe || probe.includes(sn)))) {
+            return a;
+          }
+        }
       }
     }
     return null;
@@ -430,15 +451,35 @@
     if (!Array.isArray(anime.seasons) || !anime.seasons.length) {
       return { anime, seasonIdx: 0, locked: false };
     }
-    // Map seasonNum / partNum accurately
+    // Map seasonNum / partNum / seasonHint accurately
     const sNum = Number(ep.seasonNum) || 1;
     const pNum = Number(ep.partNum) || 0;
     if (ep.isMovie) {
       const mIdx = anime.seasons.findIndex((s) => /movie/i.test(s.format || "") || /movie/i.test(s.name || ""));
       if (mIdx >= 0) return { anime, seasonIdx: mIdx, locked: false };
     }
+    const hintNorm = normTitle([ep.seasonHint, ep.seasonTag, ep.fileName].filter(Boolean).join(" "));
+    if (hintNorm) {
+      let bestIdx = -1;
+      let bestLen = 0;
+      anime.seasons.forEach((s, idx) => {
+        [s.fullLabel, s.name].forEach((lbl) => {
+          const ln = normTitle(lbl);
+          if (!ln || ln.length < 5 || /^season\s+\d+$/.test(ln)) return;
+          if (hintNorm.includes(ln) && ln.length > bestLen) {
+            bestLen = ln.length;
+            bestIdx = idx;
+          }
+        });
+      });
+      if (bestIdx >= 0) return { anime, seasonIdx: bestIdx, locked: false };
+    }
     if (pNum > 0) {
-      const pIdx = anime.seasons.findIndex((s) => new RegExp(`part\\s*${pNum}\\b`, "i").test(s.name || ""));
+      const partRe = new RegExp(`(?:part|cour)\\s*${pNum}\\b`, "i");
+      const sRe = new RegExp(`(?:season|s)\\s*0?${sNum}\\b`, "i");
+      const bothIdx = anime.seasons.findIndex((s) => partRe.test(s.name || s.fullLabel || "") && sRe.test(s.name || s.fullLabel || ""));
+      if (bothIdx >= 0) return { anime, seasonIdx: bothIdx, locked: false };
+      const pIdx = anime.seasons.findIndex((s) => partRe.test(s.name || s.fullLabel || ""));
       if (pIdx >= 0) return { anime, seasonIdx: pIdx, locked: false };
     }
     const targetIdx = Math.max(0, Math.min(sNum - 1, anime.seasons.length - 1));
@@ -456,6 +497,24 @@
       totalBytes += Number(ep.size) || 0;
     });
     state.driveQuota.bitanimeBytes = totalBytes;
+  }
+
+  function getCloudEpisodesFor(animeId, seasonIdx = null) {
+    if (!animeId) return [];
+    return (state.cloudEpisodes || []).filter((e) => {
+      if (e.assignedAnimeId !== animeId) return false;
+      if (seasonIdx != null && Number(e.assignedSeasonIdx) !== Number(seasonIdx)) return false;
+      return true;
+    }).sort((a, b) => (Number(a.epNum) || 0) - (Number(b.epNum) || 0));
+  }
+
+  function getDownloadsFor(animeId, seasonIdx = null) {
+    if (!animeId) return [];
+    return (state.downloads || []).filter((d) => {
+      if (d.animeId !== animeId) return false;
+      if (seasonIdx != null && Number(d.seasonIdx) !== Number(seasonIdx)) return false;
+      return true;
+    }).sort((a, b) => (Number(a.epNum) || 0) - (Number(b.epNum) || 0));
   }
 
   function buildUserSyncPayload() {
@@ -751,6 +810,8 @@
     persistOverridesAtomic,
     resolveCloudEpisodeTarget,
     reconcileCloudEpisodes,
+    getCloudEpisodesFor,
+    getDownloadsFor,
     buildUserSyncPayload,
     mergeUserSyncPayload,
     addRecentSearch,

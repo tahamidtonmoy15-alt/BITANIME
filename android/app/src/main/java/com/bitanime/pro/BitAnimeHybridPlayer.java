@@ -428,6 +428,12 @@ public class BitAnimeHybridPlayer {
         setLoadingState(true, "Loading...");
     }
 
+    public void abortPendingLoadIfIdle() {
+        if (viewMode != VIEW_HIDDEN && !firstFrameRendered && exoPlayer == null && vlcPlayer == null) {
+            closePlayer();
+        }
+    }
+
     public void playMediaWithHeaders(String pathOrUri, String title, long resumeMs, String preferredDecoder, boolean startFullscreen, Map<String, String> headers) {
         this.customHttpHeaders = (headers != null && !headers.isEmpty()) ? new java.util.HashMap<>(headers) : null;
         if (pathOrUri == null || pathOrUri.trim().isEmpty()) return;
@@ -1150,7 +1156,7 @@ public class BitAnimeHybridPlayer {
         resetZoomPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         resetZoomPill.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         resetZoomPill.setPadding(dp(12), dp(5), dp(12), dp(5));
-        resetZoomPill.setBackground(roundBg(Color.parseColor("#CCe11d48"), Color.parseColor("#66ffffff"), 16));
+        resetZoomPill.setBackground(roundBg(Color.parseColor("#CCFF4081"), Color.parseColor("#66ffffff"), 16));
         resetZoomPill.setVisibility(View.GONE);
         resetZoomPill.setOnClickListener(v -> {
             zoomScale = 1.0f;

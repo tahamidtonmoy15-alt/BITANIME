@@ -1,4 +1,4 @@
-/* BitAnime Pro v176.0 (Build 256) — Bulletproof Detail Page
+/* BitAnime Pro v176.1 (Build 257) — Bulletproof Detail Page & Hybrid Cloud Player Integration
  * Order: Watch Order FIRST -> Gallery SECOND -> Episodes THIRD
  * Fixes Phone Failures #2/#3, Priority Fixes #1/#3/#4/#5, P28-P30, P50, P65, P68, P69
  */
@@ -11,6 +11,15 @@
   let activeAnime = null;
   let activeSeasonIdx = 0;
   let synExpanded = false;
+
+  function fmtEpSize(bytes) {
+    const n = Math.max(0, Number(bytes) || 0);
+    if (n <= 0) return "";
+    if (n >= 1024 ** 3) return (n / 1024 ** 3).toFixed(2) + " GB";
+    if (n >= 1024 ** 2) return (n / 1024 ** 2).toFixed(1) + " MB";
+    if (n >= 1024) return Math.round(n / 1024) + " KB";
+    return n + " B";
+  }
 
   function getActiveSeason() {
     if (!activeAnime) return null;
@@ -35,6 +44,39 @@
     return seasons[safeIdx];
   }
 
+  function getSeasonFor(anime, seasonIdx) {
+    if (!anime) return null;
+    const seasons = anime.seasons || [];
+    if (!seasons.length) {
+      return {
+        idx: 0,
+        name: anime.format === "MOVIE" ? "Movie" : "Season 1",
+        fullLabel: anime.title,
+        anilistId: anime.anilistId,
+        malId: anime.malId,
+        format: anime.format,
+        year: anime.year,
+        episodes: anime.episodes,
+        status: anime.status,
+        score: anime.score,
+        poster: anime.poster,
+        banner: anime.banner,
+      };
+    }
+    const safeIdx = Math.max(0, Math.min(Number(seasonIdx) || 0, seasons.length - 1));
+    return seasons[safeIdx];
+  }
+
+  function getCloudEpisodesForActiveSeason() {
+    if (!activeAnime) return [];
+    return window.Store.getCloudEpisodesFor(activeAnime.id, activeSeasonIdx);
+  }
+
+  function getDownloadsForActiveSeason() {
+    if (!activeAnime) return [];
+    return window.Store.getDownloadsFor(activeAnime.id, activeSeasonIdx);
+  }
+
   function scoreRingSvg(score) {
     const val = Number(score) > 0 ? Number(score) : 0;
     const pct = Math.min(100, Math.max(0, val * 10));
@@ -54,16 +96,96 @@
       </div>`;
   }
 
+  function computePrimaryCta() {
+    const s = getActiveSeason();
+    const watched = window.Store.getWatched(activeAnime.id, activeSeasonIdx);
+    const totalEps = Number(s.episodes || activeAnime.episodes) || 0;
+    const isMovie = String(s.format || activeAnime.format || "").toUpperCase() === "MOVIE";
+
+    const cloudEps = getCloudEpisodesForActiveSeason();
+    const dlEps = getDownloadsForActiveSeason();
+    const cloudByEp = new Map();
+    cloudEps.forEach((e) => cloudByEp.set(Number(e.epNum) || 1, e));
+    const dlByEp = new Map();
+    dlEps.forEach((d) => dlByEp.set(Number(d.epNum) || 1, d));
+
+    const playableSet = new Set([...cloudByEp.keys(), ...dlByEp.keys()]);
+    const playableSorted = Array.from(playableSet).sort((a, b) => a - b);
+
+    let nextEp = watched.length > 0 ? Math.min(totalEps || 9999, Math.max(...watched) + 1) : 1;
+    if (!isMovie && playableSorted.length > 0 && !playableSet.has(nextEp)) {
+      const unwatchedPlayable = playableSorted.find((ep) => !watched.includes(ep));
+      nextEp = unwatchedPlayable != null ? unwatchedPlayable : playableSorted[0];
+    }
+
+    const hasOffline = dlByEp.has(nextEp) || (isMovie && dlEps.length > 0);
+    const hasCloud = cloudByEp.has(nextEp) || (isMovie && cloudEps.length > 0);
+    let ctaText = isMovie ? "Watch Movie" : (watched.length > 0 ? `Continue · EP ${nextEp}` : "Start Watching · EP 1");
+    if (!isMovie) {
+      if (hasOffline) ctaText = watched.length > 0 ? `Continue Offline · EP ${nextEp}` : `Watch Offline · EP ${nextEp}`;
+      else if (hasCloud) ctaText = watched.length > 0 ? `Continue Cloud · EP ${nextEp}` : `Stream Cloud · EP ${nextEp}`;
+    } else if (hasCloud && !hasOffline) {
+      ctaText = "Stream Movie";
+    }
+    return { nextEp, ctaText };
+  }
+
+  function renderNowPlayingHtml(ctx) {
+    if (!ctx) return "";
+    const badge = ctx.sourceType === "offline" ? "Offline HD" : "☁ Cloud HD";
+    return `
+      <div class="dnp-left">
+        <span class="tag-badge">${escHtml(badge)}</span>
+        <div class="dnp-meta">
+          <div class="dnp-title">${escHtml(ctx.title || "Now Playing")}</div>
+        </div>
+      </div>
+      <div class="dnp-actions">
+        <button type="button" class="ep-icon-btn" data-np-act="audio" title="Audio Tracks">Audio</button>
+        <button type="button" class="ep-icon-btn" data-np-act="sub" title="Subtitles">Sub</button>
+        <button type="button" class="ep-icon-btn" data-np-act="full" title="Fullscreen">Full</button>
+        <button type="button" class="ep-icon-btn" data-np-act="close" title="Close Player">×</button>
+      </div>`;
+  }
+
+  function wireNowPlayingBar(bar) {
+    if (!bar) return;
+    bar.querySelectorAll("[data-np-act]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const act = btn.dataset.npAct;
+        if (act === "audio") window.Bridge.nativeOpenAudioTracks();
+        else if (act === "sub") window.Bridge.nativeOpenSubtitles();
+        else if (act === "full") window.Bridge.nativeToggleFullscreen();
+        else if (act === "close") window.Bridge.nativeClosePlayer();
+      };
+    });
+  }
+
+  function syncNowPlaying(ctx, stateName) {
+    const bar = document.getElementById("detailNowPlayingBar");
+    const detailEl = document.getElementById("detailView");
+    if (!bar) return;
+    if (!ctx || stateName === "hidden" || stateName === "minimized") {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+      if (detailEl && stateName !== "portrait" && stateName !== "fullscreen") {
+        detailEl.classList.remove("detail-playing-ep");
+      }
+      return;
+    }
+    bar.innerHTML = renderNowPlayingHtml(ctx);
+    bar.classList.remove("hidden");
+    wireNowPlayingBar(bar);
+  }
+
   function renderHeader(root) {
     const s = getActiveSeason();
     const myItem = window.Store.getMyListItem(activeAnime.id);
     const inWeekly = window.Store.isInWeeklyUser(activeAnime.id);
     const status = myItem ? myItem.status : "";
-    const watched = window.Store.getWatched(activeAnime.id, activeSeasonIdx);
     const totalEps = Number(s.episodes || activeAnime.episodes) || 0;
-    const isMovie = String(s.format || activeAnime.format || "").toUpperCase() === "MOVIE";
-    const nextEp = watched.length > 0 ? Math.min(totalEps || 9999, Math.max(...watched) + 1) : 1;
-    const ctaText = isMovie ? "Watch Movie" : (watched.length > 0 ? `Continue · EP ${nextEp}` : "Start Watching · EP 1");
+    const { nextEp, ctaText } = computePrimaryCta();
     const poster = s.poster || activeAnime.poster || "";
     const banner = s.banner || activeAnime.banner || poster;
     const displayScore = Number(s.score || activeAnime.score) || 0;
@@ -125,6 +247,9 @@
           <button type="button" class="detail-status-btn ${inWeekly ? "active" : ""}" id="detailWeeklyToggle">${inWeekly ? "✓ Weekly" : "+ Weekly"}</button>
         </div>
       </div>
+
+      <!-- Compact Now Playing bar shown while native Hybrid Player is streaming -->
+      <div id="detailNowPlayingBar" class="detail-now-playing hidden"></div>
 
       <!-- 1. WATCH ORDER FIRST (Brief + Priority Fix #5) -->
       <section id="detailWatchOrderSection" class="detail-section">
@@ -223,6 +348,13 @@
     }
   }
 
+  function updatePrimaryCtaUi(root) {
+    const ctaBtn = root && root.querySelector("#detailPrimaryCta span");
+    if (!ctaBtn || !activeAnime) return;
+    const { ctaText } = computePrimaryCta();
+    ctaBtn.textContent = ctaText;
+  }
+
   function renderWatchOrder(root) {
     const rail = root.querySelector("#detailWatchOrderRail");
     const countEl = root.querySelector("#detailWoCount");
@@ -236,11 +368,13 @@
         ? `UPCOMING${s.year ? " " + s.year : ""}`
         : (s.format === "MOVIE" ? "MOVIE" : (s.year > 1960 ? String(s.year) : ""));
       const poster = s.poster || activeAnime.poster || "";
+      const cCount = window.Store.getCloudEpisodesFor(activeAnime.id, idx).length;
       return `
         <div class="wo-card ${isAct ? "active" : ""}" data-wo-idx="${idx}">
           <div class="poster-frame ${poster ? "is-loading" : "is-fallback"}">
             ${poster ? `<img src="${escHtml(poster)}" alt="${escHtml(s.name)}" data-title="${escHtml(s.fullLabel || s.name)}" data-al-id="${s.anilistId || ""}" loading="lazy">` : ""}
             ${statusTag ? `<div class="card-top-left"><span class="tag-badge ${isAct ? "" : "dark"}">${escHtml(statusTag)}</span></div>` : ""}
+            ${cCount > 0 ? `<div class="card-bot-left"><span class="tag-badge">☁ ${cCount}</span></div>` : ""}
           </div>
           <div class="card-title" style="font-size:11.5px;">${escHtml(s.name)}</div>
           <div class="card-sub" style="font-size:10px;">${s.episodes > 0 ? `${s.episodes} EP` : (s.format || "TV")}</div>
@@ -314,13 +448,6 @@
     paintGallery(imgs);
   }
 
-  function getCloudEpisodesForActiveSeason() {
-    if (!activeAnime) return [];
-    return (window.Store.state.cloudEpisodes || []).filter(
-      (e) => e.assignedAnimeId === activeAnime.id && Number(e.assignedSeasonIdx) === Number(activeSeasonIdx)
-    ).sort((a, b) => (Number(a.epNum) || 0) - (Number(b.epNum) || 0));
-  }
-
   function renderEpisodes(root) {
     const body = root.querySelector("#detailEpisodesBody");
     const countEl = root.querySelector("#detailEpCount");
@@ -332,10 +459,8 @@
     cloudEps.forEach((e) => cloudByEp.set(Number(e.epNum) || 1, e));
 
     const dlByEp = new Map();
-    (window.Store.state.downloads || []).forEach((d) => {
-      if (d.animeId === activeAnime.id && Number(d.seasonIdx) === Number(activeSeasonIdx)) {
-        dlByEp.set(Number(d.epNum) || 1, d);
-      }
+    getDownloadsForActiveSeason().forEach((d) => {
+      dlByEp.set(Number(d.epNum) || 1, d);
     });
 
     const watchedArr = window.Store.getWatched(activeAnime.id, activeSeasonIdx);
@@ -363,12 +488,19 @@
       const label = s.format === "MOVIE" ? `${s.name || "Movie"}` : `Episode ${ep}`;
       const subParts = [];
       if (dep) subParts.push("Offline Ready");
-      if (cep) subParts.push(cep.isLocked ? "Cloud · Locked" : "Cloud");
+      if (cep) {
+        const sz = fmtEpSize(cep.size);
+        if (cep.isLocked) subParts.push("☁ Cloud · Locked");
+        else if (sz) subParts.push(`☁ Cloud · ${sz}`);
+        else subParts.push("☁ Cloud");
+      }
       if (!dep && !cep) subParts.push(done ? "Watched" : "Tap check to track");
+
+      const playBtnText = dep ? "▶ Play" : (cep ? "▶ Stream" : "▶ Watch");
 
       rows.push(`
         <div class="ep-row ${done ? "is-watched" : ""}" data-ep-num="${ep}">
-          <div class="ep-left">
+          <div class="ep-left" style="cursor:pointer;" data-row-play-ep="${ep}">
             <button type="button" class="ep-check-btn ${done ? "watched" : ""}" data-check-ep="${ep}" aria-label="Mark Episode ${ep} watched">✓</button>
             <div class="ep-meta">
               <div class="ep-title">${escHtml(label)}</div>
@@ -378,7 +510,7 @@
           <div class="ep-actions">
             ${cep ? `<button type="button" class="ep-icon-btn" data-move-fid="${escHtml(cep.fileId)}" title="Move to another poster/season">⇄</button>` : ""}
             ${cep && !dep ? `<button type="button" class="ep-icon-btn" data-dl-ep="${ep}" title="Download Offline">↓</button>` : ""}
-            <button type="button" class="ep-icon-btn play" data-play-ep="${ep}">▶ ${cep || dep ? "Play" : "Watch"}</button>
+            <button type="button" class="ep-icon-btn play" data-play-ep="${ep}">${playBtnText}</button>
           </div>
         </div>`);
     }
@@ -391,7 +523,15 @@
         const nowDone = window.Store.toggleEpisodeWatched(activeAnime.id, activeSeasonIdx, ep);
         window.Bridge.haptic();
         renderEpisodes(root);
+        updatePrimaryCtaUi(root);
         if (nowDone) window.showToast(`Marked Episode ${ep} watched`);
+      };
+    });
+
+    body.querySelectorAll("[data-row-play-ep]").forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.closest("[data-check-ep]")) return;
+        playEpisodeNumber(Number(el.dataset.rowPlayEp));
       };
     });
 
@@ -419,28 +559,140 @@
     });
   }
 
-  function playEpisodeNumber(epNum) {
-    if (!activeAnime) return;
-    const detailEl = document.getElementById("detailView");
-    // Hide Gallery strictly while playing an episode (P29!)
-    if (detailEl) detailEl.classList.add("detail-playing-ep");
+  function playEpisodeNumber(epNum, overrideCtx) {
+    const anime = (overrideCtx && overrideCtx.animeId)
+      ? window.Store.findAnime(overrideCtx.animeId)
+      : activeAnime;
+    if (!anime) return false;
+    const sIdx = (overrideCtx && overrideCtx.seasonIdx != null)
+      ? Number(overrideCtx.seasonIdx) || 0
+      : activeSeasonIdx;
+    const ep = Math.max(1, Number(epNum) || 1);
+    const s = getSeasonFor(anime, sIdx);
+    const isMovie = String((s && s.format) || anime.format || "").toUpperCase() === "MOVIE";
+    const title = `${anime.title} · ${(s && s.name) || "S1"} · ${isMovie ? "Movie" : "EP " + ep}`;
+    const posterUrl = (s && s.poster) || anime.poster || "";
 
-    const s = getActiveSeason();
-    const ctx = { animeId: activeAnime.id, seasonIdx: activeSeasonIdx, epNum };
-    const title = `${activeAnime.title} · ${s.name || "S1"} · EP ${epNum}`;
-    const dl = (window.Store.state.downloads || []).find(
-      (d) => d.animeId === activeAnime.id && Number(d.seasonIdx) === Number(activeSeasonIdx) && Number(d.epNum) === epNum
-    );
+    const dlList = window.Store.getDownloadsFor(anime.id, sIdx);
+    const dl = dlList.find((d) => Number(d.epNum) === ep) || (isMovie ? dlList[0] : null);
     if (dl && dl.localPath) {
+      const ctx = { animeId: anime.id, seasonIdx: sIdx, epNum: ep, posterUrl, title, sourceType: "offline" };
+      const detailEl = document.getElementById("detailView");
+      if (detailEl && !detailEl.classList.contains("hidden")) {
+        detailEl.classList.add("detail-playing-ep");
+        syncNowPlaying(ctx, "portrait");
+      }
       window.Bridge.playLocalPath(dl.localPath, title, ctx);
-      return;
+      return true;
     }
-    const cep = getCloudEpisodesForActiveSeason().find((e) => Number(e.epNum) === epNum);
+
+    const cloudList = window.Store.getCloudEpisodesFor(anime.id, sIdx);
+    const cep = cloudList.find((e) => Number(e.epNum) === ep) || (isMovie ? cloudList[0] : null);
     if (cep && cep.fileId) {
+      const ctx = { animeId: anime.id, seasonIdx: sIdx, epNum: ep, posterUrl, title, sourceType: "cloud" };
+      const detailEl = document.getElementById("detailView");
+      if (detailEl && !detailEl.classList.contains("hidden")) {
+        detailEl.classList.add("detail-playing-ep");
+        syncNowPlaying(ctx, "portrait");
+      }
       window.Bridge.playDriveEpisode(cep.fileId, title, ctx);
-      return;
+      return true;
     }
-    window.showToast(`No cloud/offline file linked for EP ${epNum}. Upload to Drive or mark watched.`);
+
+    window.showToast(`No cloud/offline file linked for EP ${ep}. Upload in Cloud tab or tap ✓ to track.`);
+    return false;
+  }
+
+  function navigatePlayingEpisode(dir, ctx) {
+    const ref = ctx || window.Bridge.getPlayingContext();
+    if (!ref || !ref.animeId) return false;
+    const anime = window.Store.findAnime(ref.animeId);
+    if (!anime) return false;
+    const sIdx = Number(ref.seasonIdx) || 0;
+    const curEp = Number(ref.epNum) || 1;
+    const rawDir = String(dir || "").toLowerCase();
+
+    const cloudEps = window.Store.getCloudEpisodesFor(anime.id, sIdx);
+    const dlEps = window.Store.getDownloadsFor(anime.id, sIdx);
+    const playableSet = new Set([
+      ...cloudEps.map((e) => Number(e.epNum) || 1),
+      ...dlEps.map((d) => Number(d.epNum) || 1),
+    ]);
+    const playableSorted = Array.from(playableSet).sort((a, b) => a - b);
+
+    let targetEp = curEp;
+    if (rawDir.startsWith("ep:")) {
+      targetEp = Math.max(1, Number(rawDir.slice(3)) || 1);
+    } else if (rawDir === "prev") {
+      if (playableSorted.length) {
+        const idx = playableSorted.indexOf(curEp);
+        if (idx > 0) targetEp = playableSorted[idx - 1];
+        else {
+          const prevSmaller = playableSorted.filter((n) => n < curEp).pop();
+          if (prevSmaller != null) targetEp = prevSmaller;
+          else { window.showToast("Already at first playable episode"); return false; }
+        }
+      } else {
+        if (curEp <= 1) { window.showToast("Already at Episode 1"); return false; }
+        targetEp = curEp - 1;
+      }
+    } else {
+      // "next" or "autonext"
+      if (playableSorted.length) {
+        const idx = playableSorted.indexOf(curEp);
+        if (idx >= 0 && idx < playableSorted.length - 1) targetEp = playableSorted[idx + 1];
+        else {
+          const nextLarger = playableSorted.find((n) => n > curEp);
+          if (nextLarger != null) targetEp = nextLarger;
+          else {
+            if (rawDir !== "autonext") window.showToast("Last playable episode in this season");
+            return false;
+          }
+        }
+      } else {
+        targetEp = curEp + 1;
+      }
+    }
+
+    const ok = playEpisodeNumber(targetEp, { animeId: anime.id, seasonIdx: sIdx });
+    if (ok && activeAnime && activeAnime.id === anime.id && Number(activeSeasonIdx) === sIdx) {
+      const root = document.getElementById("detailView");
+      if (root && !root.classList.contains("hidden")) {
+        renderEpisodes(root);
+        updatePrimaryCtaUi(root);
+      }
+    }
+    return ok;
+  }
+
+  function getEpisodePickerData(ctx) {
+    const ref = ctx || window.Bridge.getPlayingContext();
+    if (!ref || !ref.animeId) return null;
+    const anime = window.Store.findAnime(ref.animeId);
+    if (!anime) return null;
+    const sIdx = Number(ref.seasonIdx) || 0;
+    const s = getSeasonFor(anime, sIdx);
+    const cloudEps = window.Store.getCloudEpisodesFor(anime.id, sIdx);
+    const dlEps = window.Store.getDownloadsFor(anime.id, sIdx);
+    const cloudSet = new Set(cloudEps.map((e) => Number(e.epNum) || 1));
+    const dlSet = new Set(dlEps.map((d) => Number(d.epNum) || 1));
+    const watchedArr = window.Store.getWatched(anime.id, sIdx);
+    const maxCloud = cloudEps.reduce((m, e) => Math.max(m, Number(e.epNum) || 0), 0);
+    const maxDl = dlEps.reduce((m, d) => Math.max(m, Number(d.epNum) || 0), 0);
+    const maxEp = Math.max(Number((s && s.episodes) || 0), maxCloud, maxDl, 1);
+    const capped = Math.min(maxEp, 150);
+    const labels = [];
+    for (let ep = 1; ep <= capped; ep++) {
+      const parts = [`EP ${ep}`];
+      if (dlSet.has(ep)) parts.push("Offline");
+      else if (cloudSet.has(ep)) parts.push("☁ Cloud");
+      if (watchedArr.includes(ep)) parts.push("✓");
+      labels.push(parts.join(" · "));
+    }
+    return {
+      labels,
+      currentIdx: Math.max(0, Math.min((Number(ref.epNum) || 1) - 1, labels.length - 1)),
+    };
   }
 
   async function enrichFromAniList(root, mySession) {
@@ -489,10 +741,13 @@
           const newIdx = activeAnime.seasons.findIndex((x) => Number(x.anilistId) === keepId);
           if (newIdx >= 0) activeSeasonIdx = newIdx;
         }
+        // Re-align cloud episodes to updated season indices after re-sorting
+        window.Store.reconcileCloudEpisodes();
       }
 
       renderWatchOrder(root);
       renderEpisodes(root);
+      updatePrimaryCtaUi(root);
     } catch (_) {}
   }
 
@@ -515,7 +770,8 @@
 
     const root = document.getElementById("detailView");
     if (!root) return;
-    root.classList.remove("hidden", "detail-playing-ep");
+    root.classList.remove("hidden");
+    if (!opts.preservePlaying) root.classList.remove("detail-playing-ep");
     root.scrollTop = 0;
 
     // Paint immediately (<30ms) with Watch Order -> Gallery -> Episodes!
@@ -523,6 +779,15 @@
     renderWatchOrder(root);
     renderEpisodes(root);
     loadAndRenderGallery(root, mySession);
+
+    if (opts.preservePlaying && window.Bridge.getPlayingContext()) {
+      root.classList.add("detail-playing-ep");
+      syncNowPlaying(window.Bridge.getPlayingContext(), "portrait");
+    }
+
+    if (opts.autoPlayEp != null) {
+      playEpisodeNumber(Number(opts.autoPlayEp), { animeId: anime.id, seasonIdx: activeSeasonIdx });
+    }
 
     // Enrich in background without blocking scroll or taps
     enrichFromAniList(root, mySession);
@@ -545,7 +810,9 @@
     const root = document.getElementById("detailView");
     if (!root || root.classList.contains("hidden") || !activeAnime) return;
     renderStatusButtons(root);
+    renderWatchOrder(root);
     renderEpisodes(root);
+    updatePrimaryCtaUi(root);
   }
 
   window.Store.subscribe((topic) => {
@@ -554,5 +821,13 @@
     }
   });
 
-  window.Detail = { open, close, refreshIfOpen, playEpisodeNumber };
+  window.Detail = {
+    open,
+    close,
+    refreshIfOpen,
+    playEpisodeNumber,
+    syncNowPlaying,
+    navigatePlayingEpisode,
+    getEpisodePickerData,
+  };
 })();

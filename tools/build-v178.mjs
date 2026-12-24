@@ -134,16 +134,25 @@ function buildArtifacts() {
     nodeCheck(jf);
   }
 
-  const cssOut = cssFiles
-    .map((f) => `/* === ${path.relative(ROOT, f)} === */\n${fs.readFileSync(f, "utf8").trim()}\n`)
+  const compactCss = (txt) => txt
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
     .join("\n");
 
-  const jsParts = [...dataFiles, ...jsFiles].map((f) => {
-    const rel = path.relative(ROOT, f);
-    const body = fs.readFileSync(f, "utf8").trim();
-    return `// === ${rel} ===\n${body}`;
-  });
-  const jsOut = `/* BitAnime Pro v${EXPECTED_VERSION} (Build ${EXPECTED_BUILD}) — Bundled Application */\n(function () {\n"use strict";\n\n${jsParts.join("\n\n")}\n\n})();\n`;
+  const compactJs = (txt) => txt
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("//"))
+    .join("\n");
+
+  const cssOut = cssFiles
+    .map((f) => compactCss(fs.readFileSync(f, "utf8")))
+    .join("\n") + "\n";
+
+  const jsParts = [...dataFiles, ...jsFiles].map((f) => compactJs(fs.readFileSync(f, "utf8")));
+  const jsOut = `/* BitAnime Pro v${EXPECTED_VERSION} (Build ${EXPECTED_BUILD}) */\n(function(){\n"use strict";\n${jsParts.join("\n")}\n})();\n`;
 
   const htmlOut = fs.readFileSync(htmlSrcPath, "utf8");
 

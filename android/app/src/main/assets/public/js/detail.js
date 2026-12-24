@@ -134,11 +134,9 @@
     if (!ctx) return "";
     const badge = ctx.sourceType === "offline" ? "Offline HD" : "☁ Cloud HD";
     return `
-      <div class="dnp-left">
-        <span class="tag-badge">${escHtml(badge)}</span>
-        <div class="dnp-meta">
-          <div class="dnp-title">${escHtml(ctx.title || "Now Playing")}</div>
-        </div>
+      <div class="dnp-top">
+        <span class="tag-badge" style="flex-shrink:0;">${escHtml(badge)}</span>
+        <div class="dnp-title">${escHtml(ctx.title || "Now Playing")}</div>
       </div>
       <div class="dnp-actions">
         <button type="button" class="ep-icon-btn" data-np-act="audio" title="Audio Tracks">Audio</button>
@@ -171,6 +169,9 @@
       bar.innerHTML = "";
       if (detailEl && stateName !== "portrait" && stateName !== "fullscreen") {
         detailEl.classList.remove("detail-playing-ep");
+      }
+      if (activeAnime && detailEl && !detailEl.classList.contains("hidden")) {
+        renderEpisodes(detailEl);
       }
       return;
     }
@@ -480,13 +481,22 @@
     }
 
     const capped = Math.min(total, 150);
+    const playingCtx = window.Bridge.getPlayingContext();
     const rows = [];
     for (let ep = 1; ep <= capped; ep++) {
       const done = watchedArr.includes(ep);
       const cep = cloudByEp.get(ep);
       const dep = dlByEp.get(ep);
+      const isPlayingNow = !!(
+        playingCtx &&
+        playingCtx.active &&
+        playingCtx.animeId === activeAnime.id &&
+        Number(playingCtx.seasonIdx) === Number(activeSeasonIdx) &&
+        Number(playingCtx.epNum) === ep
+      );
       const label = s.format === "MOVIE" ? `${s.name || "Movie"}` : `Episode ${ep}`;
       const subParts = [];
+      if (isPlayingNow) subParts.push("Now Playing");
       if (dep) subParts.push("Offline Ready");
       if (cep) {
         const sz = fmtEpSize(cep.size);
@@ -496,10 +506,10 @@
       }
       if (!dep && !cep) subParts.push(done ? "Watched" : "Tap check to track");
 
-      const playBtnText = dep ? "▶ Play" : (cep ? "▶ Stream" : "▶ Watch");
+      const playBtnText = isPlayingNow ? "▶ Playing" : (dep ? "▶ Play" : (cep ? "▶ Stream" : "▶ Watch"));
 
       rows.push(`
-        <div class="ep-row ${done ? "is-watched" : ""}" data-ep-num="${ep}">
+        <div class="ep-row ${done ? "is-watched" : ""} ${isPlayingNow ? "is-playing" : ""}" data-ep-num="${ep}">
           <div class="ep-left" style="cursor:pointer;" data-row-play-ep="${ep}">
             <button type="button" class="ep-check-btn ${done ? "watched" : ""}" data-check-ep="${ep}" aria-label="Mark Episode ${ep} watched">✓</button>
             <div class="ep-meta">
@@ -580,9 +590,13 @@
       const detailEl = document.getElementById("detailView");
       if (detailEl && !detailEl.classList.contains("hidden")) {
         detailEl.classList.add("detail-playing-ep");
+        detailEl.scrollTop = 0;
         syncNowPlaying(ctx, "portrait");
       }
       window.Bridge.playLocalPath(dl.localPath, title, ctx);
+      if (detailEl && !detailEl.classList.contains("hidden") && activeAnime && activeAnime.id === anime.id && Number(activeSeasonIdx) === sIdx) {
+        renderEpisodes(detailEl);
+      }
       return true;
     }
 
@@ -593,9 +607,13 @@
       const detailEl = document.getElementById("detailView");
       if (detailEl && !detailEl.classList.contains("hidden")) {
         detailEl.classList.add("detail-playing-ep");
+        detailEl.scrollTop = 0;
         syncNowPlaying(ctx, "portrait");
       }
       window.Bridge.playDriveEpisode(cep.fileId, title, ctx);
+      if (detailEl && !detailEl.classList.contains("hidden") && activeAnime && activeAnime.id === anime.id && Number(activeSeasonIdx) === sIdx) {
+        renderEpisodes(detailEl);
+      }
       return true;
     }
 
@@ -764,9 +782,20 @@
     activeAnime = anime;
     synExpanded = false;
     if (window.Store.isBleachTitle(anime.title)) window.Store.ensureBleach2026Season(anime);
-    activeSeasonIdx = (opts.seasonIdx != null && !Number.isNaN(Number(opts.seasonIdx)))
-      ? Math.max(0, Math.min(Number(opts.seasonIdx), Math.max(0, (anime.seasons || []).length - 1)))
-      : 0;
+    if (opts.seasonIdx != null && !Number.isNaN(Number(opts.seasonIdx))) {
+      activeSeasonIdx = Math.max(0, Math.min(Number(opts.seasonIdx), Math.max(0, (anime.seasons || []).length - 1)));
+    } else {
+      activeSeasonIdx = 0;
+      const seasons = Array.isArray(anime.seasons) ? anime.seasons : [];
+      const hasS0 = window.Store.getCloudEpisodesFor(anime.id, 0).length > 0 || window.Store.getDownloadsFor(anime.id, 0).length > 0;
+      if (!hasS0 && seasons.length > 1) {
+        const firstWithMedia = seasons.findIndex((_, i) =>
+          window.Store.getCloudEpisodesFor(anime.id, i).length > 0 ||
+          window.Store.getDownloadsFor(anime.id, i).length > 0
+        );
+        if (firstWithMedia >= 0) activeSeasonIdx = firstWithMedia;
+      }
+    }
 
     const root = document.getElementById("detailView");
     if (!root) return;

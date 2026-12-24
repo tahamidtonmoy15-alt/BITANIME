@@ -499,22 +499,137 @@
     state.driveQuota.bitanimeBytes = totalBytes;
   }
 
+  function stripSeasonSuffix(title) {
+    return String(title || "")
+      .replace(/(?:\s+|[-._:|\u2013\u2014]+)(?:(?:the\s+)?final\s+season|season\s*\d+|\d+(?:st|nd|rd|th)\s+season|s\d{1,2}|part\s*\d+|cour\s*\d+)(?:\s+(?:part|cour)\s*\d+)?\s*$/i, "")
+      .trim();
+  }
+
+  function extractSeasonNumFromTitle(title) {
+    const s = String(title || "");
+    const m1 = s.match(/\bseason\s*(\d{1,2})\b/i);
+    if (m1) return Number(m1[1]) || 0;
+    const m2 = s.match(/\b(\d{1,2})(?:st|nd|rd|th)\s+season\b/i);
+    if (m2) return Number(m2[1]) || 0;
+    const m3 = s.match(/\bs(\d{1,2})\b/i);
+    if (m3) return Number(m3[1]) || 0;
+    if (/\bfinal\s+season\b/i.test(s)) return 4;
+    return 0;
+  }
+
+  function buildEquivIds(anime) {
+    const equivIds = new Set();
+    if (!anime) return equivIds;
+    equivIds.add(anime.id);
+    const myNorm = anime.normTitle || normTitle(anime.title);
+    const myAl = Number(anime.anilistId) || 0;
+    for (const c of state.catalog) {
+      if (!c || !c.id) continue;
+      if ((myNorm && c.normTitle === myNorm) || (myAl > 0 && Number(c.anilistId) === myAl)) {
+        equivIds.add(c.id);
+      }
+    }
+    return equivIds;
+  }
+
   function getCloudEpisodesFor(animeId, seasonIdx = null) {
     if (!animeId) return [];
-    return (state.cloudEpisodes || []).filter((e) => {
-      if (e.assignedAnimeId !== animeId) return false;
-      if (seasonIdx != null && Number(e.assignedSeasonIdx) !== Number(seasonIdx)) return false;
-      return true;
-    }).sort((a, b) => (Number(a.epNum) || 0) - (Number(b.epNum) || 0));
+    const anime = findAnime(animeId);
+    if (!anime) {
+      return (state.cloudEpisodes || []).filter((e) => {
+        if (e.assignedAnimeId !== animeId) return false;
+        if (seasonIdx != null && Number(e.assignedSeasonIdx) !== Number(seasonIdx)) return false;
+        return true;
+      }).sort((a, b) => (Number(a.epNum) || 0) - (Number(b.epNum) || 0));
+    }
+
+    const equivIds = buildEquivIds(anime);
+    const hasFilter = seasonIdx != null;
+    const targetIdx = hasFilter ? Number(seasonIdx) : 0;
+    const seasons = Array.isArray(anime.seasons) ? anime.seasons : [];
+    const targetSeason = hasFilter && seasons[targetIdx] ? seasons[targetIdx] : null;
+    const isStandalone = seasons.length <= 1;
+    const baseNorm = normTitle(stripSeasonSuffix(anime.title));
+    const titleSNum = isStandalone ? extractSeasonNumFromTitle(anime.title) : 0;
+
+    const seen = new Set();
+    const out = [];
+    for (const e of state.cloudEpisodes || []) {
+      if (!e) continue;
+      let matched = false;
+      const eSIdx = Number(e.assignedSeasonIdx) || 0;
+
+      // Case 1: Direct or sibling match (same normTitle or anilistId)
+      if (equivIds.has(e.assignedAnimeId)) {
+        if (!hasFilter || eSIdx === targetIdx) {
+          matched = true;
+        }
+      } else {
+        const assignedAnime = state.byId.get(e.assignedAnimeId) || null;
+        const assignedSeasons = (assignedAnime && Array.isArray(assignedAnime.seasons)) ? assignedAnime.seasons : [];
+        const assignedSeason = assignedSeasons[eSIdx] || null;
+
+        // Case 2: Cross-entry season anilistId match
+        if (targetSeason && Number(targetSeason.anilistId) > 0) {
+          const tAl = Number(targetSeason.anilistId);
+          if ((assignedSeason && Number(assignedSeason.anilistId) === tAl) ||
+              (assignedAnime && (assignedSeasons.length <= 1 || eSIdx === 0) && Number(assignedAnime.anilistId) === tAl)) {
+            matched = true;
+          }
+        }
+
+        // Case 3: Standalone-season poster -> base franchise cloud assignment
+        if (!matched && isStandalone && baseNorm && assignedAnime && assignedAnime.normTitle === baseNorm) {
+          if (titleSNum > 0) {
+            if (Number(e.seasonNum) === titleSNum || eSIdx === titleSNum - 1) matched = true;
+          } else if (!hasFilter || eSIdx === 0) {
+            matched = true;
+          }
+        }
+
+        // Case 4: Base franchise season -> standalone-season cloud assignment
+        if (!matched && targetSeason && assignedAnime && assignedSeasons.length <= 1) {
+          const assignedBase = normTitle(stripSeasonSuffix(assignedAnime.title));
+          if (assignedBase && assignedBase === anime.normTitle) {
+            const aSNum = extractSeasonNumFromTitle(assignedAnime.title);
+            const tLabelNorm = normTitle(targetSeason.fullLabel || targetSeason.name);
+            if ((aSNum > 0 && aSNum === targetIdx + 1) || (tLabelNorm && assignedAnime.normTitle === tLabelNorm)) {
+              matched = true;
+            }
+          }
+        }
+      }
+
+      if (matched) {
+        const dedup = e.fileId || `${e.assignedAnimeId}__${eSIdx}__${e.epNum}`;
+        if (!seen.has(dedup)) {
+          seen.add(dedup);
+          out.push(e);
+        }
+      }
+    }
+    return out.sort((a, b) => (Number(a.epNum) || 0) - (Number(b.epNum) || 0));
   }
 
   function getDownloadsFor(animeId, seasonIdx = null) {
     if (!animeId) return [];
-    return (state.downloads || []).filter((d) => {
-      if (d.animeId !== animeId) return false;
-      if (seasonIdx != null && Number(d.seasonIdx) !== Number(seasonIdx)) return false;
-      return true;
-    }).sort((a, b) => (Number(a.epNum) || 0) - (Number(b.epNum) || 0));
+    const anime = findAnime(animeId);
+    const equivIds = anime ? buildEquivIds(anime) : new Set([animeId]);
+    const hasFilter = seasonIdx != null;
+    const targetIdx = hasFilter ? Number(seasonIdx) : 0;
+    const seen = new Set();
+    const out = [];
+    for (const d of state.downloads || []) {
+      if (!d) continue;
+      if (!equivIds.has(d.animeId)) continue;
+      if (hasFilter && Number(d.seasonIdx) !== targetIdx) continue;
+      const key = d.localPath || d.fileId || `${d.animeId}__${d.seasonIdx}__${d.epNum}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(d);
+      }
+    }
+    return out.sort((a, b) => (Number(a.epNum) || 0) - (Number(b.epNum) || 0));
   }
 
   function buildUserSyncPayload() {

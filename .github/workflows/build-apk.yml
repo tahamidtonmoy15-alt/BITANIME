@@ -85,7 +85,48 @@ jobs:
             mkdir -p signing
             printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore
             chmod 600 signing/bitanime-release.keystore
-            gradle -p android assembleRelease --no-daemon --stacktrace
+            # Release key password: Run #237 failed at :app:packageRelease with
+            # "Password is not ASCII" — KEY_PASSWORD is unusable. Verify the key
+            # password first (keytool import test); fall back to KEYSTORE_PASSWORD,
+            # the same fallback that signed v175.8.
+            KEY_PASSWORD="${KEY_PASSWORD:-}"
+            export KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+            verify_key_password() {
+              local candidate="$1"
+              [ -n "$candidate" ] || return 1
+              keytool -importkeystore \
+                -srckeystore signing/bitanime-release.keystore \
+                -srcalias "$KEY_ALIAS" \
+                -srcstorepass "$KEYSTORE_PASSWORD" \
+                -srckeypass "$candidate" \
+                -destkeystore /tmp/keycheck.p12 \
+                -deststoretype PKCS12 \
+                -deststorepass "check123" \
+                -destkeypass "check123" >/dev/null 2>&1
+              local rc=$?
+              rm -f /tmp/keycheck.p12
+              return $rc
+            }
+            if verify_key_password "$KEY_PASSWORD"; then
+              echo "Release key password verified (KEY_PASSWORD)."
+            elif verify_key_password "$KEYSTORE_PASSWORD"; then
+              echo "KEY_PASSWORD unusable; using KEYSTORE_PASSWORD as the release key password."
+              KEY_PASSWORD="$KEYSTORE_PASSWORD"
+              export KEY_PASSWORD
+            else
+              echo "::error::Release key password verification failed for both KEY_PASSWORD and KEYSTORE_PASSWORD."
+              exit 1
+            fi
+            if ! gradle -p android assembleRelease --no-daemon --stacktrace; then
+              if [ "${KEY_PASSWORD:-}" != "${KEYSTORE_PASSWORD:-}" ]; then
+                echo "Release build failed; retrying with KEYSTORE_PASSWORD as the key password."
+                export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+                rm -f android/app/build/outputs/apk/release/app-release.apk
+                gradle -p android assembleRelease --no-daemon --stacktrace
+              else
+                exit 1
+              fi
+            fi
             ASSET_NAME="BitAnime-Pro-v${VERSION_NAME}-Release-Signed.apk"
             cp android/app/build/outputs/apk/release/app-release.apk "dist-apks/${ASSET_NAME}"
             cp android/app/build/outputs/apk/release/app-release.apk "dist-ota/${ASSET_NAME}"

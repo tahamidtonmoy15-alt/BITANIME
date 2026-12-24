@@ -1,5 +1,4 @@
--keepclassmembers class com.bitanime.pro.MainActivity$BitAnimeNativeBridge {
+-keepclassmembers class com.bitanime.pro.MainActivity$BitAnimeBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
--keep class org.videolan.libvlc.** { *; }
--keep class androidx.media3.** { *; }
+-keep class com.bitanime.pro.** { *; }

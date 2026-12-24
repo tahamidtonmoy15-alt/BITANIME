@@ -60,6 +60,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ -f "android/app/build.gradle" ] && awk '$1=="versionCode" && $2+0 >= 258 {found=1} END{exit !found}' android/app/build.gradle; then
+            echo "Using committed clean android/ tree (versionCode >= 258)."
+            if [ -d "signing" ] || find android -type f \( -name '*.keystore' -o -name '*.jks' -o -name '*.p12' \) | grep -q .; then
+              echo "::error::Private keystore material found in repository source tree!"
+              exit 1
+            fi
+            if [ -f "tools/build-v178.mjs" ]; then
+              node tools/build-v178.mjs --verify
+            fi
+            VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
+            VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+            echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+            echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           PINNED_ZIP="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v15*_GitHub_APK_Complete*.zip' | sort -V | tail -n1)"
           if [ -n "$PINNED_ZIP" ] && [ -s "$PINNED_ZIP" ]; then
             echo "Extracting authoritative archive: $PINNED_ZIP"
@@ -2059,8 +2074,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'CHECKJS'
-          import re, subprocess, tempfile, os
-          html = open("android/app/src/main/assets/public/index.html", encoding="utf-8").read()
+          import pathlib, re, subprocess, tempfile, os
+          pub = pathlib.Path("android/app/src/main/assets/public")
+          html = (pub / "index.html").read_text(encoding="utf-8")
           blocks = list(re.finditer(r'<script\b([^>]*)>(.*?)</script>', html, re.S | re.I))
           checked = 0
           for i, m in enumerate(blocks):
@@ -2083,7 +2099,15 @@ jobs:
                   checked += 1
               finally:
                   os.unlink(tpath)
-          print(f"node --check PASS: {checked}/{checked} inline JS <script> blocks verified with 0 syntax errors.")
+          ext_checked = 0
+          for jf in sorted(pub.rglob("*.js")):
+              r = subprocess.run(["node", "--check", str(jf)], capture_output=True, text=True)
+              if r.returncode != 0:
+                  print(f"FAIL JS file {jf}:")
+                  print(r.stderr)
+                  raise SystemExit(1)
+              ext_checked += 1
+          print(f"node --check PASS: {checked} inline <script> blocks + {ext_checked} external .js files verified with 0 syntax errors.")
           CHECKJS
 
       - name: Build & verify Debug APK, Signed Release APK, and real OTA latest.json

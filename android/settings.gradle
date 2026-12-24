@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "BitAnimePro"
-include(":app")
+include ':app'

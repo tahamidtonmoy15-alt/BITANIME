@@ -60,6 +60,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ -f "android/app/build.gradle" ] && grep -Eq '^[[:space:]]*versionCode[[:space:]]+25[8-9]|^[[:space:]]*versionCode[[:space:]]+[3-9][0-9]{2}' android/app/build.gradle; then
+            echo "Using committed patched android/ tree (v177.0+)."
+            if [ -d "signing" ] || find android -type f \( -name '*.keystore' -o -name '*.jks' -o -name '*.p12' \) | grep -q .; then
+              echo "::error::Private keystore material found in repository source tree!"
+              exit 1
+            fi
+            VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
+            VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+            echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+            echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           PINNED_ZIP="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v15*_GitHub_APK_Complete*.zip' | sort -V | tail -n1)"
           if [ -n "$PINNED_ZIP" ] && [ -s "$PINNED_ZIP" ]; then
             echo "Extracting authoritative archive: $PINNED_ZIP"

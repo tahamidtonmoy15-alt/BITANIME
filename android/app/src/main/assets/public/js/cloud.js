@@ -70,31 +70,34 @@
     // P70: email and folder on separate lines (NO trailing "·"!)
     return `
       <div class="cloud-card">
-        <div class="cloud-profile-row">
+        <div class="cloud-profile-top">
           <div class="cloud-avatar-wrap">
             <div class="cloud-avatar">
               ${ds.photoUrl ? `<img src="${escHtml(ds.photoUrl)}" alt="${escHtml(ds.displayName || "Profile")}" referrerpolicy="no-referrer" onerror="this.remove()">` : escHtml(initial)}
             </div>
             <span class="cloud-connected-tick" title="Connected">✓</span>
           </div>
-          <div class="cloud-profile-meta">
+          <div class="cloud-profile-name-col">
             <div class="cloud-name">${escHtml(ds.displayName || "Google Drive")}</div>
-            <div class="cloud-email">${escHtml(ds.accountEmail || "")}</div>
-            <div class="cloud-folder">Folder: ${escHtml(ds.rootFolder || "BITANIME CLOUD")}</div>
+            <div style="font-size:10.5px;color:var(--pink-light);font-weight:600;">Google Drive Vault</div>
           </div>
           <span class="cloud-badge">Connected ✓</span>
+        </div>
+        <div class="cloud-account-lines">
+          <div class="cloud-email">${escHtml(ds.accountEmail || "")}</div>
+          <div class="cloud-folder">Folder: ${escHtml(ds.rootFolder || "BITANIME CLOUD")}</div>
         </div>
         <div class="cloud-actions-row">
           <button type="button" class="btn-pink" id="cloudUploadBtn">↑ Upload</button>
           <button type="button" class="btn-dark" id="cloudSyncBtn">${ds.syncing ? "Syncing..." : "↻ Sync"}</button>
           <button type="button" class="btn-dark" id="cloudScanBtn">⚡ Scan</button>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
-          <div style="display:flex;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:9px;border-top:1px solid var(--border);">
+          <div style="display:flex;gap:10px;">
             <button type="button" class="section-link" id="cloudBackupBtn">Back up Sync</button>
             <button type="button" class="section-link" id="cloudRestoreBtn">Restore Sync</button>
           </div>
-          <button type="button" class="section-meta" id="cloudDisconnectBtn" style="padding:4px 6px;">Disconnect</button>
+          <button type="button" class="section-meta" id="cloudDisconnectBtn" style="padding:3px 6px;">Disconnect</button>
         </div>
       </div>`;
   }
@@ -128,7 +131,7 @@
         </div>
         <div class="storage-legend">
           <span class="legend-item"><span class="legend-dot" style="background:var(--pink);"></span>BitAnime: ${fmtSize(bitanime)}</span>
-          <span class="legend-item"><span class="legend-dot" style="background:var(--pink-light);"></span>Other Drive: ${fmtSize(other)}</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--pink-other);"></span>Other Drive: ${fmtSize(other)}</span>
           <span class="legend-item"><span class="legend-dot" style="background:var(--card-3);"></span>Free: ${fmtSize(free)}</span>
         </div>
       </div>`;
@@ -197,7 +200,7 @@
             <article class="grid-card" data-open-anime-id="${escHtml(g.anime.id)}" data-open-season-idx="${g.seasonIdx}">
               <div class="poster-frame ${g.poster ? "is-loading" : "is-fallback"}">
                 ${g.poster ? `<img src="${escHtml(g.poster)}" alt="${escHtml(g.anime.title)}" data-title="${escHtml(g.anime.title)}" loading="lazy">` : ""}
-                <div class="card-top-left"><span class="tag-badge">☁ ${g.episodes.length} EP${g.episodes.length === 1 ? "" : "s"}</span></div>
+                <div class="card-bot-left"><span class="tag-badge">☁ ${g.episodes.length} EP${g.episodes.length === 1 ? "" : "s"}</span></div>
                 <div class="card-top-right"><button type="button" class="list-pill" data-reassign-fid="${escHtml(g.episodes[0].fileId)}">⇄ Move</button></div>
               </div>
               <h3 class="card-title">${escHtml(g.anime.title)}</h3>

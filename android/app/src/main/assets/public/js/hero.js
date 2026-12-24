@@ -104,15 +104,15 @@
       if (meta1El) {
         meta1El.innerHTML = [
           slide.score > 0 ? window.UI.scorePillHtml(slide.score) : "",
-          `<span>${escHtml(fmtEp)}</span>`,
-          `<span class="meta-chip">${escHtml(audioTxt)}</span>`,
+          `<span class="hero-meta-pill">${escHtml(fmtEp)}</span>`,
+          `<span class="hero-meta-pill">${escHtml(audioTxt)}</span>`,
         ].filter(Boolean).join("");
       }
       // Year + genre ALWAYS on its own separate line (P56), same year as eyebrow (P55)
       if (meta2El) {
         meta2El.textContent = [yr, ...genres].filter(Boolean).join(" · ");
       }
-      if (synEl) synEl.textContent = window.Store.cleanSynopsis(slide.synopsis || "", 165);
+      if (synEl) synEl.textContent = window.Store.cleanSynopsis(slide.synopsis || "", 155);
       if (ctaBtn) {
         ctaBtn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>${escHtml(cta.label)}</span>`;
         ctaBtn.onclick = () => {
@@ -132,6 +132,7 @@
               ytId: slide.trailerYtId,
               duration: "1:45",
               thumb: `https://i.ytimg.com/vi/${slide.trailerYtId}/hqdefault.jpg`,
+              animePoster: slide.poster || "",
               badge: "OFFICIAL",
               isHd: true,
             });
@@ -262,8 +263,8 @@
               <span>Trailer</span>
             </button>
           </div>
+          <div id="heroDots" class="hero-dots"></div>
         </div>
-        <div id="heroDots" class="hero-dots"></div>
         <div class="hero-progress-track"><div id="heroProgressFill" class="hero-progress-fill"></div></div>
       </div>`;
     if (first) renderSlide(first, true);

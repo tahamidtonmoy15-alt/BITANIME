@@ -49,11 +49,12 @@
           </div>
           <p class="card-sub">${escHtml(item.subtitle || "Official Preview")}</p>
         </div>
+        <span style="color:${i === currentIdx ? "var(--pink)" : "var(--muted)"};font-size:11px;text-align:center;">▶</span>
       </div>`).join("");
 
     // Single fullscreen control (YouTube player's own — no duplicate Full pill — P82)
     // Uniform outline pills for Auto, Prev, Next, Close (P81)
-    // Sticky Up Next header with accurate finite count (never "contradictory-infinity-badge" — P80, P85)
+    // Sticky Up Next header with accurate finite count (never contradictory-infinity-badge — P80, P85)
     // Source pill & "Watch on YouTube" button painted immediately (never 23s late or empty white box — P49, P83)
     modal.innerHTML = `
       <div class="trailer-hdr">
@@ -73,13 +74,16 @@
         </div>
       </div>
       <div class="trailer-meta-bar">
-        <span class="section-badge">YouTube PV</span>
+        <span class="section-badge">YouTube PV (HD)</span>
         <button type="button" class="tr-ctrl-pill" id="trWatchYtBtn">Watch on YouTube ↗</button>
       </div>
       <div class="trailer-upnext-scroll" id="trUpNextScroll">
         <div class="upnext-header">
-          <span style="font-size:13px;font-weight:800;color:#fff;">Up Next</span>
-          <span class="section-badge">${playlist.length} clips</span>
+          <div style="display:flex;align-items:center;gap:7px;">
+            <span style="font-size:13px;font-weight:800;color:#fff;">Up Next</span>
+            <span class="section-badge">${playlist.length} clips</span>
+          </div>
+          <span style="font-size:10.5px;color:var(--muted);">Tap to switch</span>
         </div>
         <div class="upnext-list">${upNextHtml}</div>
       </div>`;

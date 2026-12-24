@@ -1,4 +1,6 @@
-/* BitAnime Pro v176.0 (Build 256) — Home Tab (Hero, Trending, New Episodes, Hindi Dub, Trailers, Seasonal, Catalog) */
+/* BitAnime Pro v176.1 (Build 257) — Home Tab matching PDF screenshots 100%
+ * Order: Hero -> Trending Now -> New Episodes -> All-Time Popular -> Hindi Dub -> Trailers -> Seasonal -> Explore/Studio
+ */
 (function () {
   "use strict";
 
@@ -11,6 +13,7 @@
   let seasonalGenre = "ALL";
   let seasonalCache = new Map();
   let seasonalLoading = false;
+  let popularExpanded = false;
   let catalogLimit = 24;
   let isFetchingNewEps = false;
   let showAllHindi = false;
@@ -26,7 +29,7 @@
           <span class="section-meta">${fallback.length} titles</span>
         </div>
         <div class="h-rail no-scrollbar">
-          ${fallback.slice(0, 16).map((a, i) => window.UI.renderPosterCard(a, { rank: i + 1 })).join("")}
+          ${fallback.slice(0, 16).map((a, i) => window.UI.renderPosterCard(a, { variant: "trending", rank: i + 1 })).join("")}
         </div>
       </section>`;
   }
@@ -48,22 +51,25 @@
       else rows = live.slice();
     }
 
-    // Never show "empty-episodes" text (P12!) — merge with currently airing Hindi/seasonal releases for honest daily feed
+    // Strict 2025-2026 airing/recent fallback — never shows old EP 500 classics, never empty-episodes banner (P12!)
     if (!rows.length) {
       const todayIdx = new Date().getDay();
       const targetDay = tab === "today" ? todayIdx : tab === "yesterday" ? (todayIdx + 6) % 7 : tab === "tomorrow" ? (todayIdx + 1) % 7 : -1;
-      const airingPool = (window.Store.state.hindiCatalog || []).filter((h) => h.status === "RELEASING" || h.status === "RECENT");
+      const airingPool = (window.Store.state.hindiCatalog || []).filter((h) => h.status === "RELEASING" && (Number(h.episodes) || 0) <= 60);
       const matched = targetDay >= 0 ? airingPool.filter((h) => Number(h.airDay) === targetDay) : airingPool;
-      const source = matched.length ? matched : window.Store.state.catalog.filter((a) => a.status === "RELEASING" || a.trending > 0).slice(0, 12);
-      rows = source.slice(0, 14).map((x) => {
-        const anime = x.animeId ? (window.Store.findAnime(x.animeId) || x) : x;
-        return {
-          anime,
-          episode: Number(x.latestEp || (anime.nextAiring && Math.max(1, anime.nextAiring.episode - 1)) || anime.episodes || 1),
-        };
+      const recent26 = window.Store.state.catalog.filter((a) => (a.status === "RELEASING" || a.year >= 2025) && (Number(a.episodes) || 0) <= 60);
+      const combined = [];
+      const seen = new Set();
+      [...matched, ...airingPool, ...recent26].forEach((x) => {
+        const a = x.animeId ? (window.Store.findAnime(x.animeId) || x) : x;
+        if (!a || !a.id || seen.has(a.id)) return;
+        seen.add(a.id);
+        const ep = Number(x.latestEp || (a.nextAiring && Math.max(1, a.nextAiring.episode - 1)) || Math.min(24, a.episodes || 1));
+        combined.push({ anime: a, episode: Math.max(1, ep) });
       });
+      rows = combined;
     }
-    return rows.slice(0, 16);
+    return rows.slice(0, 14);
   }
 
   function renderNewEpisodesSection() {
@@ -74,24 +80,38 @@
       { key: "tomorrow", label: "Tomorrow" },
       { key: "all", label: "All" },
     ];
-    // Single clean day tab row (P13, P14), clean header (P18), no contradictory banner (P51), NO "empty-episodes" (P12)!
     return `
       <section class="section" id="homeNewEpisodesSec">
         <div class="section-hdr">
           <div class="section-title-wrap"><span class="section-bar"></span><h2 class="section-title">New Episodes</h2></div>
           <span class="section-meta">${rows.length} releases</span>
         </div>
-        <div class="pill-row no-scrollbar">
+        <div class="pill-fit-row">
           ${tabs.map((t) => `<button type="button" class="pill ${newEpTab === t.key ? "active" : ""}" data-ne-tab="${t.key}">${t.label}</button>`).join("")}
-          <button type="button" class="pill" id="neRefreshBtn" aria-label="Refresh">↻</button>
+          <button type="button" class="pill is-icon" id="neRefreshBtn" aria-label="Refresh">↻</button>
         </div>
         ${isFetchingNewEps ? `<div class="fetch-banner"><span class="mini-spinner"></span><span>Fetching live airing schedule...</span></div>` : ""}
         <div class="h-rail no-scrollbar">
-          ${rows.map((r) => window.UI.renderPosterCard(r.anime, {
-            badgeText: `EP ${r.episode}`,
-            subText: [r.anime.hindiDub ? "Hindi Dub" : "Sub", r.anime.genres && r.anime.genres[0]].filter(Boolean).join(" · "),
-          })).join("")}
+          ${rows.map((r) => window.UI.renderPosterCard(r.anime, { variant: "newep", epNum: r.episode })).join("")}
         </div>
+      </section>`;
+  }
+
+  // Positioned right under New Episodes matching PDF page 26!
+  function renderPopularCatalogSection() {
+    const all = window.Store.state.catalog.slice().sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    const shown = popularExpanded ? all.slice(0, catalogLimit) : all.slice(0, 16);
+    return `
+      <section class="section" id="homeCatalogSec">
+        <div class="section-hdr">
+          <div class="section-title-wrap"><span class="section-bar"></span><h2 class="section-title">All-Time Popular</h2></div>
+          <button type="button" class="section-link" id="popularToggleBtn">${popularExpanded ? "Collapse" : "See all"}</button>
+        </div>
+        ${popularExpanded
+          ? `<div class="poster-grid cols-3">${shown.map((a) => window.UI.renderPosterCard(a, { grid: true, showListPill: false })).join("")}</div>
+             ${catalogLimit < all.length ? `<div style="text-align:center;padding:14px 14px 2px;"><button type="button" class="btn-dark" id="loadMoreCatalogBtn">Load more (${all.length - catalogLimit} remaining)</button></div>` : ""}`
+          : `<div class="h-rail no-scrollbar">${shown.map((a) => window.UI.renderPosterCard(a, { showListPill: false })).join("")}</div>`
+        }
       </section>`;
   }
 
@@ -115,23 +135,23 @@
         </div>
         ${showAllHindi
           ? `<div class="poster-grid cols-3">${shown.map((a) => window.UI.renderPosterCard(a, { grid: true, badgeText: "HINDI", showListPill: false })).join("")}</div>`
-          : `<div class="h-rail no-scrollbar">${shown.map((a) => window.UI.renderPosterCard(a, { badgeText: "HINDI" })).join("")}</div>`
+          : `<div class="h-rail no-scrollbar">${shown.map((a) => window.UI.renderPosterCard(a, { badgeText: "HINDI", showListPill: false })).join("")}</div>`
         }
       </section>`;
   }
 
+  // Exact PDF page 14 Trailers & Viral Clips: centered play circle, circular anime avatar, single HD badge!
   function renderTrailersSection() {
     const all = window.Store.state.trailers || [];
     const list = all.filter((t) => t.tab === trailerTab);
     const shown = list.length ? list : all.slice(0, 10);
-    // Single HD badge on thumbnail only (NO triple HD — P86!), pink badge (NO green — P60!), full wrapped titles (P24!)
     return `
       <section class="section" id="homeTrailersSec">
         <div class="section-hdr">
           <div class="section-title-wrap"><span class="section-bar"></span><h2 class="section-title">Trailers &amp; Viral Clips</h2></div>
           <span class="section-meta">${shown.length} clips</span>
         </div>
-        <div class="pill-row no-scrollbar">
+        <div class="pill-fit-row">
           <button type="button" class="pill ${trailerTab === "today" ? "active" : ""}" data-tr-tab="today">Today</button>
           <button type="button" class="pill ${trailerTab === "official" ? "active" : ""}" data-tr-tab="official">Official Trailers</button>
           <button type="button" class="pill ${trailerTab === "viral" ? "active" : ""}" data-tr-tab="viral">Viral Clips</button>
@@ -142,13 +162,21 @@
               <div class="poster-frame is-wide is-loading">
                 <img src="${escHtml(clip.thumb)}" alt="${escHtml(clip.title)}" data-fallback="${escHtml(clip.fallbackThumb || "")}" loading="lazy">
                 <div class="card-top-left"><span class="tag-badge">${escHtml(clip.badge || "OFFICIAL")}</span></div>
+                <div class="trailer-play-circle">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                </div>
                 <div class="card-bot-right"><span class="tag-badge dark">${escHtml(clip.duration || "1:45")}</span></div>
               </div>
-              <div style="display:flex;align-items:center;gap:5px;">
-                <h3 class="card-title" style="flex:1;">${escHtml(clip.title)}</h3>
-                ${clip.isHd ? `<span class="tag-badge">HD</span>` : ""}
+              <div class="trailer-meta-row">
+                <img class="trailer-avatar" src="${escHtml(clip.animePoster || clip.fallbackThumb || clip.thumb)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+                <div style="min-width:0;flex:1;">
+                  <div style="display:flex;align-items:center;gap:5px;">
+                    <h3 class="card-title" style="flex:1;">${escHtml(clip.title)}</h3>
+                    ${clip.isHd ? `<span class="tag-badge">HD</span>` : ""}
+                  </div>
+                  <p class="card-sub">${escHtml(clip.subtitle || "Official Preview")}</p>
+                </div>
               </div>
-              <p class="card-sub">${escHtml(clip.subtitle || "Official Preview")}</p>
             </article>`).join("")}
         </div>
       </section>`;
@@ -171,34 +199,42 @@
     return list;
   }
 
+  // Exact PDF page 15 Seasonal Releases — ZERO duplicate row, ALL controls fit inside 360px with ZERO clipping!
   function renderSeasonalSection() {
     const list = getSeasonalList();
     const hindiCount = list.filter((a) => a.hindiDub).length;
     const seasonNames = { WINTER: "Winter (Jan–Mar)", SPRING: "Spring (Apr–Jun)", SUMMER: "Summer (Jul–Sep)", FALL: "Fall (Oct–Dec)", UPCOMING: "Upcoming" };
-    // Streamlined single season pill row (P25, P26 — NO duplicate row!), non-clipped count (P27!)
     return `
       <section class="section" id="homeSeasonalSec">
         <div class="section-hdr">
-          <div class="section-title-wrap"><span class="section-bar"></span><h2 class="section-title">Seasonal Releases</h2></div>
-          <select id="seasonalYearSel" class="seasonal-select" aria-label="Year">
+          <div class="section-title-wrap">
+            <span class="section-bar"></span>
+            <h2 class="section-title">Seasonal Releases</h2>
+            <span class="section-badge">Live</span>
+          </div>
+          <button type="button" class="section-link" id="seasonalSeeAllBtn">See All</button>
+        </div>
+        <div class="seasonal-ctrl-bar">
+          <button type="button" class="pill ${window.Store.state.autoAddSeasonal ? "active" : ""}" id="seasonalAutoBtn">• Auto-Add: ${window.Store.state.autoAddSeasonal ? "ON" : "OFF"}</button>
+          <button type="button" class="pill" id="seasonalSyncBtn">↻ Sync All</button>
+        </div>
+        <div class="pill-fit-row">
+          <select id="seasonalYearSel" class="seasonal-select" aria-label="Year" style="flex:0 0 60px;">
             <option value="2026" ${seasonalYear === 2026 ? "selected" : ""}>2026</option>
             <option value="2027" ${seasonalYear === 2027 ? "selected" : ""}>2027</option>
             <option value="2025" ${seasonalYear === 2025 ? "selected" : ""}>2025</option>
           </select>
-        </div>
-        <div class="pill-row no-scrollbar">
           ${["WINTER", "SPRING", "SUMMER", "FALL", "UPCOMING"].map((s) => `
-            <button type="button" class="pill ${seasonalSeason === s ? "active" : ""}" data-ss-season="${s}">${s === "UPCOMING" ? "Upcoming" : s[0] + s.slice(1).toLowerCase()}</button>
+            <button type="button" class="pill ${seasonalSeason === s ? "active" : ""}" data-ss-season="${s}">${s === "UPCOMING" ? "Soon" : s[0] + s.slice(1).toLowerCase()}</button>
           `).join("")}
         </div>
-        <div class="pill-row no-scrollbar">
+        <div class="pill-fit-row">
           <button type="button" class="pill ${seasonalAudio === "ALL" ? "active" : ""}" data-ss-audio="ALL">All Audio</button>
           <button type="button" class="pill ${seasonalAudio === "HINDI" ? "active" : ""}" data-ss-audio="HINDI">Hindi Dub</button>
           <button type="button" class="pill ${seasonalAudio === "SUB" ? "active" : ""}" data-ss-audio="SUB">Sub Only</button>
           <select id="seasonalGenreSel" class="seasonal-select" aria-label="Genre">
             ${["ALL", "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Mystery", "Romance", "Sci-Fi", "Sports"].map((g) => `<option value="${g}" ${seasonalGenre === g ? "selected" : ""}>${g === "ALL" ? "All Genres" : g}</option>`).join("")}
           </select>
-          <button type="button" class="pill" id="seasonalSyncBtn">↻ Sync</button>
         </div>
         <div class="seasonal-count-bar">
           <strong>${seasonNames[seasonalSeason]} · ${seasonalSeason === "UPCOMING" ? "2026–2027" : seasonalYear}</strong>
@@ -206,24 +242,8 @@
         </div>
         ${seasonalLoading ? `<div class="fetch-banner"><span class="mini-spinner"></span><span>Loading seasonal lineup...</span></div>` : ""}
         <div class="h-rail no-scrollbar">
-          ${list.slice(0, 20).map((a) => window.UI.renderPosterCard(a, { badgeText: a.status === "NOT_YET_RELEASED" ? "UPCOMING" : "" })).join("")}
+          ${list.slice(0, 20).map((a) => window.UI.renderPosterCard(a, { badgeText: a.status === "NOT_YET_RELEASED" ? "UPCOMING" : "", showListPill: false })).join("")}
         </div>
-      </section>`;
-  }
-
-  function renderPopularCatalogSection() {
-    const all = window.Store.state.catalog.slice().sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-    const shown = all.slice(0, catalogLimit);
-    return `
-      <section class="section" id="homeCatalogSec">
-        <div class="section-hdr">
-          <div class="section-title-wrap"><span class="section-bar"></span><h2 class="section-title">All-Time Popular</h2></div>
-          <span class="section-meta">${shown.length} / ${all.length}</span>
-        </div>
-        <div class="poster-grid cols-3">
-          ${shown.map((a) => window.UI.renderPosterCard(a, { grid: true, showListPill: false })).join("")}
-        </div>
-        ${catalogLimit < all.length ? `<div style="text-align:center;padding:16px 16px 4px;"><button type="button" class="btn-dark" id="loadMoreCatalogBtn">Load more (${all.length - catalogLimit} remaining)</button></div>` : ""}
       </section>`;
   }
 
@@ -252,6 +272,21 @@
       };
     }
 
+    const popBtn = view.querySelector("#popularToggleBtn");
+    if (popBtn) {
+      popBtn.onclick = () => {
+        popularExpanded = !popularExpanded;
+        refreshSection("#homeCatalogSec", renderPopularCatalogSection());
+      };
+    }
+    const moreBtn = view.querySelector("#loadMoreCatalogBtn");
+    if (moreBtn) {
+      moreBtn.onclick = () => {
+        catalogLimit += 36;
+        refreshSection("#homeCatalogSec", renderPopularCatalogSection());
+      };
+    }
+
     const hBtn = view.querySelector("#hindiToggleAllBtn");
     if (hBtn) {
       hBtn.onclick = () => {
@@ -276,6 +311,24 @@
       };
     });
 
+    const sAuto = view.querySelector("#seasonalAutoBtn");
+    if (sAuto) {
+      sAuto.onclick = () => {
+        window.Store.state.autoAddSeasonal = !window.Store.state.autoAddSeasonal;
+        window.Store.persist();
+        refreshSection("#homeSeasonalSec", renderSeasonalSection());
+        window.showToast(`Auto-Add Seasonal: ${window.Store.state.autoAddSeasonal ? "ON" : "OFF"}`);
+      };
+    }
+    const sSeeAll = view.querySelector("#seasonalSeeAllBtn");
+    if (sSeeAll) {
+      sSeeAll.onclick = () => {
+        popularExpanded = true;
+        refreshSection("#homeCatalogSec", renderPopularCatalogSection());
+        const el = view.querySelector("#homeCatalogSec");
+        if (el) el.scrollIntoView({ behavior: "smooth" });
+      };
+    }
     const ySel = view.querySelector("#seasonalYearSel");
     if (ySel) ySel.onchange = () => { seasonalYear = Number(ySel.value); loadSeasonalLive(); };
     view.querySelectorAll("[data-ss-season]").forEach((btn) => {
@@ -288,14 +341,6 @@
     if (gSel) gSel.onchange = () => { seasonalGenre = gSel.value; refreshSection("#homeSeasonalSec", renderSeasonalSection()); };
     const sSync = view.querySelector("#seasonalSyncBtn");
     if (sSync) sSync.onclick = () => loadSeasonalLive(true);
-
-    const moreBtn = view.querySelector("#loadMoreCatalogBtn");
-    if (moreBtn) {
-      moreBtn.onclick = () => {
-        catalogLimit += 36;
-        refreshSection("#homeCatalogSec", renderPopularCatalogSection());
-      };
-    }
 
     window.Api.hydratePosters(view);
   }
@@ -332,10 +377,10 @@
       <div id="homeHeroMount"></div>
       ${renderTrendingSection()}
       ${renderNewEpisodesSection()}
+      ${renderPopularCatalogSection()}
       ${renderHindiSection()}
       ${renderTrailersSection()}
       ${renderSeasonalSection()}
-      ${renderPopularCatalogSection()}
       ${window.UI.renderExploreAndStudioFooter()}
     `;
     window.Hero.mount(view.querySelector("#homeHeroMount"));
@@ -345,10 +390,6 @@
   window.Store.subscribe((topic) => {
     if (topic === "live-feeds") {
       window.Hero.refreshDeck();
-      const v = document.getElementById("view-home");
-      if (v && v.querySelector(".h-rail")) {
-        // Keep Hero untouched so it never flashes
-      }
     } else if (topic === "airing" && window.Store.state.activeTab === "home") {
       refreshSection("#homeNewEpisodesSec", renderNewEpisodesSection());
     }

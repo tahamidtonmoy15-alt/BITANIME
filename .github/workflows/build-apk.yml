@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v176.0 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v176.1 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -54,7 +54,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Verify clean v176.0 source tree (HTML, CSS, JS, Java, Version)
+      - name: Verify clean v176.1 source tree (HTML, CSS, JS, Java, Version)
         id: verify_src
         shell: bash
         run: |
@@ -67,8 +67,8 @@ jobs:
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           echo "Detected version: ${VERSION_NAME} (Build ${VERSION_CODE})"
-          if [ "$VERSION_CODE" != "256" ] || [ "$VERSION_NAME" != "176.0" ]; then
-            echo "::error::Expected version 176.0 (256), got ${VERSION_NAME} (${VERSION_CODE})"
+          if [ "$VERSION_CODE" != "257" ] || [ "$VERSION_NAME" != "176.1" ]; then
+            echo "::error::Expected version 176.1 (257), got ${VERSION_NAME} (${VERSION_CODE})"
             exit 1
           fi
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
@@ -112,7 +112,7 @@ jobs:
           for banned in ["Browse by Genre", "Quick Collections & Jump To", "Your BitAnime Vault", "No new episodes", "#F47521", "#f47521", "#FF6B00", "#ff6b00", "99+", "59+ ∞", "99 / 99.9"]:
               assert banned not in all_web, f"Banned string found: {banned}"
           assert "185874" in all_web, "Bleach 2026 AniList ID 185874 missing!"
-          assert "176.0" in all_web and "256" in all_web, "Version 176.0 / Build 256 missing in web assets!"
+          assert "176.1" in all_web and "257" in all_web, "Version 176.1 / Build 257 missing in web assets!"
 
           ma = pathlib.Path("android/app/src/main/java/com/bitanime/pro/MainActivity.java").read_text(encoding="utf-8")
           jifs = re.findall(r'@JavascriptInterface\s+public\s+[\w<>]+\s+(\w+)\s*\(', ma)
@@ -121,7 +121,7 @@ jobs:
 
           dm = pathlib.Path("android/app/src/main/java/com/bitanime/pro/BitAnimeDriveManager.java").read_text(encoding="utf-8")
           assert "photoLink" in dm and "cachedPhotoUrl" in dm, "DriveManager photoLink/profile caching missing!"
-          print("All v176.0 static verification checks PASS!")
+          print("All v176.1 static verification checks PASS!")
           PY
 
       - name: Build & verify Debug APK and Signed Release APK

@@ -1,8 +1,8 @@
-/* BitAnime Pro v176.0 (Build 256) — My List Tab (P31, P32, P64, P67) */
+/* BitAnime Pro v176.1 (Build 257) — My List Tab (PDF pages 42 & 45 parity, P31, P32, P64, P67) */
 (function () {
   "use strict";
 
-  let activeFilter = "all"; // all | watching | completed | plan | hindi | <genre>
+  let activeFilter = "all";
 
   function getFiltered() {
     const all = (window.Store.state.myList || []).map((item) => {
@@ -34,12 +34,9 @@
     const pills = [
       { key: "all", label: "All", count: all.length },
       { key: "watching", label: "Watching", count: watching },
-      { key: "completed", label: "Completed", count: completed },
+      { key: "completed", label: "Done", count: completed },
       { key: "plan", label: "Plan", count: plan },
-      { key: "hindi", label: "Hindi Dub", count: hindi },
-      { key: "action", label: "Action", count: 0 },
-      { key: "fantasy", label: "Fantasy", count: 0 },
-      { key: "romance", label: "Romance", count: 0 },
+      { key: "hindi", label: "Hindi", count: hindi },
     ];
 
     const shown = getFiltered();
@@ -49,17 +46,24 @@
         <div class="section-title-wrap"><span class="section-bar"></span><h2 class="section-title">My List</h2></div>
         <span class="section-meta">${all.length} saved</span>
       </div>
-      <div class="pill-row no-scrollbar">
+      <div class="pill-fit-row">
         ${pills.map((p) => `<button type="button" class="pill ${activeFilter === p.key ? "active" : ""}" data-ml-filter="${p.key}">${p.label}${p.count > 0 ? ` <span class="pill-count">${p.count}</span>` : ""}</button>`).join("")}
       </div>
       ${shown.length
         ? `<div class="poster-grid">${shown.map(({ item, anime }) => {
             const watched = window.Store.getWatched(anime.id || item.animeId, 0).length;
-            const total = Number(anime.episodes || item.episodes) || 0;
-            const sub = `${item.status[0].toUpperCase() + item.status.slice(1)}${total > 0 ? ` · ${watched}/${total}` : ""}`;
+            const total = Number(anime.episodes || item.episodes) || 12;
+            const st = item.status || "watching";
+            const dayShort = (anime.defaultDay || "").slice(0, 3);
             return window.UI.renderPosterCard(
               { ...anime, id: anime.id || item.animeId, title: anime.title || item.title },
-              { grid: true, showRemove: true, removeScope: "mylist", subText: sub }
+              {
+                variant: "mylist",
+                seasonLabel: (anime.seasons && anime.seasons[0] && anime.seasons[0].name) || "Season 1",
+                ratioText: `${watched}/${total}`,
+                statusLabel: st[0].toUpperCase() + st.slice(1),
+                dayLabel: dayShort,
+              }
             );
           }).join("")}</div>`
         : `<div class="empty-state"><strong>Your list is empty</strong>Tap "+ List" on any anime poster or save titles from the Detail page.</div>`

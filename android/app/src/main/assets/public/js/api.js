@@ -162,25 +162,36 @@
     };
   }
 
-  // Fast multi-source season gallery with 3.5s hard deadline (Priority Fix #1, P28, P29)
-  async function fetchSeasonGallery(seasonObj, anime, signal) {
+  // Fast multi-source season gallery with progressive paint & 3.5s hard deadline (Priority Fix #1, P28, P29)
+  async function fetchSeasonGallery(seasonObj, anime, signal, onProgress) {
     const alId = Number((seasonObj && seasonObj.anilistId) || (anime && anime.anilistId) || 0);
     const malId = Number((seasonObj && seasonObj.malId) || (anime && anime.malId) || 0);
     const key = `gal_${alId}_${malId}_${(seasonObj && seasonObj.name) || anime.title}`;
-    if (galleryCache.has(key)) return galleryCache.get(key);
+    if (galleryCache.has(key)) {
+      const cached = galleryCache.get(key);
+      if (typeof onProgress === "function") onProgress(cached);
+      return cached;
+    }
 
     const out = [];
     const seen = new Set();
+    const emit = () => {
+      if (out.length && typeof onProgress === "function") onProgress(out.slice(0, 12));
+    };
     const pushImg = (url, label) => {
-      if (!url || typeof url !== "string" || !/^https?:\/\//.test(url)) return;
-      if (seen.has(url)) return;
+      if (!url || typeof url !== "string" || !/^https?:\/\//.test(url)) return false;
+      if (seen.has(url)) return false;
       seen.add(url);
       out.push({ url, label: label || (seasonObj && seasonObj.name) || anime.title });
+      return true;
     };
 
-    // Instant seed from THIS season's banner/poster
+    // Instant paint from THIS season's banner/poster (never blank shimmer!)
     if (seasonObj && seasonObj.banner) pushImg(seasonObj.banner, `${seasonObj.name} · Key Art`);
     else if (anime && anime.banner) pushImg(anime.banner, `${anime.title} · Banner`);
+    if (seasonObj && seasonObj.poster) pushImg(seasonObj.poster, `${seasonObj.name} · Poster`);
+    else if (anime && anime.poster) pushImg(anime.poster, `${anime.title} · Poster`);
+    emit();
 
     const tasks = [];
 
@@ -191,22 +202,28 @@
           .then((d) => {
             const m = d && d.Media;
             if (!m) return;
-            if (m.bannerImage) pushImg(m.bannerImage, "Key Visual");
-            (m.streamingEpisodes || []).slice(0, 10).forEach((se) => pushImg(se.thumbnail, se.title || "Scene"));
+            let added = false;
+            if (m.bannerImage && pushImg(m.bannerImage, "Key Visual")) added = true;
+            (m.streamingEpisodes || []).slice(0, 10).forEach((se) => {
+              if (pushImg(se.thumbnail, se.title || "Scene")) added = true;
+            });
+            if (added) emit();
           })
           .catch(() => {})
       );
     }
 
-    // 2. Jikan pictures & video episode stills for THIS season's exact malId
+    // 2. Jikan pictures for THIS season's exact malId
     if (malId > 0) {
       tasks.push(
         fetchWithTimeout(`https://api.jikan.moe/v4/anime/${malId}/pictures`, { signal }, 3200)
           .then((j) => {
+            let added = false;
             ((j && j.data) || []).slice(0, 8).forEach((p) => {
               const u = (p.jpg && (p.jpg.large_image_url || p.jpg.image_url)) || "";
-              pushImg(u, "Official Visual");
+              if (pushImg(u, "Official Visual")) added = true;
             });
+            if (added) emit();
           })
           .catch(() => {})
       );
@@ -221,13 +238,15 @@
             const item = (k && k.data && k.data[0]) || null;
             if (!item || !item.id) return;
             const cover = item.attributes && item.attributes.coverImage && (item.attributes.coverImage.large || item.attributes.coverImage.original);
-            if (cover) pushImg(cover, "Key Art");
+            if (cover && pushImg(cover, "Key Art")) emit();
             return fetchWithTimeout(`https://kitsu.io/api/edge/anime/${item.id}/episodes?page[limit]=6`, { signal }, 2600)
               .then((er) => {
+                let added = false;
                 ((er && er.data) || []).forEach((ep) => {
                   const u = ep.attributes && ep.attributes.thumbnail && (ep.attributes.thumbnail.original || ep.attributes.thumbnail.large);
-                  if (u) pushImg(u, ep.attributes.canonicalTitle || `EP ${ep.attributes.number || ""}`);
+                  if (u && pushImg(u, ep.attributes.canonicalTitle || `EP ${ep.attributes.number || ""}`)) added = true;
                 });
+                if (added) emit();
               })
               .catch(() => {});
           })
@@ -240,10 +259,6 @@
       Promise.allSettled(tasks),
       new Promise((resolve) => setTimeout(resolve, 3500)),
     ]);
-
-    // Always include season poster as last-resort visual if nothing external returned
-    if (!out.length && seasonObj && seasonObj.poster) pushImg(seasonObj.poster, `${seasonObj.name} · Poster`);
-    else if (!out.length && anime && anime.poster) pushImg(anime.poster, `${anime.title} · Poster`);
 
     if (out.length) galleryCache.set(key, out.slice(0, 12));
     return out.slice(0, 12);

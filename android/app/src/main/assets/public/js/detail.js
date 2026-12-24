@@ -93,20 +93,19 @@
           <span class="section-badge">${escHtml(s.name || "Season 1")}</span>
         </div>
         <div class="detail-hero-grid">
+          <div class="detail-info-col">
+            <h1 class="detail-title">${escHtml(activeAnime.title)}</h1>
+            <p class="detail-synopsis" id="detailSynTxt">${escHtml(synExpanded ? fullSyn : shortSyn)}</p>
+            ${needsToggle ? `<button type="button" class="detail-syn-toggle" id="detailSynToggle">${synExpanded ? "Show less" : "Read more"}</button>` : ""}
+            <div class="detail-meta-pills">
+              ${metaPills.map((m, i) => `<span class="meta-chip ${i === metaPills.length - 1 && activeAnime.hindiDub ? "pink" : ""}">${escHtml(m)}</span>`).join("")}
+            </div>
+          </div>
           <div class="detail-poster-col">
             <div class="poster-frame ${poster ? "is-loading" : "is-fallback"}" style="width:104px;">
               ${poster ? `<img src="${escHtml(poster)}" alt="${escHtml(activeAnime.title)}" data-title="${escHtml(s.fullLabel || activeAnime.title)}" data-al-id="${s.anilistId || ""}">` : ""}
             </div>
             ${scoreRingSvg(displayScore)}
-          </div>
-          <div class="detail-info-col">
-            <h1 class="detail-title">${escHtml(activeAnime.title)}</h1>
-            <div class="detail-season-label">${escHtml(s.fullLabel || s.name || "")}</div>
-            <div class="detail-meta-pills">
-              ${metaPills.map((m, i) => `<span class="meta-chip ${i === metaPills.length - 1 && activeAnime.hindiDub ? "pink" : ""}">${escHtml(m)}</span>`).join("")}
-            </div>
-            <p class="detail-synopsis" id="detailSynTxt">${escHtml(synExpanded ? fullSyn : shortSyn)}</p>
-            ${needsToggle ? `<button type="button" class="detail-syn-toggle" id="detailSynToggle">${synExpanded ? "Show less" : "Read more"}</button>` : ""}
           </div>
         </div>
         <div class="detail-cta-row">
@@ -136,11 +135,11 @@
         <div class="h-rail no-scrollbar" id="detailWatchOrderRail"></div>
       </section>
 
-      <!-- 2. GALLERY SECOND (Hidden automatically while playing an episode — P29!) -->
+      <!-- 2. GALLERY SECOND (PDF page 17: 1-wide + 2x2 collage, hidden during episode play — P29!) -->
       <section id="detailGallerySection" class="detail-section">
         <div class="section-hdr">
           <div class="section-title-wrap"><span class="section-bar"></span><h2 class="section-title">Gallery</h2></div>
-          <span class="section-badge" id="detailGalSeasonTag">${escHtml(s.name || "Season 1")}</span>
+          <span class="section-badge" id="detailGalSeasonTag">${escHtml(s.name || "S1")} · Key Scenes</span>
         </div>
         <div id="detailGalleryBody"></div>
       </section>
@@ -267,22 +266,43 @@
     const tag = root.querySelector("#detailGalSeasonTag");
     const s = getActiveSeason();
     if (!body || !s) return;
-    if (tag) tag.textContent = s.name || "Season 1";
+    if (tag) tag.textContent = `${s.name || "S1"} · Key Scenes`;
 
-    // Immediate shimmer skeleton (Priority Fix #1, P45, P46)
-    body.innerHTML = `<div class="gallery-strip">
+    // Immediate shimmer skeleton (1-wide + 2x2 matching PDF page 17)
+    body.innerHTML = `<div class="gallery-collage">
+      <div class="gallery-tile is-lead is-loading"></div>
       <div class="gallery-tile is-loading"></div>
       <div class="gallery-tile is-loading"></div>
       <div class="gallery-tile is-loading"></div>
       <div class="gallery-tile is-loading"></div>
     </div>`;
 
-    const imgs = await window.Api.fetchSeasonGallery(s, activeAnime, activeCtrl ? activeCtrl.signal : null);
+    const paintGallery = (imgs) => {
+      if (mySession !== sessionId) return;
+      if (!imgs || !imgs.length) return;
+      body.innerHTML = `<div class="gallery-collage">${imgs.slice(0, 5).map((g, i) => `
+        <div class="gallery-tile ${i === 0 ? "is-lead" : ""} is-loading" data-lightbox-url="${escHtml(g.url)}">
+          <img src="${escHtml(g.url)}" alt="${escHtml(g.label)}" loading="eager">
+        </div>`).join("")}</div>`;
+      body.querySelectorAll("[data-lightbox-url]").forEach((tile) => {
+        tile.onclick = () => {
+          const lb = document.getElementById("lightboxModal");
+          const img = document.getElementById("lightboxImg");
+          if (lb && img) {
+            img.src = tile.dataset.lightboxUrl;
+            lb.classList.remove("hidden");
+          }
+        };
+      });
+      window.Api.hydratePosters(body);
+    };
+
+    const imgs = await window.Api.fetchSeasonGallery(s, activeAnime, activeCtrl ? activeCtrl.signal : null, paintGallery);
     if (mySession !== sessionId) return;
 
     if (!imgs.length) {
       body.innerHTML = `
-        <div class="empty-state" style="margin:0 16px;">
+        <div class="empty-state" style="margin:0 14px;">
           <strong>No gallery images available right now</strong>
           <button type="button" class="pill active" id="detailGalRetryBtn" style="margin-top:8px;">↻ Retry Gallery</button>
         </div>`;
@@ -291,22 +311,7 @@
       return;
     }
 
-    body.innerHTML = `<div class="gallery-strip">${imgs.slice(0, 8).map((g) => `
-      <div class="gallery-tile is-loading" data-lightbox-url="${escHtml(g.url)}">
-        <img src="${escHtml(g.url)}" alt="${escHtml(g.label)}" loading="lazy">
-      </div>`).join("")}</div>`;
-
-    body.querySelectorAll("[data-lightbox-url]").forEach((tile) => {
-      tile.onclick = () => {
-        const lb = document.getElementById("lightboxModal");
-        const img = document.getElementById("lightboxImg");
-        if (lb && img) {
-          img.src = tile.dataset.lightboxUrl;
-          lb.classList.remove("hidden");
-        }
-      };
-    });
-    window.Api.hydratePosters(body);
+    paintGallery(imgs);
   }
 
   function getCloudEpisodesForActiveSeason() {

@@ -2,8 +2,8 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "176.0";
-  const APP_BUILD = 256;
+  const APP_VERSION = "176.1";
+  const APP_BUILD = 257;
   const BLEACH_2026_AL_ID = 185874;
   const STORE_KEY = "bitanime_v176_state";
   const OVERRIDES_KEY = "bitanime_v176_cloud_overrides";

@@ -254,7 +254,7 @@
 #appFooter {
   margin-top: auto;
   margin-bottom: 0;
-  padding: 12px 16px;
+  padding: 10px 16px;
   border-top: 1px solid #12131A;
   background: #000000;
   color: var(--text-muted);
@@ -276,6 +276,7 @@
 
 .footer-ver {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--text-muted);
 }
 

@@ -30,10 +30,11 @@ const g3 = shuffle(pool.classic || []).slice(0, 4);
 const out = [];
 g1.forEach((anime, idx) => {
 const yr = anime.year > 0 ? " \u00b7 " + anime.year : "";
+const top = idx < 4;
 out.push({
 anime,
-tier: "trending",
-badge: "TRENDING #" + (idx + 1) + yr
+tier: top ? "trending" : "popular",
+badge: top ? "TRENDING #" + (idx + 1) + yr : "POPULAR" + yr
 });
 });
 g2.forEach((anime) => {

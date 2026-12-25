@@ -324,14 +324,6 @@ display: flex;
 flex-direction: column;
 overflow: hidden;
 }
-#detailModal {
-background: var(--detail-bg, #000000);
-overflow-y: auto;
-overflow-x: hidden;
--webkit-overflow-scrolling: touch;
-touch-action: pan-y;
-display: block;
-}
 #searchOverlay {
 z-index: 96;
 }
@@ -342,6 +334,8 @@ z-index: 97;
 z-index: 98;
 }
 .overlay-topbar {
+position: relative;
+z-index: 2;
 min-height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
 padding: env(safe-area-inset-top, 0px) 12px 0 12px;
 background: #000000;

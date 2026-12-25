@@ -207,7 +207,7 @@ const sub = o.sub || "";
 return [
 '<article class="ba-card" data-anime-id="' + cfg.esc(String(anime.id)) + '" data-title="' + cfg.esc(anime.title) + '" tabindex="0" role="button" aria-label="' + cfg.esc(anime.title) + '">',
 '  <div class="ba-card-art">' + rank + badge,
-'    <img class="ba-card-img" src="' + cfg.esc(anime.poster || "") + '" alt="' + cfg.esc(anime.title) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer">',
+'    <img class="ba-card-img" src="' + cfg.esc(anime.poster || "") + '" alt="' + cfg.esc(anime.title) + '" loading="' + (o.loading || "lazy") + '" decoding="async" referrerpolicy="no-referrer">',
 '    <span class="ba-card-play">' + icon("play") + '</span>',
 '  </div>',
 '  <h3 class="ba-card-title">' + cfg.esc(anime.title) + '</h3>',

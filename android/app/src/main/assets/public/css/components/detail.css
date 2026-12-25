@@ -1,5 +1,5 @@
 #detailModal{display:flex;flex-direction:column;overflow:hidden}
-#detailContent{display:flex;flex-direction:column;overflow:visible;padding:0;min-height:0}
+#detailContent{display:flex;flex-direction:column;overflow:visible;padding:0;min-height:0;flex:1 1 auto}
 .dt-sheet{flex:1 1 0%;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;padding:0 0 26px;background:var(--dt-bg-top,#000)}
 .dt-info{padding:0 0 6px}
 .dt-art{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#121319}
@@ -56,3 +56,4 @@
 .dt-video .dt-meta{margin-top:6px}
 .dt-video .dt-ghost{margin-top:14px}
 @keyframes dtShimmer{from{background-position:180% 0}to{background-position:-20% 0}}
+.dt-gal-item,.dt-wo-p,.dt-ep-t,.dt-poster,.dt-art{background:linear-gradient(100deg,#121319 40%,#23252F 50%,#121319 60%);background-size:200% 100%;animation:dtShimmer 1.4s linear infinite}

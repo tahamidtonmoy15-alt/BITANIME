@@ -209,7 +209,7 @@ const rated = all.filter((a) => Number(a.score) >= 8.0).sort((a, b) => (b.score 
 const rest = all.filter((a) => Number(a.score) < 8.0).sort((a, b) => (b.score - a.score) || (b.popularity - a.popularity));
 const list = dedup(rated.concat(rest)).slice(0, 12);
 if (sec) setHead(sec, "Top Rated", list.length);
-body.innerHTML = list.length ? list.map((a, i) => BA.ui.posterCard(a, { rank: i + 1, sub: (a.year > 0 ? String(a.year) : "") })).join("\n") : BA.ui.skeletonCards(6);
+body.innerHTML = list.length ? list.map((a, i) => BA.ui.posterCard(a, { rank: i + 1, sub: (a.year > 0 ? String(a.year) : ""), loading: i < 5 ? "eager" : "lazy" })).join("\n") : BA.ui.skeletonCards(6);
 }
 function renderStatic() {
 const pool = BA.catalog.getHeroPool();
@@ -220,7 +220,7 @@ const seasonal = seasonalList(curSeason, curYear).slice(0, 12);
 mount.innerHTML = [
 '<section class="ba-home-sec" id="homeTrendingSec" aria-label="Trending Now">',
 BA.ui.sectionHead("Trending Now", { count: trending.length }),
-'<div class="ba-row" id="homeTrendingRow">' + trending.map((a) => BA.ui.posterCard(a)).join("\n") + "</div>",
+'<div class="ba-row" id="homeTrendingRow">' + trending.map((a, i) => BA.ui.posterCard(a, { loading: i < 5 ? "eager" : "lazy" })).join("\n") + "</div>",
 "</section>",
 '<section class="ba-home-sec" id="homeEpisodesSec" aria-label="New Episodes">',
 BA.ui.sectionHead("New Episodes", { count: "" }),
@@ -233,7 +233,7 @@ BA.ui.sectionHead("Top Rated", { count: "" }),
 "</section>",
 '<section class="ba-home-sec" id="homePopularSec" aria-label="All-Time Popular">',
 BA.ui.sectionHead("All-Time Popular", { count: popular.length }),
-'<div class="ba-row" id="homePopularRow">' + popular.map((a, i) => BA.ui.posterCard(a, { rank: i + 1 })).join("\n") + "</div>",
+'<div class="ba-row" id="homePopularRow">' + popular.map((a, i) => BA.ui.posterCard(a, { rank: i + 1, loading: i < 5 ? "eager" : "lazy" })).join("\n") + "</div>",
 "</section>",
 '<section class="ba-home-sec" id="homeTrailersSec" aria-label="Trailers and Viral Clips">',
 BA.ui.sectionHead("Trailers & Viral Clips", { count: trailers.length }),

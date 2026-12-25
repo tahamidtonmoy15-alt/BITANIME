@@ -392,6 +392,193 @@ def main():
             lbl0 = page.evaluate("() => document.getElementById('heroWatchLabel').textContent.trim()")
             assert lbl0 == "Start Watching E1", f"Slide 0 label must be 'Start Watching E1', got {lbl0!r}"
 
+            # ---------- Appetize round (2026-12-25 12:43 +06): defects 1-5 ----------
+            # Appetize-1: detail sheet is the SINGLE scroller; dead #detailModal
+            # block removed (background must stay black); the exclusion bridge
+            # is guarded (window.BitAnimeAndroid is undefined in this sandbox,
+            # so open() succeeding with 0 page errors proves the guard).
+            page.evaluate("(id) => window.__BA178.detail.open(id)", "seed_demon_slayer")
+            page.wait_for_function("() => !document.getElementById('detailModal').hidden", timeout=5000)
+            page.wait_for_timeout(300)
+            a1 = page.evaluate("""() => {
+                const sheet = document.getElementById("detailSheet");
+                const content = document.getElementById("detailContent");
+                const modal = document.getElementById("detailModal");
+                const mcs = getComputedStyle(modal);
+                const scs = getComputedStyle(sheet);
+                const ccs = getComputedStyle(content);
+                sheet.scrollTop = 2000;
+                return {
+                    sheetOverflowY: scs.overflowY,
+                    sheetScrollH: sheet.scrollHeight, sheetClientH: sheet.clientHeight,
+                    sheetTopStuck: sheet.scrollTop,
+                    contentTop: content.scrollTop,
+                    contentFlex: ccs.flex, contentOverflowY: ccs.overflowY,
+                    modalBg: mcs.backgroundColor, modalDisplay: mcs.display, modalOverflow: mcs.overflow,
+                    noAndroidBridge: typeof window.BitAnimeAndroid === "undefined",
+                };
+            }""")
+            report["appetize1_single_scroller"] = a1
+            assert a1["sheetOverflowY"] == "auto", f"Detail sheet must scroll: {a1}"
+            assert a1["sheetScrollH"] > a1["sheetClientH"] and a1["sheetTopStuck"] == 2000, f"Sheet scroll did not stick: {a1}"
+            assert a1["contentTop"] == 0, f"detailContent must not be a second scroller: {a1}"
+            assert a1["contentFlex"] == "1 1 auto" and a1["contentOverflowY"] == "visible", f"detailContent sizing wrong: {a1}"
+            assert a1["modalBg"] == "rgb(0, 0, 0)" and a1["modalDisplay"] == "flex" and a1["modalOverflow"] == "hidden", f"Detail modal chrome wrong after dead-block removal: {a1}"
+            assert a1["noAndroidBridge"], f"Unexpected native bridge in sandbox: {a1}"
+            # Gallery eager first 2 (Appetize-4, checked here while detail is open)
+            a4gal = page.evaluate("""() => Array.from(document.querySelectorAll("#dtGalGrid img")).map((im) => im.getAttribute("loading"))""")
+            report["appetize4_gallery_loading"] = a4gal
+            assert len(a4gal) >= 2, f"Gallery must have at least 2 stills: {a4gal}"
+            assert a4gal[:2] == ["eager", "eager"], f"First 2 gallery stills must be eager: {a4gal}"
+            assert all(v == "lazy" for v in a4gal[2:]), f"Gallery stills past the first 2 must stay lazy: {a4gal}"
+            # Shimmer on a pending gallery tile + episode thumb (Appetize-4)
+            a4shim = page.evaluate("""() => {
+                const tile = document.querySelector(".dt-gal-item");
+                const img = document.querySelector(".dt-ep-t");
+                const cs = tile ? getComputedStyle(tile) : null;
+                return { tileBg: cs ? cs.backgroundImage : "", tileAnim: cs ? cs.animationName : "",
+                    epThumbBg: img ? getComputedStyle(img).backgroundImage : "" };
+            }""")
+            report["appetize4_detail_shimmer"] = a4shim
+            assert "linear-gradient" in a4shim["tileBg"] and a4shim["tileAnim"] == "dtShimmer", f"Gallery tile must shimmer while pending: {a4shim}"
+            assert "linear-gradient" in a4shim["epThumbBg"], f"Episode thumb must shimmer while pending: {a4shim}"
+            page.click("#detailCloseBtn")
+            page.wait_for_function("() => document.getElementById('detailModal').hidden === true", timeout=5000)
+
+            # Appetize-2: one X in search, and it goes back (P88)
+            a2 = page.evaluate("""() => ({
+                clearBtnGone: document.getElementById("searchClearTextBtn") === null,
+                backBtns: document.querySelectorAll("#searchOverlay .overlay-close-btn").length,
+            })""")
+            report["appetize2_one_x"] = a2
+            assert a2["clearBtnGone"] and a2["backBtns"] == 1, f"Search must have exactly one X: {a2}"
+            page.click("#topSearchBtn")
+            page.wait_for_function("() => !document.getElementById('searchOverlay').hidden", timeout=5000)
+            page.fill("#searchInput", "Bleach")
+            page.wait_for_timeout(300)
+            a2b = page.evaluate("""() => ({
+                exact: (document.getElementById("searchResultsMount") || {}).textContent || "",
+                inputVal: document.getElementById("searchInput").value,
+            })""")
+            assert "Exact match" in a2b["exact"], f"Bleach search must show Exact match: {a2b}"
+            page.click("#searchBackCloseBtn")
+            page.wait_for_function("() => document.getElementById('searchOverlay').hidden === true", timeout=5000)
+            a2c = page.evaluate("""() => ({
+                homeActive: document.getElementById("view-home").classList.contains("is-active"),
+                inputAfter: document.getElementById("searchInput").value,
+            })""")
+            report["appetize2_back"] = a2c
+            assert a2c["homeActive"], f"Search X must return to Home: {a2c}"
+            # Reopen: query must be cleared, no stale results
+            page.click("#topSearchBtn")
+            page.wait_for_function("() => !document.getElementById('searchOverlay').hidden", timeout=5000)
+            page.wait_for_timeout(200)
+            a2d = page.evaluate("""() => ({
+                inputVal: document.getElementById("searchInput").value,
+                mountText: (document.getElementById("searchResultsMount") || {}).textContent || "",
+            })""")
+            assert a2d["inputVal"] == "" and "Type a title" in a2d["mountText"], f"Reopened search must be fresh: {a2d}"
+            # Open from MYLIST: X must return to MYLIST
+            page.click("#searchBackCloseBtn")
+            page.wait_for_function("() => document.getElementById('searchOverlay').hidden === true", timeout=5000)
+            page.click('#bottomNav .bottom-nav-btn[data-tab="MYLIST"]')
+            page.wait_for_timeout(400)
+            page.click("#topSearchBtn")
+            page.wait_for_function("() => !document.getElementById('searchOverlay').hidden", timeout=5000)
+            page.click("#searchBackCloseBtn")
+            page.wait_for_function("() => document.getElementById('searchOverlay').hidden === true", timeout=5000)
+            a2e = page.evaluate("() => document.getElementById('view-mylist').classList.contains('is-active')")
+            assert a2e, "Search X opened from My List must return to My List"
+            report["appetize2_back_from_mylist"] = a2e
+            page.click('#bottomNav .bottom-nav-btn[data-tab="HOME"]')
+
+            # Appetize-3: trailer X closes on touchstart too (first tap), no double-fire
+            page.evaluate("() => { window.scrollTo(0, 0); window.__BA178.hero.goToSlide(0); }")
+            page.wait_for_selector("#heroTrailerBtn", state="visible", timeout=10000)
+            page.click("#heroTrailerBtn")
+            page.wait_for_function("() => !document.getElementById('trailerModal').hidden", timeout=5000)
+            page.wait_for_timeout(800)
+            a3 = page.evaluate("""() => {
+                const tb = document.querySelector("#trailerModal .overlay-topbar");
+                const tcs = tb ? getComputedStyle(tb) : null;
+                const f = document.getElementById("trailerEmbedFrame");
+                return { iframeSrc: f ? f.getAttribute("src") : "",
+                    topbarPos: tcs ? tcs.position : "", topbarZ: tcs ? tcs.zIndex : "" };
+            }""")
+            assert a3["iframeSrc"].startswith("https://www.youtube.com/embed/"), f"Trailer embed must stay in-app: {a3}"
+            assert a3["topbarPos"] == "relative" and a3["topbarZ"] == "2", f"Trailer topbar stacking wrong: {a3}"
+            page.evaluate("""() => document.getElementById("trailerCloseBtn").dispatchEvent(new Event("touchstart", { bubbles: true, cancelable: true }))""")
+            page.wait_for_function("() => document.getElementById('trailerModal').hidden === true", timeout=5000)
+            a3b = page.evaluate("() => document.getElementById('trailerMount').innerHTML === ''")
+            assert a3b, "Trailer mount must be cleared after touchstart close"
+            page.evaluate("""() => document.getElementById("trailerCloseBtn").dispatchEvent(new Event("click", { bubbles: true, cancelable: true }))""")
+            page.wait_for_timeout(200)
+            a3c = page.evaluate("() => document.getElementById('trailerMount').innerHTML === '' && document.getElementById('trailerModal').hidden === true")
+            assert a3c, "Click after a touchstart close must be a silent no-op"
+            report["appetize3_touchstart_close"] = {"iframeKept": True, "topbarPos": a3["topbarPos"], "topbarZ": a3["topbarZ"], "mountCleared": a3b, "doubleFireSafe": a3c}
+
+            # Appetize-4: pending tiles shimmer (never flat black); first screen eager
+            a4 = page.evaluate("""() => {
+                const art = document.querySelector("#homeTrendingRow .ba-card-art");
+                const img = document.querySelector("#homeTrendingRow .ba-card-img");
+                const acs = art ? getComputedStyle(art) : null;
+                const ics = img ? getComputedStyle(img) : null;
+                const loadingOf = (sel) => Array.from(document.querySelectorAll(sel)).map((im) => im.getAttribute("loading"));
+                return {
+                    artBg: acs ? acs.backgroundImage : "", artAnim: acs ? acs.animationName : "",
+                    imgBg: ics ? ics.backgroundImage : "", imgAnim: ics ? ics.animationName : "",
+                    trending: loadingOf("#homeTrendingRow .ba-card-img"),
+                    topRated: loadingOf("#homeTopRatedRow .ba-card-img"),
+                    popular: loadingOf("#homePopularRow .ba-card-img"),
+                };
+            }""")
+            report["appetize4_home_shimmer_eager"] = a4
+            assert "linear-gradient" in a4["artBg"] and a4["artAnim"] == "baHomeShimmer", f"Home card art must shimmer while pending: {a4}"
+            assert "linear-gradient" in a4["imgBg"] and a4["imgAnim"] == "baHomeShimmer", f"Home card img must shimmer while pending (img paints its own bg): {a4}"
+            for row in ("trending", "topRated", "popular"):
+                assert a4[row][:5] == ["eager"] * 5, f"First 5 {row} cards must be eager: {a4[row]}"
+                assert all(v == "lazy" for v in a4[row][5:]), f"{row} cards past the first 5 must stay lazy: {a4[row]}"
+            page.click('#bottomNav .bottom-nav-btn[data-tab="MYLIST"]')
+            page.wait_for_timeout(500)
+            a4m = page.evaluate("""() => Array.from(document.querySelectorAll("#mylistMount .ba-card-img")).map((im) => im.getAttribute("loading"))""")
+            report["appetize4_mylist_loading"] = a4m
+            assert len(a4m) == 156, f"My List grid must show 156 posters: got {len(a4m)}"
+            assert a4m[:10] == ["eager"] * 10, f"First 10 My List posters must be eager: {a4m[:12]}"
+            assert all(v == "lazy" for v in a4m[10:]), "My List posters past the first 10 must stay lazy"
+
+            # Appetize-5: badge ALWAYS equals the grid count (single source of truth)
+            a5 = page.evaluate("""() => ({
+                badge: document.getElementById("badgeMyList").textContent,
+                listLen: window.__BA178.mylist.getList().length,
+                cards: document.querySelectorAll("#mylistMount .ba-card").length,
+                heading: (document.querySelector("#mylistMount .ba-sec-count") || {}).textContent || "",
+            })""")
+            report["appetize5_badge_eq_grid"] = a5
+            assert a5["badge"] == "156" and a5["listLen"] == 156 and a5["cards"] == 156 and a5["heading"] == "156", f"Badge must equal grid (156): {a5}"
+            page.click("#mylistMount [data-remove-id]")
+            page.wait_for_timeout(400)
+            a5b = page.evaluate("""() => ({
+                badge: document.getElementById("badgeMyList").textContent,
+                listLen: window.__BA178.mylist.getList().length,
+                cards: document.querySelectorAll("#mylistMount .ba-card").length,
+            })""")
+            assert a5b == {"badge": "155", "listLen": 155, "cards": 155}, f"Badge must track a remove (155): {a5b}"
+            report["appetize5_after_remove"] = a5b
+            page.reload(wait_until="load")
+            page.wait_for_function("() => window.__BITANIME_V178_READY === true", timeout=10000)
+            page.wait_for_timeout(400)
+            a5c = page.evaluate("""() => ({
+                badge: document.getElementById("badgeMyList").textContent,
+                listLen: window.__BA178.mylist.getList().length,
+            })""")
+            assert a5c == {"badge": "155", "listLen": 155}, f"Badge must survive a reload at 155: {a5c}"
+            page.click('#bottomNav .bottom-nav-btn[data-tab="MYLIST"]')
+            page.wait_for_timeout(400)
+            a5d = page.evaluate("() => document.querySelectorAll('#mylistMount .ba-card').length")
+            assert a5d == 155, f"Grid must show 155 after reload: {a5d}"
+            report["appetize5_after_reload"] = {**a5c, "cards": a5d}
+            page.click('#bottomNav .bottom-nav-btn[data-tab="HOME"]')
+
             # ---------- Regression spot checks ----------
             hero = page.evaluate("""() => {
                 const root = document.getElementById("heroRoot");

@@ -113,23 +113,13 @@ const searchBackClose = getEl("searchBackCloseBtn");
 if (searchBackClose) {
 searchBackClose.addEventListener("click", () => closeOverlay("searchOverlay"));
 }
-const searchInput = getEl("searchInput");
-const searchClear = getEl("searchClearTextBtn");
-if (searchInput && searchClear) {
-const syncClearBtn = () => {
-searchClear.hidden = searchInput.value.length === 0;
-};
-searchInput.addEventListener("input", syncClearBtn);
-searchClear.addEventListener("click", () => {
-searchInput.value = "";
-syncClearBtn();
-searchInput.focus();
-});
-}
 const detailClose = getEl("detailCloseBtn");
 if (detailClose) detailClose.addEventListener("click", () => closeOverlay("detailModal"));
 const trailerClose = getEl("trailerCloseBtn");
-if (trailerClose) trailerClose.addEventListener("click", () => closeOverlay("trailerModal"));
+if (trailerClose) {
+trailerClose.addEventListener("click", () => closeOverlay("trailerModal"));
+trailerClose.addEventListener("touchstart", (e) => { e.preventDefault(); closeOverlay("trailerModal"); }, { passive: false });
+}
 const settingsClose = getEl("settingsCloseBtn");
 if (settingsClose) settingsClose.addEventListener("click", () => closeOverlay("settingsModal"));
 const purgeBtn = getEl("settingsPurgeCacheBtn");
@@ -194,14 +184,7 @@ badgeWeekly.textContent = String(sched.today.length);
 badgeWeekly.hidden = false;
 }
 }
-const badgeMyList = document.getElementById("badgeMyList");
-if (badgeMyList) {
-const listCount = BA.catalog.getAllAnime().filter((a) => Boolean(BA.catalog.getLibraryRecord(a.id).listStatus)).length;
-if (listCount > 0) {
-badgeMyList.textContent = String(listCount);
-badgeMyList.hidden = false;
-}
-}
+if (BA.mylist && typeof BA.mylist.updateBadge === "function") BA.mylist.updateBadge();
 }
 if (repairStats) BA.state.data.repairStats = repairStats;
 window.__BITANIME_V178_READY = true;

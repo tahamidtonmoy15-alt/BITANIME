@@ -45,6 +45,7 @@ render();
 return true;
 }
 function close() {
+if (input) input.value = "";
 if (BA.router) BA.router.closeOverlay("searchOverlay");
 if (BA.state && BA.state.data && BA.state.data.activeTab !== openedFrom && BA.router) BA.router.switchTab(openedFrom);
 return true;
@@ -72,6 +73,8 @@ BA.state.subscribe(function (_st, reason) {
 if (reason === "overlay-open:searchOverlay") {
 openedFrom = (BA.state && BA.state.data) ? BA.state.data.activeTab : "HOME";
 render();
+} else if (reason === "overlay-close:searchOverlay") {
+if (input) input.value = "";
 }
 });
 }

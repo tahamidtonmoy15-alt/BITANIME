@@ -94,8 +94,8 @@ return '<button type="button" class="dt-wo-item' + (on ? " is-active" : "") + '"
 return '<section id="detailWatchOrder" class="dt-sec"><h3 class="dt-sec-t">Watch Order</h3><div class="dt-wo">' + items + "</div></section>";
 }
 function galCards(stills) {
-return (stills || []).map(function (st) {
-return '<figure class="dt-gal-item"><img src="' + esc(st.url) + '" alt="' + esc(st.label || "") + '" loading="lazy" referrerpolicy="no-referrer"><figcaption>' + esc(st.label || "") + "</figcaption></figure>";
+return (stills || []).map(function (st, i) {
+return '<figure class="dt-gal-item"><img src="' + esc(st.url) + '" alt="' + esc(st.label || "") + '" loading="' + (i < 2 ? "eager" : "lazy") + '" referrerpolicy="no-referrer"><figcaption>' + esc(st.label || "") + "</figcaption></figure>";
 }).join("\n");
 }
 function galHtml(a, v, stills) {
@@ -205,6 +205,7 @@ cur = { i: tid, a: a, v: (o.seasonIdx !== undefined && o.seasonIdx !== null) ? N
 applyTheme(a);
 if (!render()) { cur = null; return false; }
 BA.router.openOverlay("detailModal");
+try { if (window.BitAnimeAndroid && BitAnimeAndroid.setDetailEdgeExclusion) BitAnimeAndroid.setDetailEdgeExclusion(true); } catch (_) {}
 const sh = el("detailSheet");
 if (sh) sh.scrollTop = 0;
 if (cur.m === "detail") { refresh(token); enrich(token); }
@@ -301,6 +302,7 @@ if (reason === "overlay-close:detailModal") {
 if (pTimer) { clearTimeout(pTimer); pTimer = 0; }
 if (cur && cur.c) { try { cur.c.abort(); } catch (_) {} }
 if (BA.theme && typeof BA.theme.resetDetail === "function") BA.theme.resetDetail();
+try { if (window.BitAnimeAndroid && BitAnimeAndroid.setDetailEdgeExclusion) BitAnimeAndroid.setDetailEdgeExclusion(false); } catch (_) {}
 cur = null;
 }
 });

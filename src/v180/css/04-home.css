@@ -1,0 +1,431 @@
+/* 04-home.css — Home Rails, New Episodes, 2026-2027 Seasonal, Progressive 3-Col Catalog Grid & Trailers */
+.home-rows-root {
+  background: #000000;
+  padding: 6px 0 4px;
+}
+
+.home-sec {
+  margin-top: 18px;
+}
+
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 14px 10px;
+}
+
+.sec-head-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sec-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: #FFFFFF;
+}
+
+.sec-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--rose-tint);
+  border: 1px solid rgba(255, 64, 129, 0.45);
+  color: var(--rose-soft);
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sec-action {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rose);
+  white-space: nowrap;
+  padding: 4px 2px;
+}
+
+/* Pill Strips & Controls */
+.pill-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pill-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.pill-btn {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #16171C;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-body);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.pill-btn.is-active {
+  background: var(--rose);
+  border-color: var(--rose);
+  color: #FFFFFF;
+}
+
+.pill-btn-icon {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+.pill-btn-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pill-select {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #16171C;
+  border: 1px solid rgba(255, 64, 129, 0.4);
+  color: #FFFFFF;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.seasonal-summary {
+  padding: 0 14px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Horizontal Poster Rail */
+.poster-rail {
+  display: flex;
+  gap: 10px;
+  padding: 0 14px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+.poster-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.poster-card {
+  flex: 0 0 116px;
+  width: 116px;
+  scroll-snap-align: start;
+  cursor: pointer;
+}
+
+@media (min-width: 640px) {
+  .poster-card {
+    flex: 0 0 146px;
+    width: 146px;
+  }
+}
+
+.poster-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #16171C;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.poster-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+
+.poster-score {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--rose);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.poster-rank {
+  position: absolute;
+  bottom: 4px;
+  left: 6px;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  color: #FFFFFF;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+}
+
+.poster-ep-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--rose);
+  color: #FFFFFF;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.poster-upcoming-badge {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--rose-dark);
+  border: 1px solid rgba(255, 128, 171, 0.55);
+  color: #FFFFFF;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.poster-hindi-tag {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #0B0B0D;
+  border: 1px solid rgba(255, 64, 129, 0.6);
+  color: var(--rose-soft);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.poster-title {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #FFFFFF;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+.poster-sub {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sticky Genre Filter + 3-Column Progressive Catalog Grid */
+.catalog-sticky-bar {
+  position: sticky;
+  top: calc(var(--safe-top) + 54px);
+  z-index: 40;
+  background: #000000;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.catalog-sticky-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 8px;
+  padding: 6px 14px 4px;
+}
+
+@media (min-width: 640px) {
+  .catalog-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px 12px;
+  }
+}
+
+.catalog-grid .poster-card {
+  flex: none;
+  width: 100%;
+}
+
+.catalog-load-status {
+  padding: 10px 14px 4px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* Trailers & Viral Clips 16:9 Rail */
+.trailer-rail {
+  display: flex;
+  gap: 11px;
+  padding: 0 14px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.trailer-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.trailer-card {
+  flex: 0 0 246px;
+  width: 246px;
+  cursor: pointer;
+}
+
+.trailer-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #16171C;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.trailer-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.trailer-play-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(255, 64, 129, 0.9);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trailer-play-badge svg {
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+}
+
+.trailer-tag {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--rose);
+  color: #FFFFFF;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.trailer-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.trailer-mini-poster {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.trailer-meta-text {
+  min-width: 0;
+}
+
+/* Explore Beyond 16:9 Banner Card */
+.explore-banner-card {
+  margin: 18px 14px 4px;
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: #16171C;
+  border: 1px solid rgba(255, 64, 129, 0.35);
+  cursor: pointer;
+}
+
+.explore-banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+}
+
+.explore-banner-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.25) 55%, rgba(0, 0, 0, 0.08) 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 14px;
+}
+
+.explore-banner-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--rose-soft);
+}
+
+.explore-banner-title {
+  margin: 2px 0 4px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.explore-banner-sub {
+  font-size: 11.5px;
+  color: var(--text-body);
+}

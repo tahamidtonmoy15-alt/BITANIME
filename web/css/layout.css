@@ -385,6 +385,8 @@
 }
 
 .overlay-topbar {
+  position: relative;
+  z-index: 2;
   min-height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) 12px 0 12px;
   background: #000000;

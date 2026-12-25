@@ -146,7 +146,10 @@
     if (detailClose) detailClose.addEventListener("click", () => closeOverlay("detailModal"));
 
     const trailerClose = getEl("trailerCloseBtn");
-    if (trailerClose) trailerClose.addEventListener("click", () => closeOverlay("trailerModal"));
+    if (trailerClose) {
+      trailerClose.addEventListener("click", () => closeOverlay("trailerModal"));
+      trailerClose.addEventListener("touchstart", (e) => { e.preventDefault(); closeOverlay("trailerModal"); }, { passive: false });
+    }
 
     const settingsClose = getEl("settingsCloseBtn");
     if (settingsClose) settingsClose.addEventListener("click", () => closeOverlay("settingsModal"));

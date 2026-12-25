@@ -22,7 +22,7 @@
   --border-subtle: #1F212C;
 
   --topbar-h: 56px;
-  --bottombar-h: 60px;
+  --bottombar-h: 58px;
 
   /* Per-anime detail theme variables (overridden dynamically in M5, defaulted safely here) */
   --detail-bg: #000000;

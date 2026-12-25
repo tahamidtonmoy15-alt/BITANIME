@@ -1,0 +1,73 @@
+:root {
+--bg-black: #000000;
+--bg-surface: #0A0B0E;
+--bg-card: #121319;
+--bg-elevated: #191B23;
+--pink-primary: #FF4081;
+--pink-deep: #C2185B;
+--pink-soft: #FF80AB;
+--pink-tint-12: rgba(255, 64, 129, 0.12);
+--pink-tint-20: rgba(255, 64, 129, 0.20);
+--pink-border: rgba(255, 64, 129, 0.32);
+--text-primary: #FFFFFF;
+--text-secondary: #C9CCD6;
+--text-muted: #8A8E9E;
+--border-neutral: #161821;
+--border-subtle: #1F212C;
+--topbar-h: 56px;
+--bottombar-h: 58px;
+--detail-bg: #000000;
+--detail-surface: #0F1016;
+--detail-card: #15161F;
+--detail-accent: #FF4081;
+--detail-accent-deep: #C2185B;
+--detail-accent-soft: #FF80AB;
+--detail-text: #FFFFFF;
+}
+*,
+*::before,
+*::after {
+box-sizing: border-box;
+-webkit-tap-highlight-color: transparent;
+}
+html,
+body {
+margin: 0;
+padding: 0;
+width: 100%;
+min-height: 100%;
+background: var(--bg-black);
+color: var(--text-primary);
+font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+font-size: 14px;
+line-height: 1.45;
+-webkit-font-smoothing: antialiased;
+text-rendering: optimizeLegibility;
+overflow-x: hidden;
+overscroll-behavior-x: none;
+}
+button,
+input,
+select,
+textarea {
+font: inherit;
+color: inherit;
+}
+button {
+background: transparent;
+border: 0;
+padding: 0;
+cursor: pointer;
+}
+button:focus-visible,
+input:focus-visible {
+outline: 2px solid var(--pink-primary);
+outline-offset: 2px;
+}
+img,
+svg {
+display: block;
+}
+[hidden] {
+display: none !important;
+}

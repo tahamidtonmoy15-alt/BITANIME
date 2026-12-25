@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>BitAnime.pro v178.0 (Build 260)</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="manifest" href="./manifest.json">
+<link rel="stylesheet" href="./css/tokens.css">
+<link rel="stylesheet" href="./css/layout.css">
+<link rel="stylesheet" href="./css/components/hero.css">
+</head>
+<body>
+<header id="appTopBar" role="banner">
+<button id="brandHomeBtn" type="button" class="brand-lockup" aria-label="BitAnime Pro Home">
+<span class="brand-mark">B</span>
+<span class="brand-wordmark">BitAnime<span class="brand-wordmark-pro">.pro</span></span>
+</button>
+<div class="topbar-actions">
+<button id="topAddBtn" type="button" class="topbar-icon-btn" aria-label="Upload to Cloud">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5v15m7.5-7.5h-15"></path></svg>
+</button>
+<button id="topSettingsBtn" type="button" class="topbar-icon-btn is-accent" aria-label="Settings">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+</button>
+<button id="topSearchBtn" type="button" class="topbar-icon-btn" aria-label="Search Anime">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"></circle><path d="M20.5 20.5L16.65 16.65"></path></svg>
+</button>
+</div>
+</header>
+<main id="appMain" role="main">
+<section id="view-home" class="tab-view is-active" data-view="HOME" aria-label="Home">
+<div id="heroMount"></div>
+<div id="homeRowsMount"></div>
+</section>
+<section id="view-weekly" class="tab-view" data-view="WEEKLY" aria-label="Weekly">
+<div id="weeklyMount"></div>
+</section>
+<section id="view-downloads" class="tab-view" data-view="DOWNLOADS" aria-label="Download">
+<div id="downloadsMount"></div>
+</section>
+<section id="view-mylist" class="tab-view" data-view="MYLIST" aria-label="My List">
+<div id="mylistMount"></div>
+</section>
+<section id="view-cloud" class="tab-view" data-view="CLOUD" aria-label="Cloud">
+<div id="cloudMount"></div>
+</section>
+<footer id="appFooter" role="contentinfo">
+<span class="footer-brand">BitAnime<strong>.pro</strong></span>
+<span class="footer-ver">v178.0 · Build 260</span>
+</footer>
+</main>
+<div id="detailModal" class="overlay-screen" role="dialog" aria-modal="true" aria-label="Anime Details" hidden>
+<div class="overlay-topbar">
+<button id="detailCloseBtn" type="button" class="overlay-close-btn" aria-label="Close Details">&times;</button>
+<h2 id="detailHeaderTitle" class="overlay-title">Details</h2>
+</div>
+<div id="detailContent" class="overlay-scroll"></div>
+</div>
+<div id="searchOverlay" class="overlay-screen" role="dialog" aria-modal="true" aria-label="Search Anime" hidden>
+<div class="overlay-topbar">
+<div class="search-input-wrap">
+<input id="searchInput" type="search" placeholder="Search anime..." autocomplete="off" spellcheck="false" aria-label="Search anime">
+<button id="searchClearTextBtn" type="button" class="search-clear-btn" aria-label="Clear search text" hidden>&times;</button>
+</div>
+<button id="searchBackCloseBtn" type="button" class="overlay-close-btn" aria-label="Back from Search">&times;</button>
+</div>
+<div id="searchResultsMount" class="overlay-scroll"></div>
+</div>
+<div id="trailerModal" class="overlay-screen" role="dialog" aria-modal="true" aria-label="Trailer Player" hidden>
+<div class="overlay-topbar">
+<h2 id="trailerHeaderTitle" class="overlay-title">Trailer</h2>
+<button id="trailerCloseBtn" type="button" class="overlay-close-btn" aria-label="Close Trailer">&times;</button>
+</div>
+<div id="trailerMount" class="overlay-scroll"></div>
+</div>
+<div id="settingsModal" class="overlay-screen" role="dialog" aria-modal="true" aria-label="Settings" hidden>
+<div class="overlay-topbar">
+<h2 class="overlay-title">Settings</h2>
+<button id="settingsCloseBtn" type="button" class="overlay-close-btn" aria-label="Close Settings">&times;</button>
+</div>
+<div id="settingsMount" class="overlay-scroll">
+<div class="shell-card">
+<h3 class="shell-card-title">BitAnime Pro v178.0 (Build 260)</h3>
+<p class="shell-card-copy">Clean modular build. Stale pre-v178 cache keys clear on boot; Cloud locks are preserved.</p>
+<div class="shell-action-row">
+<button id="settingsPurgeCacheBtn" type="button" class="btn-ghost">Reset Local UI Cache</button>
+</div>
+</div>
+</div>
+</div>
+<div id="toastHost" aria-live="polite" aria-atomic="true"></div>
+<nav id="bottomNav" aria-label="Primary Navigation">
+<button type="button" class="bottom-nav-btn is-active" data-tab="HOME" aria-current="page">
+<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.47 3.84a.75.75 0 011.06 0l8.69 8.69a.75.75 0 101.06-1.06l-8.689-8.69a2.25 2.25 0 00-3.182 0l-8.69 8.69a.75.75 0 001.061 1.06l8.69-8.69z"></path><path d="M12 5.432l8.159 8.159c.03.03.06.058.091.086v6.198c0 1.035-.84 1.875-1.875 1.875H15a.75.75 0 01-.75-.75v-4.5a.75.75 0 00-.75-.75h-3a.75.75 0 00-.75.75V21a.75.75 0 01-.75.75H5.625a1.875 1.875 0 01-1.875-1.875v-6.198a2.29 2.29 0 00.091-.086L12 5.43z"></path></svg>
+<span>Home</span>
+</button>
+<button type="button" class="bottom-nav-btn" data-tab="WEEKLY">
+<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3.5" y="3.5" width="7.2" height="7.2" rx="1.8"></rect><rect x="13.3" y="3.5" width="7.2" height="7.2" rx="1.8"></rect><rect x="3.5" y="13.3" width="7.2" height="7.2" rx="1.8"></rect><rect x="13.3" y="13.3" width="7.2" height="7.2" rx="1.8"></rect></svg>
+<span>Weekly</span>
+<span id="badgeWeekly" class="nav-badge" hidden></span>
+</button>
+<button type="button" class="bottom-nav-btn" data-tab="DOWNLOADS">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><polyline points="7 10 12 15 17 10"></polyline><path d="M5 19h14"></path></svg>
+<span>Download</span>
+<span id="badgeDownloads" class="nav-badge" hidden></span>
+</button>
+<button type="button" class="bottom-nav-btn" data-tab="MYLIST">
+<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 3.5h9a1 1 0 010 2h-9a1 1 0 010-2zm-2 3.2h13a1 1 0 010 2h-13a1 1 0 010-2z"></path><rect x="4" y="10" width="16" height="10.5" rx="2.5"></rect></svg>
+<span>My List</span>
+<span id="badgeMyList" class="nav-badge" hidden></span>
+</button>
+<button type="button" class="bottom-nav-btn" data-tab="CLOUD">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+<span>Cloud</span>
+<span id="badgeCloud" class="nav-badge" hidden></span>
+</button>
+</nav>
+<script defer src="./data/catalog-seed.js"></script>
+<script defer src="./js/ui-kit.js"></script>
+<script defer src="./js/store.js"></script>
+<script defer src="./js/bridge.js"></script>
+<script defer src="./js/api.js"></script>
+<script defer src="./js/hero.js"></script>
+<script defer src="./js/trailers.js"></script>
+<script defer src="./js/app.js"></script>
+</body>
+</html>

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * BitAnime Pro v178.0 (Build 260) — Zero-Dependency Modular Bundler & Static Gatekeeper
+ * BitAnime Pro v178.0 (Build 260) — Web Copy Script & Static Gatekeeper
+ * Copies web/ -> android/app/src/main/assets/public/ (NO bundling, NO single-file build).
+ * Per-file comment stripping only; every JS file stays separate and is node --checked.
  *
  * Usage:
- *   node tools/build-v178.mjs           # Build src/v178 -> android/app/src/main/assets/public + run all gates
- *   node tools/build-v178.mjs --verify  # Verify committed assets/public matches fresh build + run all gates
+ *   node web/scripts/build-web.mjs           # Copy web/ -> assets/public/ + run all gates
+ *   node web/scripts/build-web.mjs --verify  # Verify committed assets/public matches fresh copy + run all gates
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -12,24 +14,34 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, "..");
-const SRC_DIR = path.join(ROOT, "src", "v178");
+const ROOT = path.resolve(__dirname, "..", "..");
+const WEB_DIR = path.join(ROOT, "web");
 const PUB_DIR = path.join(ROOT, "android", "app", "src", "main", "assets", "public");
 const JAVA_DIR = path.join(ROOT, "android", "app", "src", "main", "java");
 const GRADLE_FILE = path.join(ROOT, "android", "app", "build.gradle");
 
 const VERIFY_ONLY = process.argv.includes("--verify");
 const MAX_PUBLIC_BYTES = 450 * 1024;
+const MAX_INDEX_HTML_BYTES = 8 * 1024;
 const EXPECTED_VERSION = "178.0";
 const EXPECTED_BUILD = "260";
 
-function listFilesSorted(dir, ext) {
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir)
-    .filter((f) => f.endsWith(ext))
-    .sort()
-    .map((f) => path.join(dir, f));
-}
+const EXPECTED_FILES = [
+  "index.html",
+  "manifest.json",
+  "favicon.svg",
+  "css/tokens.css",
+  "css/layout.css",
+  "css/components/hero.css",
+  "data/catalog-seed.js",
+  "js/ui-kit.js",
+  "js/store.js",
+  "js/bridge.js",
+  "js/api.js",
+  "js/hero.js",
+  "js/trailers.js",
+  "js/app.js"
+];
 
 function walkFiles(dir) {
   const out = [];
@@ -67,11 +79,16 @@ function isOrangeRgb(r, g, b) {
   return h >= 18 && h <= 62 && s >= 30 && l >= 14 && l <= 90;
 }
 
+const BANNED_HEXES = ["ff7a18", "ff7a45", "e5a93b", "c98b20", "eab308", "f5b935", "713f12"];
+
 function findOrangeViolations(text, fileLabel) {
   const hits = [];
-  // 1. Check all 6-digit hex colors (skip 8-digit Android ARGB prefix if present)
   for (const m of text.matchAll(/#([0-9a-fA-F]{6})\b/g)) {
     const hex = m[1];
+    if (BANNED_HEXES.includes(hex.toLowerCase())) {
+      hits.push(`${fileLabel}: banned hex #${hex}`);
+      continue;
+    }
     const r = parseInt(hex.slice(0, 2), 16);
     const g = parseInt(hex.slice(2, 4), 16);
     const b = parseInt(hex.slice(4, 6), 16);
@@ -79,14 +96,16 @@ function findOrangeViolations(text, fileLabel) {
       hits.push(`${fileLabel}: #${hex} (hsl=${JSON.stringify(rgbToHsl(r, g, b))})`);
     }
   }
-  // 2. Check all rgb() / rgba() literals
   for (const m of text.matchAll(/rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/gi)) {
     const r = Number(m[1]), g = Number(m[2]), b = Number(m[3]);
+    if ((r === 255 && g === 122 && b === 69) || (r === 229 && g === 169 && b === 59)) {
+      hits.push(`${fileLabel}: banned rgba ${m[0]})`);
+      continue;
+    }
     if (isOrangeRgb(r, g, b)) {
       hits.push(`${fileLabel}: ${m[0]})`);
     }
   }
-  // 3. Check CSS named orange/amber/gold colors
   if (fileLabel.endsWith(".css")) {
     const cleanCss = text.replace(/\/\*[\s\S]*?\*\//g, "");
     for (const m of cleanCss.matchAll(/:\s*[^;]*\b(orange|darkorange|orangered|coral|tomato|amber|gold)\b/gi)) {
@@ -119,111 +138,134 @@ function assertHtmlBalanced(html) {
   }
 }
 
-function buildArtifacts() {
-  const cssFiles = listFilesSorted(path.join(SRC_DIR, "css"), ".css");
-  const dataFiles = listFilesSorted(path.join(SRC_DIR, "data"), ".js");
-  const jsFiles = listFilesSorted(path.join(SRC_DIR, "js"), ".js");
-  const htmlSrcPath = path.join(SRC_DIR, "index.html");
+const stripJs = (txt) => txt
+  .split("\n")
+  .map((l) => l.trim())
+  .filter((l) => l && !l.startsWith("//"))
+  .join("\n") + "\n";
 
-  if (!fs.existsSync(htmlSrcPath)) throw new Error("Missing src/v178/index.html");
-  if (!cssFiles.length) throw new Error("No CSS source files in src/v178/css/");
-  if (!jsFiles.length) throw new Error("No JS source files in src/v178/js/");
+const stripCss = (txt) => txt
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .split("\n")
+  .map((l) => l.trim())
+  .filter(Boolean)
+  .join("\n") + "\n";
 
-  // Check every modular JS file individually first
-  for (const jf of [...dataFiles, ...jsFiles]) {
-    nodeCheck(jf);
+const minifyHtml = (txt) => txt
+  .replace(/<!--[\s\S]*?-->/g, "")
+  .split("\n")
+  .map((l) => l.trim())
+  .filter(Boolean)
+  .join("\n") + "\n";
+
+function buildOutputs() {
+  const outputs = new Map();
+  for (const rel of walkFiles(WEB_DIR)) {
+    const relPath = path.relative(WEB_DIR, rel);
+    if (relPath.startsWith("scripts" + path.sep)) continue;
+    if (relPath === "scripts") continue;
+    const raw = fs.readFileSync(rel);
+    if (rel.endsWith(".js")) {
+      nodeCheck(rel);
+      outputs.set(relPath, stripJs(raw.toString("utf8")));
+    } else if (rel.endsWith(".css")) {
+      outputs.set(relPath, stripCss(raw.toString("utf8")));
+    } else if (rel.endsWith(".html")) {
+      outputs.set(relPath, minifyHtml(raw.toString("utf8")));
+    } else {
+      outputs.set(relPath, raw);
+    }
   }
-
-  const compactCss = (txt) => txt
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .join("\n");
-
-  const compactJs = (txt) => txt
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith("//"))
-    .join("\n");
-
-  const cssOut = cssFiles
-    .map((f) => compactCss(fs.readFileSync(f, "utf8")))
-    .join("\n") + "\n";
-
-  const jsParts = [...dataFiles, ...jsFiles].map((f) => compactJs(fs.readFileSync(f, "utf8")));
-  const jsOut = `/* BitAnime Pro v${EXPECTED_VERSION} (Build ${EXPECTED_BUILD}) */\n(function(){\n"use strict";\n${jsParts.join("\n")}\n})();\n`;
-
-  const htmlOut = fs.readFileSync(htmlSrcPath, "utf8");
-
-  return {
-    "index.html": htmlOut,
-    "app.css": cssOut,
-    "app.bundle.js": jsOut,
-    counts: { css: cssFiles.length, data: dataFiles.length, js: jsFiles.length }
-  };
+  return outputs;
 }
 
 function main() {
-  const built = buildArtifacts();
-
-  if (VERIFY_ONLY) {
-    for (const name of ["index.html", "app.css", "app.bundle.js"]) {
-      const target = path.join(PUB_DIR, name);
-      if (!fs.existsSync(target)) {
-        throw new Error(`Missing built asset: ${path.relative(ROOT, target)}`);
-      }
-      const existing = fs.readFileSync(target, "utf8");
-      if (existing !== built[name]) {
-        throw new Error(`Out-of-date built asset: ${path.relative(ROOT, target)} — run node tools/build-v178.mjs`);
-      }
-    }
-  } else {
-    fs.mkdirSync(PUB_DIR, { recursive: true });
-    for (const name of ["index.html", "app.css", "app.bundle.js"]) {
-      fs.writeFileSync(path.join(PUB_DIR, name), built[name], "utf8");
+  for (const f of EXPECTED_FILES) {
+    if (!fs.existsSync(path.join(WEB_DIR, f))) {
+      throw new Error(`Missing required web file: ${f}`);
     }
   }
 
-  // Gate 1: node --check on final bundle
-  const bundlePath = path.join(PUB_DIR, "app.bundle.js");
-  nodeCheck(bundlePath);
+  const outputs = buildOutputs();
 
-  // Gate 2: CSS brace balance & HTML tag balance
-  const cssText = built["app.css"];
+  if (VERIFY_ONLY) {
+    for (const [rel, content] of outputs) {
+      const target = path.join(PUB_DIR, rel);
+      if (!fs.existsSync(target)) {
+        throw new Error(`Missing built asset: ${path.relative(ROOT, target)}`);
+      }
+      const existing = fs.readFileSync(target);
+      const expected = Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8");
+      if (!existing.equals(expected)) {
+        throw new Error(`Out-of-date built asset: ${path.relative(ROOT, target)} — run node web/scripts/build-web.mjs`);
+      }
+    }
+    const pubFiles = walkFiles(PUB_DIR);
+    for (const fp of pubFiles) {
+      const rel = path.relative(PUB_DIR, fp);
+      if (rel === "app.bundle.js" || rel === "app.css") {
+        throw new Error(`Stale bundled asset must be removed from assets/public/: ${rel}`);
+      }
+      if (!outputs.has(rel) && !rel.startsWith("icons" + path.sep) && rel !== "icon.png" && rel !== "posters" + path.sep + ".gitkeep" && !rel.startsWith("posters" + path.sep)) {
+        throw new Error(`Unexpected extra file in assets/public/: ${rel}`);
+      }
+    }
+  } else {
+    for (const [rel, content] of outputs) {
+      const target = path.join(PUB_DIR, rel);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+    }
+    for (const stale of ["app.bundle.js", "app.css"]) {
+      const sp = path.join(PUB_DIR, stale);
+      if (fs.existsSync(sp)) fs.unlinkSync(sp);
+    }
+  }
+
+  const combined = [...outputs.entries()]
+    .filter(([rel]) => /\.(html|css|js|json)$/i.test(rel))
+    .map(([, c]) => (Buffer.isBuffer(c) ? c.toString("utf8") : c))
+    .join("\n");
+
+  for (const [rel, content] of outputs) {
+    if (rel.endsWith(".js")) {
+      nodeCheck(path.join(VERIFY_ONLY ? PUB_DIR : PUB_DIR, rel));
+    }
+  }
+
+  const cssText = [...outputs.entries()]
+    .filter(([rel]) => rel.endsWith(".css"))
+    .map(([, c]) => c)
+    .join("\n");
   const openBraces = (cssText.match(/\{/g) || []).length;
   const closeBraces = (cssText.match(/\}/g) || []).length;
   if (openBraces !== closeBraces) {
     throw new Error(`Unbalanced CSS braces: {=${openBraces} vs }=${closeBraces}`);
   }
-  assertHtmlBalanced(built["index.html"]);
+  const htmlOut = outputs.get("index.html") || "";
+  assertHtmlBalanced(htmlOut);
 
-  // Gate 3: Zero literal closing style/script tags inside CSS or JS
   const closeStyleRe = new RegExp("<" + "/style", "i");
   const closeScriptRe = new RegExp("<" + "/script", "i");
-  for (const [label, body] of [["app.css", cssText], ["app.bundle.js", built["app.bundle.js"]]]) {
+  for (const [rel, content] of outputs) {
+    if (!/\.(css|js)$/i.test(rel)) continue;
+    const body = Buffer.isBuffer(content) ? content.toString("utf8") : content;
     if (closeStyleRe.test(body) || closeScriptRe.test(body)) {
-      throw new Error(`Forbidden literal closing style/script tag inside ${label}`);
+      throw new Error(`Forbidden literal closing style/script tag inside ${rel}`);
     }
   }
 
-  // Gate 4: Zero backdrop-filter and zero setInterval
-  const bfRe = /backdrop-filter\s*:/i;
-  if (bfRe.test(cssText) || bfRe.test(built["app.bundle.js"])) {
+  if (/backdrop-filter\s*:/i.test(combined)) {
     throw new Error("Forbidden backdrop-filter declaration detected");
   }
-  if (/\bsetInterval\s*\(/.test(built["app.bundle.js"])) {
-    throw new Error("Forbidden polling setInterval() detected in app.bundle.js");
+  if (/\bsetInterval\s*\(/.test(combined)) {
+    throw new Error("Forbidden polling setInterval() detected");
   }
 
-  // Gate 5: Zero orange across src/v178, assets/public, and Java wrapper
   const orangeHits = [];
-  for (const fp of walkFiles(SRC_DIR)) {
-    orangeHits.push(...findOrangeViolations(fs.readFileSync(fp, "utf8"), path.relative(ROOT, fp)));
-  }
-  for (const fp of walkFiles(PUB_DIR)) {
-    if (/\.(html|css|js|svg|json)$/i.test(fp)) {
-      orangeHits.push(...findOrangeViolations(fs.readFileSync(fp, "utf8"), path.relative(ROOT, fp)));
+  for (const [rel, content] of outputs) {
+    if (/\.(html|css|js|svg|json)$/i.test(rel)) {
+      orangeHits.push(...findOrangeViolations(Buffer.isBuffer(content) ? content.toString("utf8") : content, rel));
     }
   }
   const KNOWN_ORANGE_JAVA = /#(?:[0-9a-f]{2})?(?:ff7a45|ff7a18|f59e0b|e5a93b|f5b935|eab308|fb923c|f97316|ea580c|d97706|ffa500|ff6b00|ff5500|ff8c00|ff9800|ffb300|ffc107)\b/gi;
@@ -237,39 +279,42 @@ function main() {
     throw new Error(`Orange color violations:\n  ${orangeHits.join("\n  ")}`);
   }
 
-  // Gate 6: Zero banned strings / placeholders & zero hardcoded API keys
   const BANNED_STRINGS = [
     "Browse by Genre",
     "Quick Collections & Jump To",
     "Your BitAnime Vault",
     "No new episodes",
+    "Could not load live episodes",
+    "Coming Soon",
+    "Loading\u2026",
+    "Syncing\u2026",
     "Official Studio",
     "Series Director",
-    "Fetching poster..."
+    "Fetching poster...",
+    "Failed to fetch"
   ];
-  const combinedPublic = `${built["index.html"]}\n${cssText}\n${built["app.bundle.js"]}`;
   for (const bad of BANNED_STRINGS) {
-    if (combinedPublic.toLowerCase().includes(bad.toLowerCase())) {
+    if (combined.toLowerCase().includes(bad.toLowerCase())) {
       throw new Error(`Banned/placeholder string found in build: "${bad}"`);
     }
   }
-  if (/\b(?:AIza[0-9A-Za-z\-_]{30,}|ghp_[0-9A-Za-z]{20,}|sk-[0-9A-Za-z]{20,})\b/.test(combinedPublic)) {
+  if (/\b(?:AIza[0-9A-Za-z\-_]{30,}|ghp_[0-9A-Za-z]{20,}|sk-[0-9A-Za-z]{20,})\b/.test(combined)) {
     throw new Error("Hardcoded API key or token detected!");
   }
 
-  // Gate 7: Version alignment across Gradle + HTML + JS
   const gradleTxt = fs.readFileSync(GRADLE_FILE, "utf8");
   if (!gradleTxt.includes(`versionCode ${EXPECTED_BUILD}`) || !gradleTxt.includes(`versionName "${EXPECTED_VERSION}"`)) {
     throw new Error(`build.gradle must declare versionCode ${EXPECTED_BUILD} and versionName "${EXPECTED_VERSION}"`);
   }
-  if (!built["index.html"].includes(`v${EXPECTED_VERSION}`) || !built["index.html"].includes(EXPECTED_BUILD)) {
+  if (!htmlOut.includes(`v${EXPECTED_VERSION}`) || !htmlOut.includes(EXPECTED_BUILD)) {
     throw new Error("index.html missing v178.0 / 260 version strings");
   }
-  if (!built["app.bundle.js"].includes(`"${EXPECTED_VERSION}"`) || !built["app.bundle.js"].includes(EXPECTED_BUILD)) {
-    throw new Error("app.bundle.js missing 178.0 / 260 version metadata");
+
+  const indexBytes = Buffer.byteLength(htmlOut, "utf8");
+  if (indexBytes > MAX_INDEX_HTML_BYTES) {
+    throw new Error(`index.html shell too large: ${indexBytes} B > ${MAX_INDEX_HTML_BYTES} B`);
   }
 
-  // Gate 8: Strict assets/public/ <= 450 KB performance budget
   const pubFiles = walkFiles(PUB_DIR);
   let totalBytes = 0;
   const breakdown = [];
@@ -283,7 +328,7 @@ function main() {
   }
 
   console.log(`BitAnime Pro v${EXPECTED_VERSION} (Build ${EXPECTED_BUILD}) ${VERIFY_ONLY ? "VERIFY" : "BUILD"} PASS!`);
-  console.log(`Modules: ${built.counts.css} CSS, ${built.counts.data} data, ${built.counts.js} JS | CSS braces: ${openBraces}/${closeBraces}`);
+  console.log(`Files: ${outputs.size} copied | index.html: ${indexBytes} B / ${MAX_INDEX_HTML_BYTES} B | CSS braces: ${openBraces}/${closeBraces}`);
   console.log(`assets/public/ total: ${(totalBytes / 1024).toFixed(2)} KB / 450.00 KB (${totalBytes} bytes)`);
   console.log(breakdown.join("\n"));
 }

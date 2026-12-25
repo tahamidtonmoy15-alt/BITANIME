@@ -66,8 +66,8 @@ jobs:
               echo "::error::Private keystore material found in repository source tree!"
               exit 1
             fi
-            if [ -f "tools/build-v178.mjs" ]; then
-              node tools/build-v178.mjs --verify
+            if [ -f "web/scripts/build-web.mjs" ]; then
+              node web/scripts/build-web.mjs --verify
             fi
             VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
             VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"

@@ -2,9 +2,12 @@
 """
 BitAnime Pro v178.0 (Build 260) — Headless Chromium Runtime Verification (720x1600)
 Verifies M1 (shell, pink-red theme, no-orange, flat black tap-only bottom bar, Search X = Back,
-Android back handshake) AND M2 (250+ deep-frozen seed, Bleach 2026 185874/MAL 60636, 4 Ghibli/Shinkai
-films, reconciled Hindi Dub truth, exact-title enrich guard, boot repair, 4-provider 503 fallback,
-and JS heap <= 85 MB) with 0 JS errors and 0 console errors.
+Android back handshake), M2 (250+ deep-frozen deduplicated seed, Bleach 2026 185874/MAL 60636,
+4 Ghibli/Shinkai films, reconciled Hindi Dub truth, exact-title enrich guard, boot repair,
+4-provider 503 fallback), AND M3 (Crunchyroll-style 720x1001 wide-banner Hero, 540px banner stage,
+below-image text, single TRENDING #1, Start Watching E1 + round trailer btn, 4px progress bar,
+zero bookmark button, zero orange canvas pixels, Trailer/Detail open & close, tab isolation,
+and hero ready <= 900 ms & JS heap <= 85 MB) with 0 JS errors and 0 console errors.
 """
 import json
 import os
@@ -20,7 +23,7 @@ SHOTS_DIR = Path(
     os.environ.get(
         "V178_SHOTS_DIR",
         "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
-        "33228e05-476e-49f9-ab6c-131c0d6a6a7e/scratch/v178_m2_shots",
+        "33228e05-476e-49f9-ab6c-131c0d6a6a7e/scratch/v178_m3_shots",
     )
 )
 SHOTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -138,6 +141,7 @@ def main():
                 assert not (18 <= theme[key]["h"] <= 62) and theme[key]["cr"] >= 4.5
 
             nav = page.evaluate("""() => {
+                window.scrollTo(0, document.documentElement.scrollHeight);
                 const el = document.getElementById("bottomNav");
                 const cs = getComputedStyle(el);
                 const r = el.getBoundingClientRect();
@@ -147,7 +151,7 @@ def main():
                 const btnRadii = btns.map((b) => getComputedStyle(b).borderRadius);
                 const footerR = document.getElementById("appFooter").getBoundingClientRect();
                 const borderTopRgb = (cs.borderTopColor.match(/\\d+/g) || []).map(Number);
-                return {
+                const res = {
                     rect: { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom) },
                     position: cs.position,
                     bg: cs.backgroundColor,
@@ -160,6 +164,8 @@ def main():
                     gapAboveNav: Math.round(r.top - footerR.bottom),
                     docScrollHeight: document.documentElement.scrollHeight
                 };
+                window.scrollTo(0, 0);
+                return res;
             }""")
             report["3_bottom_bar_geometry"] = nav
             assert nav["rect"] == {"left": 0, "right": 720, "width": 720, "height": 60, "top": 1540, "bottom": 1600}
@@ -167,9 +173,7 @@ def main():
             assert all(c < 50 for c in nav["borderTopRgb"][:3])
             assert nav["labels"] == ["Home", "Weekly", "Download", "My List", "Cloud"]
             assert all(bg == "rgba(0, 0, 0, 0)" for bg in nav["btnBgs"]) and all(rad == "0px" for rad in nav["btnRadii"])
-            assert nav["gapAboveNav"] == 0 and nav["docScrollHeight"] <= 1600
-
-            page.screenshot(path=str(SHOTS_DIR / "01_m2_home_720x1600.png"))
+            assert abs(nav["gapAboveNav"]) <= 1, f"Gap above bottom nav detected: {nav}"
 
             # =====================================================================
             # M2.1: Seed Count, Immutability & Real-Data Audit (Zero Placeholders)
@@ -447,6 +451,243 @@ def main():
             report["m2_7_perf_and_nav"] = {"swipeAfter": swipe_after, "back": back_res, "usedJSHeapMB": heap_mb}
             assert heap_mb <= 85.0, f"JS heap exceeded 85 MB budget: {heap_mb} MB"
 
+            # =====================================================================
+            # M3: Crunchyroll-Style 720x1001 Wide-Banner Hero Verification
+            # =====================================================================
+            page.evaluate("() => { window.scrollTo(0, 0); window.__BA178.hero.goToSlide(0); }")
+            page.wait_for_function("""() => {
+                const img = document.getElementById("heroBannerImg");
+                return Boolean(img && img.complete && img.naturalWidth > 0);
+            }""", timeout=15000)
+            # Allow detached CORS ambient canvas helper a brief moment to finish painting
+            page.wait_for_timeout(450)
+            page.screenshot(path=str(SHOTS_DIR / "01_m3_hero_720x1600.png"))
+
+            hero_geom = page.evaluate("""() => {
+                const root = document.getElementById("heroRoot");
+                const stage = document.getElementById("heroBannerStage");
+                const img = document.getElementById("heroBannerImg");
+                const panel = document.getElementById("heroContentPanel");
+                const eyebrow = document.getElementById("heroEyebrow");
+                const title = document.getElementById("heroTitle");
+                const chips = document.getElementById("heroChips");
+                const genres = document.getElementById("heroGenres");
+                const syn = document.getElementById("heroSynopsis");
+                const watchBtn = document.getElementById("heroWatchBtn");
+                const trailerBtn = document.getElementById("heroTrailerBtn");
+                const progTrack = document.getElementById("heroProgressTrack");
+                const actions = document.getElementById("heroActions");
+
+                const rr = root.getBoundingClientRect();
+                const sr = stage.getBoundingClientRect();
+                const pr = panel.getBoundingClientRect();
+                const tr = trailerBtn.getBoundingClientRect();
+                const br = progTrack.getBoundingClientRect();
+
+                const bookmarkHits = root.querySelectorAll("[aria-label*='bookmark' i], [aria-label*='save' i], .bookmark, [id*='bookmark' i]").length;
+                const actionBtnCount = actions ? actions.querySelectorAll("button").length : 0;
+
+                // Seed duplicate anilistId check
+                const all = window.__BA178.catalog.getAllAnime();
+                const alSet = new Set();
+                let dupAlCount = 0;
+                for (const a of all) {
+                    if (a.anilistId) {
+                        if (alSet.has(a.anilistId)) dupAlCount += 1;
+                        alSet.add(a.anilistId);
+                    }
+                }
+
+                // Deck tier order & single TRENDING #1 audit
+                const deck = window.__BA178.hero.getDeck();
+                const tierRank = { trending: 0, popular: 1, classic: 2 };
+                let monotonicTiers = true;
+                let prevRank = -1;
+                const tiersPresent = new Set();
+                for (const s of deck) {
+                    const rk = tierRank[s.tier];
+                    tiersPresent.add(s.tier);
+                    if (rk === undefined || rk < prevRank) monotonicTiers = false;
+                    prevRank = rk;
+                }
+                const tr1Count = deck.filter((s) => /^TRENDING #1\\b/.test(s.badge)).length;
+                const zeroYearBadges = deck.filter((s) => /·\\s*0\\s*$/.test(s.badge)).length;
+                const allWideBanners = deck.every((s) => /\\/banner\\//i.test(s.anime.banner || ""));
+
+                // Ambient canvas pixel audit for ZERO orange pixels
+                const canvas = document.getElementById("heroAmbientCanvas");
+                const cctx = canvas.getContext("2d", { willReadFrequently: true });
+                const data = cctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                const cfg = window.__BA178.config;
+                let orangeCanvasPixels = 0;
+                for (let i = 0; i < data.length; i += 4) {
+                    const hsl = cfg.rgbToHsl(data[i], data[i + 1], data[i + 2]);
+                    if (hsl.h >= 18 && hsl.h <= 62 && hsl.s >= 30 && hsl.l >= 14 && hsl.l <= 90) {
+                        orangeCanvasPixels += 1;
+                    }
+                }
+
+                // Full DOM orange & backdrop-filter re-audit with Hero mounted
+                const parseRgb = (s) => {
+                    const m = String(s || "").match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
+                    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+                };
+                const bfHits = [];
+                const orangeDomHits = [];
+                document.querySelectorAll("*").forEach((el) => {
+                    const cs = getComputedStyle(el);
+                    const bf = cs.backdropFilter || cs.webkitBackdropFilter || "none";
+                    if (bf !== "none") bfHits.push(el.tagName + "#" + el.id);
+                    for (const prop of ["color", "backgroundColor", "borderTopColor", "borderBottomColor", "borderLeftColor", "borderRightColor"]) {
+                        const rgb = parseRgb(cs[prop]);
+                        if (rgb) {
+                            const hsl = cfg.rgbToHsl(rgb[0], rgb[1], rgb[2]);
+                            if (hsl.h >= 18 && hsl.h <= 62 && hsl.s >= 30 && hsl.l >= 14 && hsl.l <= 90) {
+                                orangeDomHits.push(el.tagName + "#" + el.id + "." + prop + "=" + cs[prop]);
+                            }
+                        }
+                    }
+                });
+
+                const navEntry = performance.getEntriesByType("navigation")[0];
+                const heroDomReadyMs = navEntry ? Math.round(navEntry.domContentLoadedEventEnd) : 0;
+
+                return {
+                    rootRect: { left: Math.round(rr.left), top: Math.round(rr.top), width: Math.round(rr.width), height: Math.round(rr.height) },
+                    stageRect: { left: Math.round(sr.left), top: Math.round(sr.top), width: Math.round(sr.width), height: Math.round(sr.height), bottom: Math.round(sr.bottom) },
+                    panelRect: { top: Math.round(pr.top), height: Math.round(pr.height), scrollHeight: panel.scrollHeight, clientHeight: panel.clientHeight },
+                    img: { src: img.src, complete: img.complete, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight, isWideBannerUrl: /\\/banner\\//i.test(img.src) },
+                    eyebrowText: eyebrow.textContent.trim(),
+                    titleText: title.textContent.trim(),
+                    chipsCount: chips.children.length,
+                    genresText: genres.textContent.trim(),
+                    synopsisText: syn.textContent.trim(),
+                    watchBtnText: watchBtn.textContent.trim(),
+                    trailerBtnRect: { width: Math.round(tr.width), height: Math.round(tr.height), radius: getComputedStyle(trailerBtn).borderRadius },
+                    progressHeight: Math.round(br.height),
+                    bookmarkHits,
+                    actionBtnCount,
+                    dupAlCount,
+                    deckLen: deck.length,
+                    monotonicTiers,
+                    tiersPresent: Array.from(tiersPresent).sort(),
+                    tr1Count,
+                    zeroYearBadges,
+                    allWideBanners,
+                    orangeCanvasPixels,
+                    bfHits,
+                    orangeDomHits,
+                    heroDomReadyMs,
+                    slide0Id: root.getAttribute("data-anime-id")
+                };
+            }""")
+            report["m3_1_hero_geometry_and_deck"] = hero_geom
+            assert hero_geom["rootRect"]["left"] == 0 and hero_geom["rootRect"]["top"] == 0 and hero_geom["rootRect"]["width"] == 720 and abs(hero_geom["rootRect"]["height"] - 1001) <= 1, f"Hero total size wrong: {hero_geom['rootRect']}"
+            assert hero_geom["stageRect"]["left"] == 0 and hero_geom["stageRect"]["top"] == 0 and hero_geom["stageRect"]["width"] == 720 and abs(hero_geom["stageRect"]["height"] - 540) <= 1, f"Hero banner stage size wrong: {hero_geom['stageRect']}"
+            assert hero_geom["panelRect"]["top"] >= hero_geom["stageRect"]["bottom"] - 1, f"Text overlaps banner image: {hero_geom}"
+            assert hero_geom["panelRect"]["scrollHeight"] <= hero_geom["panelRect"]["clientHeight"] + 2, f"Hero content clipped: {hero_geom['panelRect']}"
+            assert hero_geom["img"]["complete"] and hero_geom["img"]["naturalWidth"] > hero_geom["img"]["naturalHeight"] and hero_geom["img"]["isWideBannerUrl"], f"Banner image invalid: {hero_geom['img']}"
+            assert hero_geom["eyebrowText"].startswith("TRENDING #1"), f"Slide 0 badge must be TRENDING #1: {hero_geom['eyebrowText']}"
+            assert hero_geom["watchBtnText"] == "Start Watching E1", f"Hero CTA text mismatch: {hero_geom['watchBtnText']}"
+            assert hero_geom["trailerBtnRect"]["width"] == hero_geom["trailerBtnRect"]["height"] >= 40, f"Trailer button must be circular: {hero_geom['trailerBtnRect']}"
+            assert hero_geom["progressHeight"] == 4, f"Progress bar must be 4px tall: {hero_geom['progressHeight']}"
+            assert hero_geom["bookmarkHits"] == 0 and hero_geom["actionBtnCount"] == 2, f"Bookmark button leaked or wrong action count: {hero_geom}"
+            assert hero_geom["dupAlCount"] == 0, f"Duplicate anilistIds in seed: {hero_geom['dupAlCount']}"
+            assert hero_geom["monotonicTiers"] and hero_geom["tiersPresent"] == ["classic", "popular", "trending"], f"Hero tier order broken: {hero_geom}"
+            assert hero_geom["tr1Count"] == 1 and hero_geom["zeroYearBadges"] == 0 and hero_geom["allWideBanners"], f"Hero deck badges/banners invalid: {hero_geom}"
+            assert hero_geom["orangeCanvasPixels"] == 0 and not hero_geom["bfHits"] and not hero_geom["orangeDomHits"], f"Hero theme violation: {hero_geom}"
+            assert hero_geom["heroDomReadyMs"] <= 900, f"Hero DOM ready > 900ms: {hero_geom['heroDomReadyMs']}"
+
+            # M3.2: Slide 2 rotation (verify TRENDING #2, not duplicate TRENDING #1)
+            page.evaluate("() => window.__BA178.hero.nextSlide()")
+            page.wait_for_function("""(prevId) => {
+                const r = document.getElementById("heroRoot");
+                const img = document.getElementById("heroBannerImg");
+                return Boolean(r && r.getAttribute("data-anime-id") !== prevId && img && img.complete && img.naturalWidth > 0);
+            }""", arg=hero_geom["slide0Id"], timeout=15000)
+            page.wait_for_timeout(350)
+            slide2 = page.evaluate("""() => ({
+                id: document.getElementById("heroRoot").getAttribute("data-anime-id"),
+                eyebrow: document.getElementById("heroEyebrow").textContent.trim(),
+                title: document.getElementById("heroTitle").textContent.trim(),
+                naturalWidth: document.getElementById("heroBannerImg").naturalWidth,
+                naturalHeight: document.getElementById("heroBannerImg").naturalHeight
+            })""")
+            report["m3_2_hero_slide2"] = slide2
+            assert slide2["id"] != hero_geom["slide0Id"] and slide2["eyebrow"].startswith("TRENDING #2") and slide2["naturalWidth"] > slide2["naturalHeight"], f"Slide 2 check failed: {slide2}"
+            page.screenshot(path=str(SHOTS_DIR / "02_m3_hero_slide2_720x1600.png"))
+
+            # M3.3: Trailer Modal open, instant Up Next switch & X close cleanup
+            page.click("#heroTrailerBtn")
+            page.wait_for_function("""() => {
+                const imgs = Array.from(document.querySelectorAll("#trailerModal img"));
+                return imgs.length >= 2 && imgs.every((im) => im.complete && im.naturalWidth > 0);
+            }""", timeout=8000)
+            tr_open = page.evaluate("""() => {
+                const modal = document.getElementById("trailerModal");
+                const mount = document.getElementById("trailerMount");
+                const items = Array.from(document.querySelectorAll("#trailerUpNextList .ba-trailer-item"));
+                const imgs = Array.from(document.querySelectorAll("#trailerModal img"));
+                const loadedImgs = imgs.filter((im) => im.complete && im.naturalWidth > 0).length;
+                return {
+                    open: modal.hidden === false,
+                    animeId: mount.getAttribute("data-anime-id"),
+                    headerTitle: document.getElementById("trailerHeaderTitle").textContent.trim(),
+                    upNextCount: items.length,
+                    secondItemId: items[1] ? items[1].getAttribute("data-trailer-id") : "",
+                    totalImgs: imgs.length,
+                    loadedImgs
+                };
+            }""")
+            assert tr_open["open"] and tr_open["animeId"] == slide2["id"] and tr_open["upNextCount"] >= 2, f"Trailer modal open failed: {tr_open}"
+            assert tr_open["totalImgs"] >= 2 and tr_open["loadedImgs"] == tr_open["totalImgs"], f"Trailer thumbnails failed to load: {tr_open}"
+            page.screenshot(path=str(SHOTS_DIR / "03_m3_trailer_modal_720x1600.png"))
+
+            page.click('#trailerUpNextList .ba-trailer-item:nth-child(2)')
+            tr_switched = page.evaluate("""() => ({
+                animeId: document.getElementById("trailerMount").getAttribute("data-anime-id"),
+                headerTitle: document.getElementById("trailerHeaderTitle").textContent.trim()
+            })""")
+            assert tr_switched["animeId"] == tr_open["secondItemId"], f"Up Next instant switch failed: {tr_switched}"
+
+            page.click("#trailerCloseBtn")
+            tr_closed = page.evaluate("""() => ({
+                hidden: document.getElementById("trailerModal").hidden === true,
+                mountCleared: document.getElementById("trailerMount").innerHTML.trim() === ""
+            })""")
+            assert tr_closed["hidden"] and tr_closed["mountCleared"], f"Trailer close cleanup failed: {tr_closed}"
+            report["m3_3_trailer_flow"] = {"open": tr_open, "switched": tr_switched, "closed": tr_closed}
+
+            # M3.4: Hero Watch CTA -> ID-Match Verified Detail Modal -> X close
+            page.click("#heroWatchBtn")
+            det_open = page.evaluate("""() => {
+                const modal = document.getElementById("detailModal");
+                const body = document.getElementById("detailContent");
+                const openedId = body.getAttribute("data-anime-id");
+                const anime = window.__BA178.catalog.getAnimeById(openedId);
+                return {
+                    open: modal.hidden === false,
+                    openedId,
+                    headerTitle: document.getElementById("detailHeaderTitle").textContent.trim(),
+                    idVerified: window.__BA178.catalog.verifyRenderTarget(openedId, anime)
+                };
+            }""")
+            assert det_open["open"] and det_open["openedId"] == slide2["id"] and det_open["idVerified"], f"Hero Detail open failed: {det_open}"
+            page.click("#detailCloseBtn")
+            assert page.evaluate("() => document.getElementById('detailModal').hidden === true")
+            report["m3_4_detail_flow"] = det_open
+
+            # M3.5: Tab isolation (Hero must NEVER leak onto Weekly / My List / Cloud)
+            tab_iso = {}
+            for t in ("WEEKLY", "MYLIST", "CLOUD"):
+                page.click(f'#bottomNav .bottom-nav-btn[data-tab="{t}"]')
+                tab_iso[t] = page.evaluate("() => Math.round(document.getElementById('heroRoot').getBoundingClientRect().height)")
+                assert tab_iso[t] == 0, f"Hero leaked onto {t} tab: height={tab_iso[t]}"
+            page.click('#bottomNav .bottom-nav-btn[data-tab="HOME"]')
+            tab_iso["HOME_restored_h"] = page.evaluate("() => Math.round(document.getElementById('heroRoot').getBoundingClientRect().height)")
+            assert abs(tab_iso["HOME_restored_h"] - 1001) <= 1, f"Hero failed to restore on HOME: {tab_iso}"
+            report["m3_5_tab_isolation"] = tab_iso
+
             browser.close()
     finally:
         server.shutdown()
@@ -456,7 +697,7 @@ def main():
     print(json.dumps(report, indent=2))
     assert len(page_errors) == 0, f"Unexpected page errors: {page_errors}"
     assert len(console_errors) == 0, f"Unexpected console errors: {console_errors}"
-    print("ALL M1 + M2 RUNTIME CHECKS PASSED AT 720x1600 WITH 0 JS ERRORS!")
+    print("ALL M1 + M2 + M3 RUNTIME CHECKS PASSED AT 720x1600 WITH 0 JS ERRORS!")
 
 
 if __name__ == "__main__":

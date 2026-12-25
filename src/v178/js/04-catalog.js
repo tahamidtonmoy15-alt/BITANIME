@@ -198,6 +198,7 @@
       const poster = expandUrl(r.p, pfx);
       const banner = expandUrl(r.b, pfx);
       const anilistId = Number(r.a || 0);
+      if (anilistId && SEED_BY_ANILIST.has(anilistId)) continue;
       let malId = Number(r.m || 0);
       if (anilistId === BLEACH_2026_ANILIST_ID) malId = BLEACH_2026_MAL_ID;
       else if (malId === FORBIDDEN_BLEACH_MAL_ID) malId = 0;
@@ -596,10 +597,18 @@
   }
 
   function getHeroPool() {
-    const withWideBanner = SEED_LIST.filter((s) => s.banner && /\/banner\//i.test(s.banner));
-    const trending = withWideBanner.filter((s) => s.year >= 2024 || s.trending >= 60);
-    const popular = withWideBanner.filter((s) => !trending.includes(s) && (s.popularity >= 250000 || s.score >= 8.4));
-    const classic = withWideBanner.filter((s) => !trending.includes(s) && !popular.includes(s));
+    const withWideBanner = SEED_LIST.filter(
+      (s) => s.banner && /\/banner\//i.test(s.banner) && s.status !== "NOT_YET_RELEASED" && s.year <= 2026
+    );
+    const trending = withWideBanner.filter(
+      (s) => s.year >= 2024 && s.popularity >= 100000 && s.score >= 7.5 && s.format !== "MOVIE"
+    );
+    const trendingIds = new Set(trending.map((s) => s.id));
+    const popular = withWideBanner.filter(
+      (s) => !trendingIds.has(s.id) && (s.popularity >= 220000 || s.score >= 8.3 || s.trending >= 50)
+    );
+    const popularIds = new Set(popular.map((s) => s.id));
+    const classic = withWideBanner.filter((s) => !trendingIds.has(s.id) && !popularIds.has(s.id));
     return {
       trending: trending.map((s) => getAnimeById(s.id)),
       popular: popular.map((s) => getAnimeById(s.id)),
@@ -609,8 +618,8 @@
 
   function getTrailersPool() {
     return SEED_LIST
-      .filter((s) => Boolean(s.trailerYtId))
-      .sort((a, b) => (b.year - a.year) || (b.trending - a.trending) || (b.popularity - a.popularity))
+      .filter((s) => Boolean(s.trailerYtId) && s.status !== "NOT_YET_RELEASED" && s.year <= 2026)
+      .sort((a, b) => ((b.year >= 2024 ? 1 : 0) - (a.year >= 2024 ? 1 : 0)) || (b.popularity - a.popularity))
       .map((s) => getAnimeById(s.id));
   }
 

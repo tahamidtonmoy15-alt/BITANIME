@@ -7,6 +7,7 @@
     const repairStats = BA.catalog ? BA.catalog.init() : null;
     BA.bridge.installGlobalCallbacks();
     BA.router.bindNavigation();
+    if (BA.hero) BA.hero.init();
 
     // Reflect live M2 runtime metrics in shell indicators (real data only, zero placeholders)
     const schemaEl = document.getElementById("m1SchemaStatus");

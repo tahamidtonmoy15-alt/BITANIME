@@ -230,14 +230,11 @@
         }
       }
 
-      const badgeMyList = document.getElementById("badgeMyList");
-      if (badgeMyList) {
-        const listCount = BA.catalog.getAllAnime().filter((a) => Boolean(BA.catalog.getLibraryRecord(a.id).listStatus)).length;
-        if (listCount > 0) {
-          badgeMyList.textContent = String(listCount);
-          badgeMyList.hidden = false;
-        }
-      }
+      // Single source of truth: the badge is the grid's own count.
+      // BA.mylist.updateBadge() reads listItems() - the exact list the
+      // grid renders - so the badge can never drift from the posters
+      // shown (the old inline recount here was a second computation).
+      if (BA.mylist && typeof BA.mylist.updateBadge === "function") BA.mylist.updateBadge();
     }
 
     if (repairStats) BA.state.data.repairStats = repairStats;

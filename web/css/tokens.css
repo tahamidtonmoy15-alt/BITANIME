@@ -32,6 +32,14 @@
   --detail-accent-deep: #C2185B;
   --detail-accent-soft: #FF80AB;
   --detail-text: #FFFFFF;
+
+  /* Per-anime detail theme (Defect 1): set live on #detailModal by theme-engine.js,
+     reset on close. Defaults are the safe rose/dark values. */
+  --dt-bg-top: #000000;
+  --dt-surface: #0F1016;
+  --dt-accent: #FF4081;
+  --dt-tint: rgba(255, 64, 129, 0.10);
+  --dt-chip-border: #1F212C;
 }
 
 *,

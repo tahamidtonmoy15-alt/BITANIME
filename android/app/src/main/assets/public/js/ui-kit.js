@@ -229,6 +229,17 @@ const count = o.count ? '<span class="ba-sec-count">' + cfg.esc(String(o.count))
 const action = o.actionHtml || "";
 return '<div class="ba-sec-head"><h2 class="ba-sec-title">' + cfg.esc(title) + '</h2>' + count + action + '</div>';
 }
+function openDetail(animeId) {
+const id = String(animeId || "");
+if (!id) return false;
+if (BA.detail && typeof BA.detail.open === "function") {
+return BA.detail.open(id);
+}
+if (BA.hero && typeof BA.hero.openHeroDetail === "function") {
+return BA.hero.openHeroDetail(id);
+}
+return false;
+}
 BA.icons = ICONS;
-BA.ui = { icon, posterCard, skeletonCards, sectionHead };
+BA.ui = { icon, posterCard, skeletonCards, sectionHead, openDetail };
 })();

@@ -1,6 +1,7 @@
 (function initWeeklySync() {
   var BA = (window.__BA178 = window.__BA178 || {});
   var DHAKA_OFFSET_MS = 6 * 3600 * 1000;
+  var WEEK_KEY = "bitanime_weekly_sync_week_v178";
   var timer = 0;
   var lastSync = 0;
   var nextSyncAt = 0;
@@ -13,6 +14,25 @@
     if (add === 0) add = 7;
     var target = Date.UTC(dhaka.getUTCFullYear(), dhaka.getUTCMonth(), dhaka.getUTCDate() + add, 0, 0, 0) - DHAKA_OFFSET_MS;
     return Math.max(0, target - now);
+  }
+
+  function dhakaWeekKey(fromMs) {
+    var now = Number(fromMs || Date.now());
+    var dh = new Date(now + DHAKA_OFFSET_MS);
+    var sun = new Date(Date.UTC(dh.getUTCFullYear(), dh.getUTCMonth(), dh.getUTCDate() - dh.getUTCDay()));
+    return sun.getUTCFullYear() + "-" + String(sun.getUTCMonth() + 1).padStart(2, "0") + "-" + String(sun.getUTCDate()).padStart(2, "0");
+  }
+
+  function storedWeek() {
+    try { return localStorage.getItem(WEEK_KEY) || ""; } catch (_) { return ""; }
+  }
+
+  function storeWeek(k) {
+    try { localStorage.setItem(WEEK_KEY, k); } catch (_) {}
+  }
+
+  function maybeSyncNow() {
+    if (storedWeek() !== dhakaWeekKey(Date.now())) runSync();
   }
 
   function arm() {
@@ -34,6 +54,7 @@
         try { if (BA.api) await BA.api.enrichAnimeById(e.id); } catch (_) {}
       }
       lastSync = Date.now();
+      storeWeek(dhakaWeekKey(Date.now()));
       if (BA.state) BA.state.savePersistedState({ weeklyLastSync: lastSync });
     } catch (_) {}
     arm();
@@ -47,12 +68,20 @@
       if (p && Number(p.weeklyLastSync) > 0) lastSync = Number(p.weeklyLastSync);
     } catch (_) {}
     arm();
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) maybeSyncNow();
+      });
+    }
+    maybeSyncNow();
   }
 
   BA.weeklySync = {
     init: init,
     runSync: runSync,
     arm: arm,
+    getWeekKey: dhakaWeekKey,
+    checkWeek: maybeSyncNow,
     getLastSync: function () { return lastSync; },
     getNextSyncAt: function () { return nextSyncAt; },
     msUntilNextSync: function () { return Math.max(0, nextSyncAt - Date.now()); }

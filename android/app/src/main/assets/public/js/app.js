@@ -9,7 +9,7 @@ DOWNLOADS: "view-downloads",
 MYLIST: "view-mylist",
 CLOUD: "view-cloud"
 });
-const OVERLAY_ORDER = ["weeklyManageModal", "trailerModal", "settingsModal", "searchOverlay", "detailModal"];
+const OVERLAY_ORDER = ["cloudReassignModal", "weeklyManageModal", "trailerModal", "settingsModal", "searchOverlay", "detailModal"];
 function getEl(id) {
 return document.getElementById(id);
 }

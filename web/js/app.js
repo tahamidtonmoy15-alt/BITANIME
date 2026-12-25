@@ -142,21 +142,6 @@
       searchBackClose.addEventListener("click", () => closeOverlay("searchOverlay"));
     }
 
-    // Separate inline input clear button (only clears query text when non-empty)
-    const searchInput = getEl("searchInput");
-    const searchClear = getEl("searchClearTextBtn");
-    if (searchInput && searchClear) {
-      const syncClearBtn = () => {
-        searchClear.hidden = searchInput.value.length === 0;
-      };
-      searchInput.addEventListener("input", syncClearBtn);
-      searchClear.addEventListener("click", () => {
-        searchInput.value = "";
-        syncClearBtn();
-        searchInput.focus();
-      });
-    }
-
     const detailClose = getEl("detailCloseBtn");
     if (detailClose) detailClose.addEventListener("click", () => closeOverlay("detailModal"));
 

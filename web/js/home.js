@@ -9,7 +9,8 @@
 
   let mount = null;
   let inited = false;
-  let schedule = null;
+  let liveSchedule = null;
+  let localFallback = null;
   let epTab = "today";
   let trailerTab = "today";
   let seasonAudio = "all";
@@ -122,7 +123,7 @@
 
   function seasonalList(season, year) {
     let list = BA.catalog.getSeasonalAnime(season, year) || [];
-    if (list.length < 8) {
+    if (list.length < 12) {
       const extra = BA.catalog.getAllAnime().filter((a) => a.season === season && a.year !== year)
         .sort((a, b) => (b.year - a.year) || (b.popularity - a.popularity));
       list = dedup(list.concat(extra));
@@ -191,11 +192,9 @@
   }
 
   function epListFor(tab) {
-    if (!schedule) return [];
-    if (tab === "today") return schedule.today || [];
-    if (tab === "yesterday") return schedule.yesterday || [];
-    if (tab === "tomorrow") return schedule.tomorrow || [];
-    return schedule.all || [];
+    const live = (liveSchedule && liveSchedule[tab]) || [];
+    if (live.length) return live;
+    return (localFallback && localFallback[tab]) || [];
   }
 
   function renderEpisodes() {
@@ -207,42 +206,32 @@
     if (!body) return;
     const list = epListFor(epTab);
     body.innerHTML = list.length ? list.map(epCard).join("\n") : BA.ui.skeletonCards(6);
-    if (!list.length && schedule) {
-      const fb = BA.catalog.buildLocalScheduleFallback();
-      schedule = fb;
-      body.innerHTML = epListFor(epTab).map(epCard).join("\n");
-    }
   }
 
   function loadEpisodes() {
     try {
-      const res = BA.api.fetchLiveAiringSchedule();
-      if (res && typeof res.then === "function") {
-        res.then((r) => {
-          schedule = (r && r.schedule && ((r.schedule.today || []).length + (r.schedule.all || []).length > 0)) ? r.schedule : BA.catalog.buildLocalScheduleFallback();
-          renderEpisodes();
-        }).catch(() => {
-          schedule = BA.catalog.buildLocalScheduleFallback();
-          renderEpisodes();
-        });
-      } else {
-        schedule = BA.catalog.buildLocalScheduleFallback();
+      Promise.resolve(BA.api.fetchLiveAiringSchedule()).then((r) => {
+        const s = r && r.schedule;
+        if (s && ((s.today || []).length + (s.all || []).length > 0)) liveSchedule = s;
         renderEpisodes();
-      }
+      }).catch(() => {
+        renderEpisodes();
+      });
     } catch (_) {
-      schedule = BA.catalog.buildLocalScheduleFallback();
       renderEpisodes();
     }
   }
 
   function renderTopRated() {
+    const sec = mount.querySelector("#homeTopRatedSec");
     const body = mount.querySelector("#homeTopRatedRow");
     if (!body) return;
     const all = BA.catalog.getAllAnime();
     const rated = all.filter((a) => Number(a.score) >= 8.0).sort((a, b) => (b.score - a.score) || (b.popularity - a.popularity));
     const rest = all.filter((a) => Number(a.score) < 8.0).sort((a, b) => (b.score - a.score) || (b.popularity - a.popularity));
     const list = dedup(rated.concat(rest)).slice(0, 12);
-    body.innerHTML = list.map((a, i) => BA.ui.posterCard(a, { rank: i + 1, sub: (a.year > 0 ? String(a.year) : "") })).join("\n");
+    if (sec) setHead(sec, "Top Rated", list.length);
+    body.innerHTML = list.length ? list.map((a, i) => BA.ui.posterCard(a, { rank: i + 1, sub: (a.year > 0 ? String(a.year) : "") })).join("\n") : BA.ui.skeletonCards(6);
   }
 
   function renderStatic() {
@@ -262,7 +251,7 @@
       '<div class="ba-row" id="homeEpisodesRow">' + BA.ui.skeletonCards(6) + "</div>",
       "</section>",
       '<section class="ba-home-sec" id="homeTopRatedSec" aria-label="Top Rated">',
-      BA.ui.sectionHead("Top Rated", { count: 12 }),
+      BA.ui.sectionHead("Top Rated", { count: "" }),
       '<div class="ba-row" id="homeTopRatedRow">' + BA.ui.skeletonCards(6) + "</div>",
       "</section>",
       '<section class="ba-home-sec" id="homePopularSec" aria-label="All-Time Popular">',
@@ -289,6 +278,7 @@
     mount.addEventListener("click", (e) => {
       const t = e.target && e.target.closest ? e.target : null;
       if (!t) return;
+      if (e.target.closest("button[data-action], [data-remove-mylist]")) return;
       const epBtn = t.closest("[data-ep-tab]");
       if (epBtn) {
         epTab = epBtn.getAttribute("data-ep-tab") || "today";
@@ -322,7 +312,10 @@
         return;
       }
       const card = t.closest("[data-anime-id]");
-      if (card) BA.ui.openDetail(card.getAttribute("data-anime-id"));
+      if (card) {
+        const id = String(card.getAttribute("data-anime-id") || "").trim();
+        if (id) BA.ui.openDetail(id);
+      }
     });
   }
 
@@ -332,8 +325,10 @@
     if (!mount || !BA.catalog || !BA.ui) return;
     inited = true;
     currentSeason();
+    localFallback = BA.catalog.buildLocalScheduleFallback();
     renderStatic();
     bind();
+    renderEpisodes();
     setTimeout(renderTopRated, 0);
     loadEpisodes();
   }

@@ -19,8 +19,8 @@ android {
         applicationId "com.bitanime.pro"
         minSdk 23
         targetSdk 35
-        versionCode 260
-        versionName "178.0"
+        versionCode 261
+        versionName "178.1"
 
         // Derive public GitHub Releases OTA endpoint from CI/environment (never hardcoded or guessed)
         def otaRepo = (System.getenv("BITANIME_OTA_REPO") ?: System.getenv("GITHUB_REPOSITORY") ?: "").trim()

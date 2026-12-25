@@ -1,5 +1,5 @@
-// BitAnime Pro v178.0 (Build 260) — Tap-Only Router, Overlay Stack, Universal Back/X Contract & App Boot
-// BitAnime Pro v178.0 (Build 260) — Tap-Only Router, Overlay Stack & Universal Back/X Contract
+// BitAnime Pro v178.1 (Build 261) — Tap-Only Router, Overlay Stack, Universal Back/X Contract & App Boot
+// BitAnime Pro v178.1 (Build 261) — Tap-Only Router, Overlay Stack & Universal Back/X Contract
 (function initRouter() {
   const BA = (window.__BA178 = window.__BA178 || {});
   const cfg = BA.config;
@@ -181,7 +181,7 @@
     bindNavigation
   };
 })();
-// BitAnime Pro v178.0 (Build 260) — Application Entry Point
+// BitAnime Pro v178.1 (Build 261) — Application Entry Point
 (function bootBitAnimeV178() {
   const BA = (window.__BA178 = window.__BA178 || {});
 

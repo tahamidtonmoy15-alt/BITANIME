@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * BitAnime Pro v178.0 (Build 260) — Web Copy Script & Static Gatekeeper
+ * BitAnime Pro v178.1 (Build 261) — Web Copy Script & Static Gatekeeper
  * Copies web/ -> android/app/src/main/assets/public/ (NO bundling, NO single-file build).
  * Per-file comment stripping only; every JS file stays separate and is node --checked.
  *
@@ -23,8 +23,8 @@ const GRADLE_FILE = path.join(ROOT, "android", "app", "build.gradle");
 const VERIFY_ONLY = process.argv.includes("--verify");
 const MAX_PUBLIC_BYTES = 450 * 1024;
 const MAX_INDEX_HTML_BYTES = 8 * 1024;
-const EXPECTED_VERSION = "178.0";
-const EXPECTED_BUILD = "260";
+const EXPECTED_VERSION = "178.1";
+const EXPECTED_BUILD = "261";
 
 const EXPECTED_FILES = [
   "index.html",
@@ -307,7 +307,7 @@ function main() {
     throw new Error(`build.gradle must declare versionCode ${EXPECTED_BUILD} and versionName "${EXPECTED_VERSION}"`);
   }
   if (!htmlOut.includes(`v${EXPECTED_VERSION}`) || !htmlOut.includes(EXPECTED_BUILD)) {
-    throw new Error("index.html missing v178.0 / 260 version strings");
+    throw new Error("index.html missing v178.1 / 261 version strings");
   }
 
   const indexBytes = Buffer.byteLength(htmlOut, "utf8");

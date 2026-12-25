@@ -77,6 +77,8 @@ if (a.director) rows.push('<div class="dt-credit"><span>Director</span><strong>'
 if (a.cast && a.cast.length) rows.push('<div class="dt-credit"><span>Cast</span><strong>' + esc(a.cast.join(", ")) + "</strong></div>");
 return '<div id="detailCredits" class="dt-credits">' + rows.join("") + "</div>";
 }
+function listLabel(a) { try { var r = BA.catalog.getLibraryRecord(a.id); return r && r.listStatus ? "Watching" : "+ List"; } catch (_) { return "+ List"; } }
+function weeklyLabel(a) { try { var r = BA.catalog.getLibraryRecord(a.id); return r && r.inWeekly ? "In Weekly" : "+ Weekly"; } catch (_) { return "+ Weekly"; } }
 function infoHtml(a) {
 const genres = (a.genres || []).map(function (g) { return '<span class="dt-genre">' + esc(g) + "</span>"; }).join("");
 return '<section id="detailInfo" class="dt-info">'
@@ -92,6 +94,8 @@ return '<section id="detailInfo" class="dt-info">'
 + '<div class="dt-actions">'
 + '<button type="button" class="dt-cta" data-action="watch-e1">' + BA.ui.icon("play") + "<span>Start Watching E1</span></button>"
 + (a.trailerYtId ? '<button type="button" class="dt-ghost" data-action="trailer">' + BA.ui.icon("play") + "<span>Trailer</span></button>" : "")
++ '<button type="button" class="dt-ghost" data-action="toggle-list"><span>' + esc(listLabel(a)) + "</span></button>"
++ '<button type="button" class="dt-ghost" data-action="toggle-weekly"><span>' + esc(weeklyLabel(a)) + "</span></button>"
 + "</div></section>";
 }
 function woHtml(a, act) {
@@ -290,6 +294,8 @@ if (!act) return;
 const a = act.getAttribute("data-action");
 if (a === "watch-e1") playEpisode(1);
 else if (a === "trailer") { if (BA.trailers) BA.trailers.open(cur.i); }
+else if (a === "toggle-list") { if (BA.mylist) { var ns = BA.mylist.toggleList(cur.i); var sp = act.querySelector("span"); if (sp) sp.textContent = ns ? "Watching" : "+ List"; } }
+else if (a === "toggle-weekly") { if (BA.weekly) { var on = BA.weekly.toggleWeekly(cur.i); var sp2 = act.querySelector("span"); if (sp2) sp2.textContent = on ? "In Weekly" : "+ Weekly"; } }
 else if (a === "back-detail") backToDetail();
 else if (a === "play-video") {
 const p = el("detailPlayer");

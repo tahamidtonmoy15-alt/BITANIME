@@ -169,6 +169,7 @@ if (BA.hero) BA.hero.init();
 if (BA.home) BA.home.init();
 if (BA.detail) BA.detail.init();
 if (BA.weekly) BA.weekly.init();
+if (BA.weeklySync) BA.weeklySync.init();
 if (BA.mylist) BA.mylist.init();
 if (BA.search) BA.search.init();
 if (BA.cloud) BA.cloud.init();

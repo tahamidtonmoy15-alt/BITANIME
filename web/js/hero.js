@@ -107,6 +107,7 @@
 
   function getWatchButtonText(anime) {
     if (!BA.catalog || !anime) return "Start Watching E1";
+    if (String(anime.format || "TV").toUpperCase() === "MOVIE") return "Watch Movie";
     const lib = BA.catalog.getLibraryRecord(anime.id);
     const watched = lib && lib.watchedEps && Array.isArray(lib.watchedEps["0"]) ? lib.watchedEps["0"] : [];
     if (watched.length > 0) {

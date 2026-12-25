@@ -1074,6 +1074,30 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void setDetailEdgeExclusion(boolean exclude) {
+            final View target = webView != null ? webView : contentRoot;
+            if (target == null) return;
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+                    if (!exclude) { target.setSystemGestureExclusionRects(java.util.Collections.emptyList()); return; }
+                    target.post(() -> {
+                        try {
+                            int w = target.getWidth(), h = target.getHeight();
+                            if (w <= 0 || h <= 0) return;
+                            float d = getResources().getDisplayMetrics().density;
+                            int strip = Math.round(28 * d);
+                            java.util.List<android.graphics.Rect> rects = java.util.Arrays.asList(
+                                new android.graphics.Rect(0, 0, strip, h),
+                                new android.graphics.Rect(w - strip, 0, w, h));
+                            target.setSystemGestureExclusionRects(rects);
+                        } catch (Exception ignored) {}
+                    });
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
         public boolean pickLocalVideoNative(String episodeKey) {
             try {
                 pendingPickEpisodeKey = episodeKey != null ? episodeKey : "";

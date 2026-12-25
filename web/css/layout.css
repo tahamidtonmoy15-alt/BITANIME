@@ -372,15 +372,6 @@
   overflow: hidden;
 }
 
-#detailModal {
-  background: var(--detail-bg, #000000);
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
-  display: block;
-}
-
 #searchOverlay {
   z-index: 96;
 }

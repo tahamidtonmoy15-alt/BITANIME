@@ -205,6 +205,7 @@ cur = { i: tid, a: a, v: (o.seasonIdx !== undefined && o.seasonIdx !== null) ? N
 applyTheme(a);
 if (!render()) { cur = null; return false; }
 BA.router.openOverlay("detailModal");
+try { if (window.BitAnimeAndroid && BitAnimeAndroid.setDetailEdgeExclusion) BitAnimeAndroid.setDetailEdgeExclusion(true); } catch (_) {}
 const sh = el("detailSheet");
 if (sh) sh.scrollTop = 0;
 if (cur.m === "detail") { refresh(token); enrich(token); }
@@ -301,6 +302,7 @@ if (reason === "overlay-close:detailModal") {
 if (pTimer) { clearTimeout(pTimer); pTimer = 0; }
 if (cur && cur.c) { try { cur.c.abort(); } catch (_) {} }
 if (BA.theme && typeof BA.theme.resetDetail === "function") BA.theme.resetDetail();
+try { if (window.BitAnimeAndroid && BitAnimeAndroid.setDetailEdgeExclusion) BitAnimeAndroid.setDetailEdgeExclusion(false); } catch (_) {}
 cur = null;
 }
 });

@@ -1585,29 +1585,29 @@ public class BitAnimeHybridPlayer {
 
     private void buildMiniBarUi() {
         miniBar.removeAllViews();
-        miniBar.setPadding(dp(8), dp(7), dp(10), dp(7));
-        miniBar.setBackgroundColor(Color.TRANSPARENT);
+        miniBar.setPadding(dp(8), dp(6), dp(10), dp(6));
+        miniBar.setBackground(roundBg(Color.parseColor("#121216"), Color.parseColor("#FF4081"), 12));
         miniBar.setGravity(Gravity.CENTER_VERTICAL);
 
-        // 1. Crisp Rounded Anime Poster / BitAnime Vector Logo on Left (NEVER a blank black box!)
+        // 1. Crisp Rounded Anime Poster / BitAnime Vector Logo on Left
         miniPosterView = new ImageView(activity);
         miniPosterView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         miniPosterView.setImageResource(R.drawable.ic_splash_bitanime_vector);
-        miniPosterView.setBackground(roundBg(Color.parseColor("#1D202B"), Color.parseColor("#30FFFFFF"), 12));
+        miniPosterView.setBackground(roundBg(Color.parseColor("#1D202B"), Color.parseColor("#30FFFFFF"), 10));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             miniPosterView.setOutlineProvider(new ViewOutlineProvider() {
                 @Override
                 public void getOutline(View view, Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(12));
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(10));
                 }
             });
             miniPosterView.setClipToOutline(true);
         }
-        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(46), dp(46));
+        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(48), dp(44));
         pLp.rightMargin = dp(10);
         miniBar.addView(miniPosterView, pLp);
 
-        // 2. Clean Title + Live Progress Subtitle
+        // 2. Clean Title + Live Progress Subtitle (#FF80AB)
         LinearLayout textCol = new LinearLayout(activity);
         textCol.setOrientation(LinearLayout.VERTICAL);
         textCol.setGravity(Gravity.CENTER_VERTICAL);
@@ -1622,26 +1622,26 @@ public class BitAnimeHybridPlayer {
         textCol.addView(miniTitleView);
 
         miniSubView = new TextView(activity);
-        miniSubView.setText("Playing • Swipe to dismiss");
-        miniSubView.setTextColor(Color.parseColor("#a1a1aa"));
-        miniSubView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+        miniSubView.setText("Playing · Swipe to dismiss");
+        miniSubView.setTextColor(Color.parseColor("#FF80AB"));
+        miniSubView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         miniSubView.setSingleLine(true);
         miniSubView.setEllipsize(TextUtils.TruncateAt.END);
         textCol.addView(miniSubView);
 
         miniBar.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
-        // 3. Exact 3 Requested Controls: [⏮ Prev]  [▶/⏸ Play/Pause]  [⏭ Next]
-        ImageView prevBtn = makeVectorBtn(R.drawable.ic_mx_prev, 34, 7, 0, v -> callbacks.onEpisodeNavRequested("prev"));
+        // 3. Controls: [⏮ Prev]  [▶/⏸ Play/Pause]  [⏭ Next]  [✕]
+        ImageView prevBtn = makeVectorBtn(R.drawable.ic_mx_prev, 32, 6, 0, v -> callbacks.onEpisodeNavRequested("prev"));
         miniBar.addView(prevBtn);
 
-        miniPlayBtn = makeVectorBtn(R.drawable.ic_mx_pause, 38, 7, Color.parseColor("#24FFFFFF"), v -> togglePlayPause());
-        LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        miniPlayBtn = makeVectorBtn(R.drawable.ic_mx_pause, 36, 7, Color.parseColor("#24FFFFFF"), v -> togglePlayPause());
+        LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(dp(36), dp(36));
         playLp.leftMargin = dp(2);
         playLp.rightMargin = dp(2);
         miniBar.addView(miniPlayBtn, playLp);
 
-        ImageView nextBtn = makeVectorBtn(R.drawable.ic_mx_next, 34, 7, 0, v -> callbacks.onEpisodeNavRequested("next"));
+        ImageView nextBtn = makeVectorBtn(R.drawable.ic_mx_next, 32, 6, 0, v -> callbacks.onEpisodeNavRequested("next"));
         miniBar.addView(nextBtn);
 
         ImageView closeBtn = makeVectorBtn(R.drawable.ic_mx_close, 30, 7, Color.parseColor("#1AFFFFFF"), v -> closePlayer());
@@ -1649,18 +1649,18 @@ public class BitAnimeHybridPlayer {
         closeLp.leftMargin = dp(4);
         miniBar.addView(closeBtn, closeLp);
 
-        // Live inset progress line cleanly curved inside floating pill
+        // Live 2dp #FF4081 bottom progress line
         miniProgressFill = new View(activity);
-        miniProgressFill.setBackground(roundBg(Color.parseColor("#F43F5E"), 0, 2));
+        miniProgressFill.setBackground(roundBg(Color.parseColor("#FF4081"), 0, 2));
         miniProgressFill.setVisibility(View.GONE);
         if (rootView instanceof FrameLayout) {
             FrameLayout.LayoutParams mpBarLp = new FrameLayout.LayoutParams(0, dp(2), Gravity.BOTTOM | Gravity.START);
-            mpBarLp.leftMargin = dp(18);
+            mpBarLp.leftMargin = dp(10);
             mpBarLp.bottomMargin = dp(1);
             ((FrameLayout) rootView).addView(miniProgressFill, mpBarLp);
         }
 
-        // Smooth Full-Pill Swipe Left/Right to Dismiss + Tap to Expand!
+        // Smooth Swipe Left/Right (>35% width) to Dismiss + Tap to Expand!
         final float[] swipeDownX = new float[1];
         final boolean[] isMiniSwiping = new boolean[1];
         View.OnTouchListener swipeDismissTouch = (v, ev) -> {
@@ -1683,7 +1683,8 @@ public class BitAnimeHybridPlayer {
                 if (isMiniSwiping[0]) {
                     float dx = ev.getRawX() - swipeDownX[0];
                     isMiniSwiping[0] = false;
-                    if (Math.abs(dx) > dp(95)) {
+                    float dismissDist = Math.max(dp(95), hostContainer.getWidth() * 0.35f);
+                    if (Math.abs(dx) > dismissDist) {
                         float exitX = dx > 0 ? dp(380) : -dp(380);
                         hostContainer.animate().translationX(exitX).alpha(0f).setDuration(170).withEndAction(() -> {
                             hostContainer.setTranslationX(0f);
@@ -1728,9 +1729,9 @@ public class BitAnimeHybridPlayer {
         tLp.topMargin = dp(10);
         tLp.bottomMargin = dp(10);
 
-        int mxBlue = Color.parseColor("#38BDF8");
+        int mxPink = Color.parseColor("#FF4081");
         View fill = new View(activity);
-        fill.setBackground(roundBg(mxBlue, 0, 4));
+        fill.setBackground(roundBg(mxPink, 0, 4));
         track.addView(fill, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44), Gravity.BOTTOM));
         box.addView(track, tLp);
 

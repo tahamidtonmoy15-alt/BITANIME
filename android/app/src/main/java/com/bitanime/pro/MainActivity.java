@@ -229,29 +229,30 @@ public class MainActivity extends AppCompatActivity {
                     if (nativePlayerHost != null && rootFrame != null && mainVerticalStack != null) {
                         float density = getResources().getDisplayMetrics().density;
                         if (isMini) {
-                            // Float as Apple Music pill cleanly at bottom above dock (ZERO top bar!)
+                            // Dock 60dp Mini-Player at the very top of the app (PDF §6)
+                            int topM = Math.round(8 * density);
+                            int sideM = Math.round(10 * density);
                             if (nativePlayerHost.getParent() != rootFrame) {
                                 ViewGroup curParent = (ViewGroup) nativePlayerHost.getParent();
                                 if (curParent != null) curParent.removeView(nativePlayerHost);
                                 FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                                         ViewGroup.LayoutParams.MATCH_PARENT,
-                                        Math.round(62 * density),
-                                        Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
+                                        Math.round(60 * density),
+                                        Gravity.TOP | Gravity.CENTER_HORIZONTAL
                                 );
-                                int sideM = Math.round(14 * density);
                                 flp.leftMargin = sideM;
                                 flp.rightMargin = sideM;
-                                flp.bottomMargin = Math.round(miniBottomOffsetDp * density);
+                                flp.topMargin = topM;
                                 rootFrame.addView(nativePlayerHost, flp);
                             } else {
                                 FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) nativePlayerHost.getLayoutParams();
                                 flp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                                flp.height = Math.round(62 * density);
-                                flp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-                                int sideM = Math.round(14 * density);
+                                flp.height = Math.round(60 * density);
+                                flp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
                                 flp.leftMargin = sideM;
                                 flp.rightMargin = sideM;
-                                flp.bottomMargin = Math.round(miniBottomOffsetDp * density);
+                                flp.topMargin = topM;
+                                flp.bottomMargin = 0;
                                 nativePlayerHost.setLayoutParams(flp);
                             }
                             nativePlayerHost.setBackgroundColor(Color.TRANSPARENT);

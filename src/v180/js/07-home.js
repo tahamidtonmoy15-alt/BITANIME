@@ -235,16 +235,39 @@ function renderCatalogGrid(genreName) {
 
 function setupCatalogObserver() {
   const sentinel = document.getElementById("catalogLoadStatus");
-  if (!sentinel || typeof IntersectionObserver === "undefined") return;
+  if (!sentinel) return;
   if (HOME_UI.catalogObserver) HOME_UI.catalogObserver.disconnect();
-  HOME_UI.catalogObserver = new IntersectionObserver((entries) => {
-    entries.forEach((en) => {
-      if (en.isIntersecting && HOME_UI.catalogRenderedCount < HOME_UI.catalogFilteredList.length) {
-        appendCatalogBatch(36);
+  if (typeof IntersectionObserver !== "undefined") {
+    HOME_UI.catalogObserver = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (en.isIntersecting && HOME_UI.catalogRenderedCount < HOME_UI.catalogFilteredList.length) {
+          appendCatalogBatch(48);
+        }
+      });
+    }, { rootMargin: "420px 0px" });
+    HOME_UI.catalogObserver.observe(sentinel);
+  }
+  if (!HOME_UI.scrollWired) {
+    HOME_UI.scrollWired = true;
+    window.addEventListener("scroll", () => {
+      if (APP_STATE.activeTab !== "home") return;
+      if (HOME_UI.catalogRenderedCount >= HOME_UI.catalogFilteredList.length) return;
+      const el = document.getElementById("catalogLoadStatus");
+      if (el && el.getBoundingClientRect().top <= window.innerHeight + 650) {
+        appendCatalogBatch(48);
       }
-    });
-  }, { rootMargin: "320px 0px" });
-  HOME_UI.catalogObserver.observe(sentinel);
+    }, { passive: true });
+  }
+  // Gentle progressive background auto-add after initial paint (no setInterval!)
+  const scheduleIdleBatch = () => {
+    setTimeout(() => {
+      if (APP_STATE.activeTab === "home" && HOME_UI.catalogRenderedCount < HOME_UI.catalogFilteredList.length) {
+        appendCatalogBatch(36);
+        if (HOME_UI.catalogRenderedCount < HOME_UI.catalogFilteredList.length) scheduleIdleBatch();
+      }
+    }, 900);
+  };
+  scheduleIdleBatch();
 }
 
 function renderHomeSections() {

@@ -9,7 +9,7 @@
 .hero-art-stage {
   position: relative;
   width: 100%;
-  height: clamp(440px, 128vw, 900px);
+  height: clamp(420px, 118vw, 760px);
   overflow: hidden;
   background: #0B0B0D;
   cursor: pointer;

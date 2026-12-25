@@ -54,6 +54,10 @@
   flex-shrink: 0;
 }
 
+.search-input-wrap:focus-within {
+  border-color: #FF4081;
+}
+
 .search-input {
   flex: 1;
   background: transparent;
@@ -61,7 +65,12 @@
   color: #FFFFFF;
   font-size: 14px;
   padding: 0 8px;
-  outline: none;
+  outline: none !important;
+}
+
+.search-input:focus,
+.search-input:focus-visible {
+  outline: none !important;
 }
 
 .search-small-x {
@@ -182,7 +191,7 @@
   gap: 12px 10px;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .mylist-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

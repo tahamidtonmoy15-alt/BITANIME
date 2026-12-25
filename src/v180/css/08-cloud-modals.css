@@ -203,6 +203,11 @@
   justify-content: center;
 }
 
+.cloud-avatar-init svg {
+  width: 24px;
+  height: 24px;
+}
+
 .cloud-check-badge {
   position: absolute;
   top: -2px;

@@ -588,16 +588,30 @@ function buildSeasonsForItem(item, pfx) {
 const basePoster = expandImgRef(item.p, pfx);
 const baseBanner = expandImgRef(item.b, pfx);
 if (Array.isArray(item.ss) && item.ss.length) {
+let tvNum = 0;
 return item.ss.map((s, idx) => {
 const yr = Number(s.y) || Number(item.y) || 2026;
 const st = s.st || (yr >= 2027 ? "NOT_YET_RELEASED" : "FINISHED");
 const isUpcoming = st === "NOT_YET_RELEASED";
 const fmt = s.f || item.f || "TV";
+const label = s.n || ("Season " + (idx + 1));
+let shortBadge = "S1";
+if (isUpcoming) {
+shortBadge = "Upcoming";
+} else if (fmt === "MOVIE") {
+shortBadge = "MOVIE";
+} else if (fmt === "OVA" || fmt === "SPECIAL") {
+shortBadge = fmt;
+} else {
+tvNum += 1;
+const mSeason = label.match(/\bSeason\s*(\d+)/i);
+shortBadge = "S" + (mSeason ? mSeason[1] : tvNum);
+}
 return {
 index: idx,
 step: idx + 1,
-label: s.n || ("Season " + (idx + 1)),
-shortBadge: isUpcoming ? "Upcoming" : (fmt === "MOVIE" ? "MOVIE" : (fmt === "OVA" ? "OVA" : "S" + (idx + 1))),
+label: label,
+shortBadge: shortBadge,
 anilistId: Number(s.a) || Number(item.a) || 0,
 malId: Number(s.m) || Number(item.m) || 0,
 year: yr,
@@ -1446,16 +1460,38 @@ appendCatalogBatch(216);
 }
 function setupCatalogObserver() {
 const sentinel = document.getElementById("catalogLoadStatus");
-if (!sentinel || typeof IntersectionObserver === "undefined") return;
+if (!sentinel) return;
 if (HOME_UI.catalogObserver) HOME_UI.catalogObserver.disconnect();
+if (typeof IntersectionObserver !== "undefined") {
 HOME_UI.catalogObserver = new IntersectionObserver((entries) => {
 entries.forEach((en) => {
 if (en.isIntersecting && HOME_UI.catalogRenderedCount < HOME_UI.catalogFilteredList.length) {
-appendCatalogBatch(36);
+appendCatalogBatch(48);
 }
 });
-}, { rootMargin: "320px 0px" });
+}, { rootMargin: "420px 0px" });
 HOME_UI.catalogObserver.observe(sentinel);
+}
+if (!HOME_UI.scrollWired) {
+HOME_UI.scrollWired = true;
+window.addEventListener("scroll", () => {
+if (APP_STATE.activeTab !== "home") return;
+if (HOME_UI.catalogRenderedCount >= HOME_UI.catalogFilteredList.length) return;
+const el = document.getElementById("catalogLoadStatus");
+if (el && el.getBoundingClientRect().top <= window.innerHeight + 650) {
+appendCatalogBatch(48);
+}
+}, { passive: true });
+}
+const scheduleIdleBatch = () => {
+setTimeout(() => {
+if (APP_STATE.activeTab === "home" && HOME_UI.catalogRenderedCount < HOME_UI.catalogFilteredList.length) {
+appendCatalogBatch(36);
+if (HOME_UI.catalogRenderedCount < HOME_UI.catalogFilteredList.length) scheduleIdleBatch();
+}
+}, 900);
+};
+scheduleIdleBatch();
 }
 function renderHomeSections() {
 const root = document.getElementById("homeRowsRoot");

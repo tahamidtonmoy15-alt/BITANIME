@@ -599,7 +599,7 @@
   margin-top: 11px;
 }
 
-@media (min-width: 541px) {
+@media (min-width: 768px) {
   .episodes-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

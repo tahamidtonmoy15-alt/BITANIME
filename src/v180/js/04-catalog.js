@@ -113,16 +113,30 @@ function buildSeasonsForItem(item, pfx) {
   const basePoster = expandImgRef(item.p, pfx);
   const baseBanner = expandImgRef(item.b, pfx);
   if (Array.isArray(item.ss) && item.ss.length) {
+    let tvNum = 0;
     return item.ss.map((s, idx) => {
       const yr = Number(s.y) || Number(item.y) || 2026;
       const st = s.st || (yr >= 2027 ? "NOT_YET_RELEASED" : "FINISHED");
       const isUpcoming = st === "NOT_YET_RELEASED";
       const fmt = s.f || item.f || "TV";
+      const label = s.n || ("Season " + (idx + 1));
+      let shortBadge = "S1";
+      if (isUpcoming) {
+        shortBadge = "Upcoming";
+      } else if (fmt === "MOVIE") {
+        shortBadge = "MOVIE";
+      } else if (fmt === "OVA" || fmt === "SPECIAL") {
+        shortBadge = fmt;
+      } else {
+        tvNum += 1;
+        const mSeason = label.match(/\bSeason\s*(\d+)/i);
+        shortBadge = "S" + (mSeason ? mSeason[1] : tvNum);
+      }
       return {
         index: idx,
         step: idx + 1,
-        label: s.n || ("Season " + (idx + 1)),
-        shortBadge: isUpcoming ? "Upcoming" : (fmt === "MOVIE" ? "MOVIE" : (fmt === "OVA" ? "OVA" : "S" + (idx + 1))),
+        label: label,
+        shortBadge: shortBadge,
         anilistId: Number(s.a) || Number(item.a) || 0,
         malId: Number(s.m) || Number(item.m) || 0,
         year: yr,

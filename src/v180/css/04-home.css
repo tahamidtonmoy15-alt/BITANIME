@@ -274,7 +274,7 @@
   padding: 6px 14px 4px;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .catalog-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px 12px;

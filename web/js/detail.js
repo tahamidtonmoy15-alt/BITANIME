@@ -94,8 +94,8 @@ return '<button type="button" class="dt-wo-item' + (on ? " is-active" : "") + '"
 return '<section id="detailWatchOrder" class="dt-sec"><h3 class="dt-sec-t">Watch Order</h3><div class="dt-wo">' + items + "</div></section>";
 }
 function galCards(stills) {
-return (stills || []).map(function (st) {
-return '<figure class="dt-gal-item"><img src="' + esc(st.url) + '" alt="' + esc(st.label || "") + '" loading="lazy" referrerpolicy="no-referrer"><figcaption>' + esc(st.label || "") + "</figcaption></figure>";
+return (stills || []).map(function (st, i) {
+return '<figure class="dt-gal-item"><img src="' + esc(st.url) + '" alt="' + esc(st.label || "") + '" loading="' + (i < 2 ? "eager" : "lazy") + '" referrerpolicy="no-referrer"><figcaption>' + esc(st.label || "") + "</figcaption></figure>";
 }).join("\n");
 }
 function galHtml(a, v, stills) {

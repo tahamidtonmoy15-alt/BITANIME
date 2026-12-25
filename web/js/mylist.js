@@ -51,9 +51,9 @@ function render() {
     return;
   }
   var html = '<section class="ba-home-sec" aria-label="My List">' + BA.ui.sectionHead("My List", { count: items.length }) + '<div class="ba-row" style="flex-wrap:wrap;overflow:visible">';
-  html += items.map(function (a) {
+  html += items.map(function (a, i) {
     var rec = BA.catalog.getLibraryRecord(a.id);
-    return BA.ui.posterCard(a, { sub: statusLabel(rec.listStatus) });
+    return BA.ui.posterCard(a, { sub: statusLabel(rec.listStatus), loading: i < 10 ? "eager" : "lazy" });
   }).join("\n");
   html += "</div></section>";
   mount.innerHTML = html;

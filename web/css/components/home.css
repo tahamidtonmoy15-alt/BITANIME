@@ -1,0 +1,303 @@
+/* BitAnime Pro v178.0 (Build 260) — Home Rows (M4)
+   Light Pink-Red (#FF4081 / #C2185B / #FF80AB) on Pure Black (#000000) */
+
+#homeRowsMount {
+  width: 100%;
+  padding-bottom: 10px;
+}
+
+.ba-home-sec {
+  margin: 20px 0 2px;
+  content-visibility: auto;
+}
+
+.ba-home-sec:first-child {
+  margin-top: 14px;
+}
+
+.ba-sec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 14px 10px;
+}
+
+.ba-sec-title {
+  margin: 0;
+  color: #FFFFFF;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.ba-sec-count {
+  color: #FF80AB;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.ba-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  padding: 2px 14px 12px;
+  scrollbar-width: none;
+}
+
+.ba-row::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.ba-card {
+  flex: 0 0 118px;
+  width: 118px;
+  scroll-snap-align: start;
+  min-width: 0;
+  cursor: pointer;
+  outline: none;
+}
+
+.ba-card:focus-visible {
+  outline: 2px solid #FF4081;
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+.ba-card-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #121319;
+  border: 1px solid #1F212C;
+}
+
+.ba-card-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+  display: block;
+  background: #121319;
+}
+
+.ba-card-play {
+  display: none;
+}
+
+.ba-card-rank {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  z-index: 2;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #FF4081;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 22px;
+  text-align: center;
+}
+
+.ba-card-title {
+  margin: 7px 0 0;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ba-card-meta {
+  margin: 4px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 18px;
+}
+
+.ba-card-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #FF4081;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.ba-card-score svg {
+  width: 10px;
+  height: 10px;
+}
+
+.ba-card-hindi {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(194, 24, 91, 0.28);
+  border: 1px solid rgba(255, 128, 171, 0.45);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.ba-card-sub {
+  color: #8A8E9E;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ba-ep-pill {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 2;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #FF4081;
+  color: #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.ba-trailer-card {
+  flex-basis: 218px;
+  width: 218px;
+}
+
+.ba-trailer-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #121319;
+  border: 1px solid #1F212C;
+}
+
+.ba-trailer-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: #121319;
+}
+
+.ba-trailer-pill {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  z-index: 2;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(255, 64, 129, 0.55);
+  color: #FF80AB;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.ba-trailer-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 64, 129, 0.92);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ba-trailer-play svg {
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+}
+
+.ba-pill-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0 14px 12px;
+}
+
+.ba-pill {
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #121319;
+  border: 1px solid #242636;
+  color: #C9CCD6;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ba-pill.is-active {
+  background: #FF4081;
+  border-color: #FF4081;
+  color: #FFFFFF;
+}
+
+.ba-shimmer,
+.ba-shimmer-line {
+  background: linear-gradient(100deg, #121319 40%, #191B23 50%, #121319 60%);
+  background-size: 200% 100%;
+  animation: baHomeShimmer 1.4s linear infinite;
+}
+
+.ba-shimmer-line {
+  height: 10px;
+  margin: 8px 4px 0;
+  border-radius: 5px;
+}
+
+.ba-shimmer-line.short {
+  width: 55%;
+}
+
+.ba-card.ba-skeleton {
+  pointer-events: none;
+}
+
+@keyframes baHomeShimmer {
+  from {
+    background-position: 180% 0;
+  }
+  to {
+    background-position: -20% 0;
+  }
+}

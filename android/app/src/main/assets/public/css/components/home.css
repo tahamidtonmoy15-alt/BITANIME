@@ -181,7 +181,9 @@ object-fit: cover;
 display: block;
 background: #121319;
 }
-.ba-trailer-pill {
+.ba-trailer-pill,
+.ba-trailer-hd-pill,
+.ba-trailer-fs-btn {
 position: absolute;
 left: 6px;
 top: 6px;
@@ -194,6 +196,14 @@ color: #FF80AB;
 font-size: 10px;
 font-weight: 800;
 white-space: nowrap;
+}
+.ba-trailer-fs-btn {
+left: auto;
+right: 8px;
+top: auto;
+bottom: 8px;
+color: #FFFFFF;
+cursor: pointer;
 }
 .ba-trailer-play {
 position: absolute;
@@ -238,6 +248,13 @@ touch-action: manipulation;
 background: #FF4081;
 border-color: #FF4081;
 color: #FFFFFF;
+}
+.ba-seasonal-controls {
+display: flex;
+flex-wrap: wrap;
+gap: 8px;
+overflow: visible;
+padding: 0 14px 12px;
 }
 .ba-shimmer,
 .ba-shimmer-line {

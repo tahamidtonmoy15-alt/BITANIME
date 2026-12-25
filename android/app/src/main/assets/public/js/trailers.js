@@ -16,7 +16,17 @@ if (!box) return;
 const loader = box.querySelector(".ba-trailer-loader");
 if (loader) loader.classList.add("is-faded");
 }
-function renderTrailerModalContent(anime) {
+function embedUrl(yt) {
+return "https://www.youtube.com/embed/" + encodeURIComponent(yt) + "?autoplay=1&rel=0&modestbranding=1&playsinline=1";
+}
+function armLoader(box, ms) {
+if (!box) return;
+const frame = box.querySelector("iframe");
+if (frame) frame.addEventListener("load", () => fadeLoader(box), { once: true });
+clearLoaderTimer();
+loaderTimer = setTimeout(() => fadeLoader(box), ms);
+}
+function renderTrailerModalContent(anime, loaderMs) {
 const head = document.getElementById("trailerHeaderTitle");
 const mount = document.getElementById("trailerMount");
 if (!mount || !anime) return;
@@ -32,15 +42,11 @@ const stageFallback = anime.banner || anime.poster || "";
 const stageHtml = yt
 ? [
 '<div class="ba-trailer-stage" id="trailerStageBox" data-yt-id="' + cfg.esc(yt) + '">',
-'  <img class="ba-trailer-fallback-img" src="' + cfg.esc(thumbUrl) + '" data-fallback="' + cfg.esc(stageFallback) + '" alt="' + cfg.esc(anime.title) + '" loading="eager" decoding="async" referrerpolicy="no-referrer">',
+'  <div class="ba-trailer-loader ba-shimmer" aria-hidden="true"></div>',
+'  <iframe class="ba-trailer-iframe" id="trailerEmbedFrame" src="' + cfg.esc(embedUrl(yt)) + '" title="' + cfg.esc(anime.title + " Trailer") + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>',
 '  <span class="ba-trailer-hd-pill">YouTube PV (HD)</span>',
-'  <div class="ba-trailer-fallback">',
-'    <div class="ba-trailer-fallback-inner">',
-'      <button id="trailerPlayNowBtn" type="button" class="btn-pink">' + cfg.esc("▶ Play Official Trailer") + '</button>',
-'      <span class="ba-trailer-item-sub">Official PV \u00b7 Tap to stream inline</span>',
-'    </div>',
-'  </div>',
-'</div>'
+'  <button type="button" class="ba-trailer-fs-btn" id="trailerFsBtn" aria-label="Fullscreen">Fullscreen</button>',
+"</div>"
 ].join("\n")
 : [
 '<div class="ba-trailer-stage">',
@@ -49,9 +55,9 @@ const stageHtml = yt
 '    <div class="ba-trailer-fallback-inner">',
 '      <strong style="color:#FFFFFF;font-size:15px;">' + cfg.esc(anime.title) + "</strong>",
 '      <span class="ba-trailer-item-sub">Preview artwork \u00b7 Select an Official PV below</span>',
-'    </div>',
-'  </div>',
-'</div>'
+"    </div>",
+"  </div>",
+"</div>"
 ].join("\n");
 const upNextHtml = trailerQueue.map((item) => {
 const isAct = item.id === anime.id;
@@ -66,7 +72,7 @@ return [
 '  <span class="ba-trailer-item-copy">',
 '    <span class="ba-trailer-item-title">' + cfg.esc(item.title) + "</span>",
 '    <span class="ba-trailer-item-sub">' + cfg.esc(sub) + "</span>",
-'  </span>',
+"  </span>",
 "</button>"
 ].join("\n");
 }).join("\n");
@@ -91,30 +97,30 @@ im.src = fb;
 }
 });
 });
-const playBtn = document.getElementById("trailerPlayNowBtn");
-if (playBtn && yt) {
-playBtn.addEventListener("click", () => {
+const fsBtn = document.getElementById("trailerFsBtn");
+if (fsBtn) {
+fsBtn.addEventListener("click", () => {
 const box = document.getElementById("trailerStageBox");
 if (!box) return;
-const embedUrl = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(yt) + "?autoplay=1&rel=0&modestbranding=1&playsinline=1";
-box.innerHTML = '<div class="ba-trailer-loader" aria-hidden="true"></div><iframe class="ba-trailer-iframe" src="' + cfg.esc(embedUrl) + '" title="' + cfg.esc(anime.title + " Trailer") + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
-const frame = box.querySelector("iframe");
-if (frame) {
-frame.addEventListener("load", () => fadeLoader(box), { once: true });
+if (document.fullscreenElement) {
+if (document.exitFullscreen) document.exitFullscreen();
+return;
 }
-clearLoaderTimer();
-loaderTimer = setTimeout(() => fadeLoader(box), 900);
+if (box.requestFullscreen) box.requestFullscreen();
+else if (box.webkitRequestFullscreen) box.webkitRequestFullscreen();
 });
 }
+armLoader(document.getElementById("trailerStageBox"), Number(loaderMs) || 900);
 const listEl = document.getElementById("trailerUpNextList");
 if (listEl) {
 listEl.addEventListener("click", (e) => {
 const btn = e.target && e.target.closest ? e.target.closest(".ba-trailer-item[data-trailer-id]") : null;
 if (!btn) return;
 const nextId = btn.getAttribute("data-trailer-id");
+if (nextId === activeTrailerId) return;
 const nextAnime = BA.catalog.getAnimeById(nextId);
 if (BA.catalog.verifyRenderTarget(nextId, nextAnime)) {
-renderTrailerModalContent(nextAnime);
+renderTrailerModalContent(nextAnime, 650);
 }
 });
 }

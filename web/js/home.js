@@ -5,11 +5,15 @@
   const SEASONS = ["WINTER", "SPRING", "SUMMER", "FALL"];
   const SEASON_LABEL = { WINTER: "Winter", SPRING: "Spring", SUMMER: "Summer", FALL: "Fall" };
   const EP_TABS = [["today", "Today"], ["yesterday", "Yesterday"], ["tomorrow", "Tomorrow"], ["all", "All"]];
+  const TRAILER_TABS = [["today", "Today"], ["official", "Official Trailers"], ["viral", "Viral Clips"]];
 
   let mount = null;
   let inited = false;
   let schedule = null;
   let epTab = "today";
+  let trailerTab = "today";
+  let seasonAudio = "all";
+  let seasonExpanded = false;
   let curSeason = "FALL";
   let curYear = 2026;
 
@@ -88,6 +92,34 @@
     }).join("") + "</div>";
   }
 
+  function trailerListFor(tab) {
+    const pool = BA.catalog.getTrailersPool() || [];
+    if (tab === "official") return pool.filter((a) => a.trailerYtId);
+    if (tab === "viral") {
+      const f = pool.filter((a) => Number(a.trending || 0) > 0).slice(0, 8);
+      return f.length ? f : pool.slice().sort((a, b) => b.popularity - a.popularity).slice(0, 8);
+    }
+    const dw = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(Date.now() + 216e5).getUTCDay()];
+    const t = pool.filter((a) => a.airDay === dw);
+    return (t.length ? t : pool.slice().sort((a, b) => (b.year - a.year) || (b.popularity - a.popularity))).slice(0, 8);
+  }
+
+  function setHead(sec, title, count) {
+    const h = sec.querySelector(".ba-sec-head");
+    if (h) h.outerHTML = BA.ui.sectionHead(title, { count });
+  }
+
+  function renderTrailers() {
+    const sec = mount.querySelector("#homeTrailersSec");
+    if (!sec) return;
+    const list = trailerListFor(trailerTab);
+    setHead(sec, "Trailers & Viral Clips", list.length);
+    const pills = sec.querySelector(".ba-pill-row");
+    if (pills) pills.outerHTML = pillRow("trailer-tab", TRAILER_TABS, trailerTab);
+    const body = sec.querySelector("#homeTrailersRow");
+    if (body) body.innerHTML = list.map(trailerCard).join("\n");
+  }
+
   function seasonalList(season, year) {
     let list = BA.catalog.getSeasonalAnime(season, year) || [];
     if (list.length < 8) {
@@ -95,19 +127,67 @@
         .sort((a, b) => (b.year - a.year) || (b.popularity - a.popularity));
       list = dedup(list.concat(extra));
     }
-    return list.slice(0, 12);
+    return list;
+  }
+
+  function seasonalShown() {
+    let list = seasonalList(curSeason, curYear);
+    if (seasonAudio === "hindi") list = list.filter((a) => a.hindiDub);
+    else if (seasonAudio === "sub") list = list.filter((a) => !a.hindiDub);
+    return seasonExpanded ? list : list.slice(0, 12);
+  }
+
+  function seasonalControlsHtml() {
+    const b = (k, v, l, on) => '<button type="button" class="ba-pill' + (on ? " is-active" : "") + '" data-' + k + '="' + v + '">' + l + "</button>";
+    return '<div class="ba-seasonal-controls">' + b("sctl", "auto-add", "Auto-Add All") + b("sctl", "sync", "Sync All") + b("sctl", "see-all", seasonExpanded ? "Show Less" : "See All", seasonExpanded) + b("saud", "all", "All Audio", seasonAudio === "all") + b("saud", "hindi", "Hindi Dub", seasonAudio === "hindi") + b("saud", "sub", "Sub Only", seasonAudio === "sub") + b("sctl", "genres", "All Genres", true) + "</div>";
+  }
+
+  function handleSeasonCtl(kind) {
+    if (kind === "see-all") {
+      seasonExpanded = !seasonExpanded;
+      renderSeasonal();
+      return;
+    }
+    if (kind === "auto-add") {
+      let added = 0;
+      seasonalShown().forEach((a) => {
+        const rec = BA.catalog.getLibraryRecord(a.id);
+        if (!((rec && rec.inWeekly) || a.defaultWeekly) && BA.weekly.toggleWeekly(a.id)) added += 1;
+      });
+      cfg.showToast(added > 0 ? "Added " + added + " to Weekly" : "Already in Weekly");
+      return;
+    }
+    if (kind === "sync") {
+      renderSeasonal();
+      let msg = "Season list synced";
+      const nx = (BA.weeklySync && BA.weeklySync.getNextSyncAt) ? BA.weeklySync.getNextSyncAt() : 0;
+      if (nx > 0) {
+        try { msg += " \u00b7 Next sync " + new Date(nx).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", weekday: "short", hour: "2-digit", minute: "2-digit" }); } catch (_) {}
+      }
+      cfg.showToast(msg);
+      return;
+    }
+    if (kind === "genres") {
+      renderSeasonal();
+      cfg.showToast("All genres");
+    }
+  }
+
+  function seasonCard(a) {
+    return BA.ui.posterCard(a, { sub: (a.year > 0 ? String(a.year) : "") });
   }
 
   function renderSeasonal() {
     const sec = mount.querySelector("#homeSeasonalSec");
     if (!sec) return;
-    const list = seasonalList(curSeason, curYear);
-    const head = sec.querySelector(".ba-sec-head");
-    if (head) head.outerHTML = BA.ui.sectionHead(seasonLabel(curSeason, curYear), { count: list.length });
+    const list = seasonalShown();
+    setHead(sec, seasonLabel(curSeason, curYear), list.length);
     const pills = sec.querySelector(".ba-pill-row");
     if (pills) pills.outerHTML = pillRow("season-pill", SEASONS.map((s) => [s, SEASON_LABEL[s]]), curSeason);
+    const ctl = sec.querySelector(".ba-seasonal-controls");
+    if (ctl) ctl.outerHTML = seasonalControlsHtml();
     const body = sec.querySelector("#homeSeasonalRow");
-    if (body) body.innerHTML = list.map((a) => BA.ui.posterCard(a, { sub: (a.year > 0 ? String(a.year) : "") })).join("\n");
+    if (body) body.innerHTML = list.map(seasonCard).join("\n");
   }
 
   function epListFor(tab) {
@@ -169,8 +249,8 @@
     const pool = BA.catalog.getHeroPool();
     const trending = dedup((pool.trending || []).concat(pool.popular || [])).slice(0, 12);
     const popular = BA.catalog.getAllAnime().slice().sort((a, b) => b.popularity - a.popularity).slice(0, 12);
-    const trailers = BA.catalog.getTrailersPool().slice(0, 8);
-    const seasonal = seasonalList(curSeason, curYear);
+    const trailers = trailerListFor(trailerTab);
+    const seasonal = seasonalList(curSeason, curYear).slice(0, 12);
     mount.innerHTML = [
       '<section class="ba-home-sec" id="homeTrendingSec" aria-label="Trending Now">',
       BA.ui.sectionHead("Trending Now", { count: trending.length }),
@@ -191,12 +271,14 @@
       "</section>",
       '<section class="ba-home-sec" id="homeTrailersSec" aria-label="Trailers and Viral Clips">',
       BA.ui.sectionHead("Trailers & Viral Clips", { count: trailers.length }),
+      pillRow("trailer-tab", TRAILER_TABS, trailerTab),
       '<div class="ba-row" id="homeTrailersRow">' + trailers.map(trailerCard).join("\n") + "</div>",
       "</section>",
       '<section class="ba-home-sec" id="homeSeasonalSec" aria-label="Seasonal">',
       BA.ui.sectionHead(seasonLabel(curSeason, curYear), { count: seasonal.length }),
       pillRow("season-pill", SEASONS.map((s) => [s, SEASON_LABEL[s]]), curSeason),
-      '<div class="ba-row" id="homeSeasonalRow">' + seasonal.map((a) => BA.ui.posterCard(a, { sub: (a.year > 0 ? String(a.year) : "") })).join("\n") + "</div>",
+      seasonalControlsHtml(),
+      '<div class="ba-row" id="homeSeasonalRow">' + seasonal.map(seasonCard).join("\n") + "</div>",
       "</section>"
     ].join("\n");
   }
@@ -213,9 +295,23 @@
         renderEpisodes();
         return;
       }
+      const trTabBtn = t.closest("[data-trailer-tab],[data-saud],[data-sctl]");
+      if (trTabBtn) {
+        if (trTabBtn.hasAttribute("data-trailer-tab")) {
+          trailerTab = trTabBtn.getAttribute("data-trailer-tab") || "today";
+          renderTrailers();
+        } else if (trTabBtn.hasAttribute("data-saud")) {
+          seasonAudio = trTabBtn.getAttribute("data-saud") || "all";
+          renderSeasonal();
+        } else {
+          handleSeasonCtl(trTabBtn.getAttribute("data-sctl"));
+        }
+        return;
+      }
       const seasonBtn = t.closest("[data-season-pill]");
       if (seasonBtn) {
         curSeason = seasonBtn.getAttribute("data-season-pill") || curSeason;
+        seasonExpanded = false;
         renderSeasonal();
         return;
       }

@@ -432,6 +432,22 @@ body.is-home-top .topbar-icon-btn {
   gap: 8px;
 }
 
+.ba-trailer-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  transition: opacity 0.35s ease;
+}
+
+.ba-trailer-loader.is-faded {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ba-trailer-hd-pill {
+  z-index: 4;
+}
+
 .ba-trailer-meta {
   display: flex;
   flex-direction: column;

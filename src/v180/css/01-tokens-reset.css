@@ -1,0 +1,103 @@
+:root {
+  --bg-base: #000000;
+  --bg-surface: #0B0B0D;
+  --bg-card: #16171C;
+  --bg-chip: #23252B;
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --rose: #FF4081;
+  --rose-dark: #C2185B;
+  --rose-soft: #FF80AB;
+  --rose-tint: rgba(255, 64, 129, 0.14);
+  --text-main: #FFFFFF;
+  --text-body: #D4D4D8;
+  --text-muted: #A0A0A0;
+  --banner-yellow: #EEF75E;
+  --nav-h: 60px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --font-sans: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-base);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  overscroll-behavior-y: none;
+}
+
+body.modal-locked, body.search-open {
+  overflow: hidden;
+}
+
+button, input, select {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--rose);
+  outline-offset: 2px;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.app-main {
+  min-height: 100vh;
+  background: var(--bg-base);
+  padding-bottom: calc(var(--nav-h) + var(--safe-bottom));
+}
+
+.tab-view {
+  width: 100%;
+  background: var(--bg-base);
+}
+
+.view-pad {
+  padding: calc(var(--safe-top) + 64px) 14px 16px;
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #16171C 25%, #23252B 50%, #16171C 75%);
+  background-size: 200% 100%;
+  animation: baShimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes baShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes baPulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.84); }
+}
+
+@keyframes baSpin {
+  to { transform: rotate(360deg); }
+}

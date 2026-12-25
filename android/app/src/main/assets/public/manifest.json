@@ -1,26 +1,13 @@
 {
-  "id": "./",
-  "name": "BitAnime.pro",
+  "name": "BitAnime Pro",
   "short_name": "BitAnime",
-  "description": "Discover anime, explore seasons and watch orders, and watch trailers with BitAnime.pro.",
-  "start_url": "./",
-  "scope": "./",
+  "version": "180.0",
+  "start_url": "./index.html",
   "display": "standalone",
-  "orientation": "any",
-  "background_color": "#07111f",
-  "theme_color": "#07111f",
+  "background_color": "#000000",
+  "theme_color": "#FF4081",
   "icons": [
-    {
-      "src": "./icon.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "./icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    }
+    { "src": "./icon.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
   ]
 }

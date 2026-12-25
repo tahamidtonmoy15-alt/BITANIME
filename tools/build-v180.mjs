@@ -138,21 +138,21 @@ function buildArtifacts() {
 
   const compactCss = (txt) => txt
     .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .join("\n")
-    .replace(/\s*([{}:;,])\s*/g, "$1")
-    .replace(/;\}/g, "}");
+    .replace(/\s+/g, " ")
+    .replace(/\s*([{}:;,>~])\s*/g, "$1")
+    .replace(/;\}/g, "}")
+    .trim();
 
   const compactHtml = (txt) => txt
     .replace(/<!--[\s\S]*?-->/g, "")
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean)
-    .join("\n") + "\n";
+    .join("")
+    .replace(/>\s+</g, "><") + "\n";
 
   const compactJs = (txt) => txt
+    .replace(/^\s*\/\*[\s\S]*?\*\/\s*$/gm, "")
     .split("\n")
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith("//"))
@@ -160,7 +160,7 @@ function buildArtifacts() {
 
   const cssOut = cssFiles
     .map((f) => compactCss(fs.readFileSync(f, "utf8")))
-    .join("\n") + "\n";
+    .join("") + "\n";
 
   const jsParts = [...dataFiles, ...jsFiles].map((f) => compactJs(fs.readFileSync(f, "utf8")));
   const jsOut = `/* BitAnime Pro v${EXPECTED_VERSION} (Build ${EXPECTED_BUILD}) */\n(function(){\n"use strict";\n${jsParts.join("\n")}\n})();\n`;

@@ -1,0 +1,339 @@
+/* 08-cloud-modals.css — In-App Trailer Modal, Settings/News Sheets & Premium Cloud Vault */
+.trailer-screen {
+  background: #000000;
+  z-index: 990;
+  padding-top: var(--safe-top);
+}
+
+.trailer-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #0B0B0D;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.trailer-modal-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trailer-stage-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #120911;
+}
+
+.trailer-upnext-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 10px 14px;
+  background: #0B0B0D;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rose-soft);
+}
+
+.trailer-upnext-list {
+  padding: 10px 14px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.upnext-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px;
+  border-radius: 10px;
+  background: #16171C;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+.upnext-row.is-active {
+  border-color: #FF4081;
+  background: rgba(255, 64, 129, 0.12);
+}
+
+.upnext-thumb {
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+/* Settings & News Sheets */
+.settings-list, .news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #16171C;
+}
+
+.settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-k {
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.settings-v {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.sheet-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: #16171C;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #FFFFFF;
+  font-size: 13px;
+}
+
+.settings-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.pill-rose {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--rose-tint);
+  border: 1px solid rgba(255, 64, 129, 0.5);
+  color: var(--rose-soft);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.news-item {
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: #16171C;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+.news-item-title {
+  margin-top: 5px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.news-item-body {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-body);
+}
+
+/* Cloud Vault (Google Drive Premium Card + 2.8s Pulse Avatar Badge + Storage Bar) */
+.cloud-card {
+  padding: 15px;
+  border-radius: 16px;
+  background: #0B0B0D;
+  border: 1px solid rgba(255, 64, 129, 0.3);
+  margin-bottom: 12px;
+}
+
+.cloud-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cloud-avatar-wrap {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+}
+
+.cloud-avatar-img,
+.cloud-avatar-init {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #FF4081;
+  box-shadow: 0 0 14px rgba(255, 64, 129, 0.4);
+}
+
+.cloud-avatar-init {
+  background: #16171C;
+  color: #FFFFFF;
+  font-size: 18px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cloud-check-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #FF4081;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #0B0B0D;
+  animation: baCloudPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes baCloudPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 64, 129, 0.55); }
+  50% { box-shadow: 0 0 0 7px rgba(255, 64, 129, 0); }
+}
+
+.cloud-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.cloud-conn-pill {
+  flex: 1;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 64, 129, 0.14);
+  border: 1px solid #FF4081;
+  color: #FF80AB;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.cloud-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.cloud-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.cloud-stat-box {
+  padding: 11px 8px;
+  border-radius: 12px;
+  background: #16171C;
+  text-align: center;
+}
+
+.cloud-stat-val {
+  font-size: 16px;
+  font-weight: 900;
+  color: #FFFFFF;
+}
+
+.cloud-stat-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.storage-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #23252B;
+  overflow: hidden;
+  display: flex;
+  margin: 9px 0 8px;
+}
+
+.storage-seg-ba {
+  background: #FF4081;
+  height: 100%;
+}
+
+.storage-seg-other {
+  background: #FF80AB;
+  height: 100%;
+}
+
+.storage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-body);
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+
+.cloud-poster-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.cloud-ep-pill {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #0B0B0D;
+  border: 1px solid #FF4081;
+  color: #FF80AB;
+  font-size: 10px;
+  font-weight: 800;
+}

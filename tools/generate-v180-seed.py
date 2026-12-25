@@ -366,6 +366,14 @@ def main():
                 day_idx += 1
         else:
             it.pop("ha", None)
+        if isinstance(it.get("al"), list) and it["id"] != "al_185874":
+            short_als = [x for x in it["al"] if isinstance(x, str) and len(x) <= 26][:1]
+            if short_als:
+                it["al"] = short_als
+            else:
+                it.pop("al", None)
+        if isinstance(it.get("sy"), str) and len(it["sy"]) > 175:
+            it["sy"] = it["sy"][:172].rstrip() + "..."
         if isinstance(it.get("ss"), list):
             for s in it["ss"]:
                 if s.get("p") == "M:default.jpg":

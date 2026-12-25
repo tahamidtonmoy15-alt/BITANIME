@@ -17,24 +17,9 @@ for (let i = 0; i < list.length; i += 1) if (Number(list[i].idx) === Number(v)) 
 return list[0];
 }
 function fIdx(a, v) { return Number(resSeason(a, v).idx || 0); }
-function rgbaOf(hex, a) { const c = cfg.hexToRgb(hex) || { r: 255, g: 64, b: 129 }; return "rgba(" + c.r + "," + c.g + "," + c.b + "," + a + ")"; }
-function accentFor(a) {
-const raw = String((a && a.coverColor) || "");
-if (!raw) return cfg.THEME.pinkPrimary;
-const safe = cfg.sanitizeAccentHex(raw, cfg.THEME.bgCard);
-const rgb = cfg.hexToRgb(safe) || { r: 255, g: 64, b: 129 };
-const h = cfg.rgbToHsl(rgb.r, rgb.g, rgb.b).h;
-if (h >= 18 && h <= 260) return cfg.THEME.pinkPrimary;
-return cfg.contrastRatio(safe, "#000000") >= 4.5 ? safe : cfg.THEME.pinkSoft;
-}
 function applyTheme(a) {
-const m = el("detailModal");
-if (!m) return;
-const ac = accentFor(a);
-m.style.setProperty("--detail-accent", ac);
-m.style.setProperty("--detail-accent-deep", "#C2185B");
-m.style.setProperty("--detail-accent-soft", "#FF80AB");
-m.style.setProperty("--detail-tint", rgbaOf(ac, 0.10));
+if (BA.theme && typeof BA.theme.applyToDetail === "function") { BA.theme.applyToDetail(a); }
+else { const m = el("detailModal"); if (m) m.style.setProperty("--detail-accent", "#FF4081"); }
 if (String(a.coverColor || "").toUpperCase() === "#FF4081" && a.poster) posterAccent(a);
 }
 function posterAccent(a) {
@@ -53,11 +38,8 @@ const d = ctx.getImageData(0, 0, 16, 16).data;
 let r = 0, g = 0, b = 0;
 for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
 const rr = Math.round(r / 256), gg = Math.round(g / 256), bb = Math.round(b / 256);
-const h = cfg.rgbToHsl(rr, gg, bb).h;
-if (h >= 18 && h <= 260) return;
-const safe = cfg.sanitizeAccentHex(cfg.rgbToHex(rr, gg, bb), cfg.THEME.bgCard);
-const m = el("detailModal");
-if (m) { m.style.setProperty("--detail-accent", safe); m.style.setProperty("--detail-tint", rgbaOf(safe, 0.10)); }
+const hex = cfg.rgbToHex(rr, gg, bb);
+if (BA.theme && typeof BA.theme.applyToDetail === "function") BA.theme.applyToDetail({ coverColor: hex });
 } catch (_) {}
 };
 img.src = a.poster;
@@ -250,9 +232,20 @@ const p = el("detailPlayer");
 if (p) p.classList.remove("is-player-active");
 }, 500);
 }
+function hasVideo(a, v, epNum) {
+try {
+if (!BA.cloud || typeof BA.cloud.getAssignments !== "function") return false;
+const asg = BA.cloud.getAssignments();
+const al = String(Number(a.anilistId || 0));
+const si = String(fIdx(a, v));
+const rec = asg && asg.episodes && asg.episodes[al] && asg.episodes[al][si] && asg.episodes[al][si][String(Math.max(1, Number(epNum) || 1))];
+return Boolean(rec && rec.driveFileId);
+} catch (_) { return false; }
+}
 function playEpisode(epNum) {
 if (!cur) return false;
 const ep = Math.max(1, Number(epNum) || 1);
+if (!hasVideo(cur.a, cur.v, ep)) { cfg.showToast("No video uploaded for this episode yet"); return false; }
 cur.m = "video";
 cur.e = ep;
 try {
@@ -307,6 +300,7 @@ BA.state.subscribe(function (_st, reason) {
 if (reason === "overlay-close:detailModal") {
 if (pTimer) { clearTimeout(pTimer); pTimer = 0; }
 if (cur && cur.c) { try { cur.c.abort(); } catch (_) {} }
+if (BA.theme && typeof BA.theme.resetDetail === "function") BA.theme.resetDetail();
 cur = null;
 }
 });

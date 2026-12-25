@@ -431,6 +431,7 @@ flex-shrink: 0;
 flex: 1 1 auto;
 overflow-y: auto;
 overflow-x: hidden;
+overscroll-behavior: contain;
 -webkit-overflow-scrolling: touch;
 touch-action: pan-y;
 padding: 16px;

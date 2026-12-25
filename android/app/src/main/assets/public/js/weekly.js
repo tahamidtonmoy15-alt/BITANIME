@@ -148,22 +148,17 @@ return { id: a.id, anilistId: a.anilistId, malId: a.malId, title: a.title, poste
 function loadHindiList() {
 if (hindiPromise) return hindiPromise;
 hindiPromise = (async function () {
-var isFile = false;
-try { isFile = (typeof location !== "undefined" && location.protocol === "file:"); } catch (_) {}
-if (!isFile) {
-try {
-var res = await fetch("./data/hindi-dub.json", { cache: "no-cache" });
-if (res && res.ok) {
-var data = await res.json();
-var list = dedupHindi(Array.isArray(data) ? data : []);
+var rows = (BA && BA.HINDI_DUB_DATA) || null;
+if (Array.isArray(rows) && rows.length) {
+var list = dedupHindi(rows.map(function (r) {
+return { id: r[0], anilistId: r[1], malId: r[2], title: r[3], poster: "", status: r[4] || "FINISHED", airDay: r[5] || "", episodes: r[6], hindiDub: true };
+}));
 if (list.length) {
 hindiList = list;
 hindiReady = true;
 renderHindi();
 return hindiList.slice();
 }
-}
-} catch (_) {}
 }
 if (!hindiList.length) hindiList = seedHindiList();
 hindiReady = true;

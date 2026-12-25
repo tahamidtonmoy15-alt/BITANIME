@@ -23,6 +23,11 @@
 --detail-accent-deep: #C2185B;
 --detail-accent-soft: #FF80AB;
 --detail-text: #FFFFFF;
+--dt-bg-top: #000000;
+--dt-surface: #0F1016;
+--dt-accent: #FF4081;
+--dt-tint: rgba(255, 64, 129, 0.10);
+--dt-chip-border: #1F212C;
 }
 *,
 *::before,

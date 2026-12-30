@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <style id="bitanimeDesignSystem">
-/* hallmark · v2.5.0 · BitAnime Obsidian Rose · v177.1 Build 259 (REBUILD FIX 5) */
+/* hallmark · v2.6.0 · BitAnime Obsidian Rose · v177.1 Build 259 (REBUILD FIX 7) */
 :root {
   --bg: #000000;
   --surface: #0D0E12;
@@ -990,6 +990,209 @@ input, select, textarea { touch-action: manipulation; }
   max-width: 88vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   text-align: center; pointer-events: none; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.80);
 }
+
+/* J3: Grouped Upload Queue (One Anime Name, Stepping Counter, Clean Per-Episode Progress) */
+.uq-group {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 9px 10px; border-radius: 10px;
+  background: rgba(10, 11, 16, 0.72); border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.uq-group-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.uq-group-name {
+  font-size: 12px; font-weight: 700; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.uq-group-badge {
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  padding: 2px 7px; border-radius: var(--radius-pill);
+  background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-light);
+  white-space: nowrap; flex-shrink: 0;
+}
+.uq-ep-list { display: flex; flex-direction: column; gap: 5px; }
+.uq-ep-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 7px; border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.uq-ep-label {
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; color: var(--text);
+  min-width: 64px; white-space: nowrap; flex-shrink: 0;
+}
+.uq-ep-bar {
+  flex: 1; height: 5px; border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.10); overflow: hidden; min-width: 48px;
+}
+.uq-ep-fill {
+  height: 100%; border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--accent-dark), var(--accent), var(--accent-light));
+  transition: width 160ms var(--ease);
+}
+.uq-ep-fill.is-done { background: var(--positive); }
+.uq-ep-fill.is-failed { background: var(--danger); }
+.uq-ep-metric {
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  white-space: nowrap; flex-shrink: 0; text-align: right; min-width: 78px;
+}
+
+/* J5 + J7: Cloud Uploaded-Episodes Manager (Obsidian Rose, Fast, Zero Lag) */
+.cem-card {
+  width: 100%; max-width: 580px; max-height: 92dvh;
+  border-radius: 18px; background: #0A0B0F;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.94);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.cem-hero {
+  display: flex; align-items: center; gap: 13px;
+  padding: 14px 14px 12px;
+  background: linear-gradient(150deg, rgba(255, 64, 129, 0.12) 0%, #0D0E14 68%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  flex-shrink: 0;
+}
+.cem-poster {
+  width: 52px; height: 74px; border-radius: 9px; overflow: hidden;
+  background: var(--surface-2); border: 1px solid rgba(255, 255, 255, 0.18); flex-shrink: 0;
+}
+.cem-poster img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.cem-hero-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cem-title {
+  font-size: 15.5px; font-weight: 700; line-height: 1.25; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cem-sub-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.cem-count-pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: var(--radius-pill);
+  background: var(--accent-soft); border: 1px solid var(--accent-border);
+  color: var(--accent-light); font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+}
+.cem-detail-link {
+  padding: 2px 8px; border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-2); font-size: 10.5px; font-weight: 600;
+}
+.cem-detail-link:hover { border-color: var(--accent-border); color: var(--text); }
+.cem-body {
+  padding: 12px 14px 18px; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 10px;
+}
+.cem-season-card {
+  border-radius: 13px; background: #12141B;
+  border: 1px solid rgba(255, 255, 255, 0.09); overflow: hidden;
+  transition: border-color 140ms var(--ease);
+}
+.cem-season-card.is-open { border-color: var(--accent-border); }
+.cem-season-head {
+  width: 100%; padding: 11px 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  text-align: left; background: transparent;
+  transition: background-color 130ms var(--ease);
+}
+.cem-season-head:hover { background: rgba(255, 255, 255, 0.03); }
+.cem-season-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.cem-season-idx {
+  width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0;
+  background: var(--surface-3); border: 1px solid rgba(255, 255, 255, 0.10);
+  color: var(--text-2); font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+  display: grid; place-items: center;
+}
+.cem-season-card.has-eps .cem-season-idx {
+  background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-light);
+}
+.cem-season-name {
+  font-size: 13.5px; font-weight: 700; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cem-season-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+.cem-season-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.cem-season-pill {
+  padding: 2.5px 8px; border-radius: var(--radius-pill);
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.09); color: var(--muted);
+}
+.cem-season-card.has-eps .cem-season-pill {
+  background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-light);
+}
+.cem-season-chev {
+  width: 16px; height: 16px; color: var(--text-2);
+  transition: transform 160ms var(--ease);
+}
+.cem-season-card.is-open .cem-season-chev { transform: rotate(180deg); color: var(--accent-light); }
+.cem-season-body {
+  padding: 4px 10px 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex; flex-direction: column; gap: 7px; background: #0E1016;
+}
+.cem-empty-state {
+  padding: 14px 12px; border-radius: 9px; text-align: center;
+  background: rgba(255, 255, 255, 0.025); border: 1px dashed rgba(255, 255, 255, 0.10);
+  display: flex; flex-direction: column; gap: 3px;
+}
+.cem-empty-title { font-size: 12.5px; font-weight: 700; color: var(--text-2); }
+.cem-empty-sub { font-size: 11px; color: var(--muted); }
+.cem-ep-row {
+  position: relative;
+  padding: 11px 44px 11px 12px; border-radius: 10px;
+  background: #161822; border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex; flex-direction: column; gap: 4px;
+  transition: border-color 130ms var(--ease), background-color 130ms var(--ease);
+}
+.cem-ep-row:hover { border-color: var(--accent-border); background: #1A1D29; }
+.cem-ep-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.cem-ep-title { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.cem-ep-code {
+  padding: 1.5px 6px; border-radius: 5px;
+  background: var(--accent-soft); border: 1px solid var(--accent-border);
+  color: var(--accent-light); font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+}
+.cem-ep-meta {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--text-2);
+}
+.cem-ep-fname {
+  font-size: 10.5px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cem-ep-del-x {
+  position: absolute; top: 8px; right: 8px;
+  width: 30px; height: 30px; border-radius: 8px;
+  background: rgba(244, 63, 94, 0.14); border: 1px solid rgba(244, 63, 94, 0.36);
+  color: #FDA4AF; display: inline-flex; align-items: center; justify-content: center;
+  transition: background-color 130ms var(--ease), color 130ms var(--ease), transform 100ms var(--ease);
+}
+.cem-ep-del-x::after { content: ""; position: absolute; inset: -6px; }
+.cem-ep-del-x:hover { background: var(--danger); border-color: var(--danger); color: #FFFFFF; }
+.cem-ep-del-x:active { transform: scale(0.92); }
+.cem-ep-del-x svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; }
+
+/* J7: Permanent Delete Confirm Sheet (Cancel Neutral / Delete Vivid Red) */
+#cloudDeleteConfirmModal { z-index: 110; }
+.cem-confirm-card {
+  width: 100%; max-width: 400px; border-radius: 16px;
+  background: #101218; border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.94);
+  padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 12px;
+}
+.cem-confirm-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
+.cem-btn-cancel {
+  height: 44px; border-radius: 11px;
+  background: var(--surface-2); border: 1px solid var(--border-hi); color: var(--text);
+  font-size: 13.5px; font-weight: 700;
+}
+.cem-btn-cancel:hover { background: var(--surface-3); }
+.cem-btn-delete-red {
+  height: 44px; border-radius: 11px;
+  background: #E11D48; border: 1px solid #F43F5E; color: #FFFFFF;
+  font-size: 13.5px; font-weight: 700;
+  box-shadow: 0 8px 20px -6px rgba(225, 29, 72, 0.55);
+}
+.cem-btn-delete-red:hover { background: #BE123C; }
+.cem-btn-delete-red:active { transform: scale(0.97); }
+
+/* J1: Episode Number Picker Modal (Never Guess When Filename Has No Number) */
+#epNumberPromptModal { z-index: 112; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
@@ -1961,7 +2164,72 @@ input, select, textarea { touch-action: manipulation; }
     </div>
   </div>
 
-  <input type="file" id="episodeFileInput" accept="video/*,.mp4,.mkv,.webm,.mov" hidden />
+  <!-- J5 + J7: CLOUD UPLOADED-EPISODES MANAGER MODAL -->
+  <div id="cloudEpManagerModal" class="dialog-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Uploaded Episodes Manager">
+    <div class="cem-card">
+      <div class="cem-hero">
+        <div class="cem-poster"><img id="cemPosterImg" src="" alt="" referrerpolicy="no-referrer" /></div>
+        <div class="cem-hero-info">
+          <div id="cemAnimeTitle" class="cem-title">Uploaded Episodes</div>
+          <div class="cem-sub-row">
+            <span id="cemTotalPill" class="cem-count-pill">0 uploaded</span>
+            <button type="button" id="cemOpenDetailBtn" class="cem-detail-link">Open Detail →</button>
+          </div>
+        </div>
+        <button type="button" class="close-x-btn" id="closeCloudEpManagerBtn" aria-label="Close Episode Manager">
+          <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="cem-body" id="cemSeasonsList"></div>
+    </div>
+  </div>
+
+  <!-- J7: PERMANENT CLOUD DELETE CONFIRMATION SHEET -->
+  <div id="cloudDeleteConfirmModal" class="dialog-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Confirm permanent cloud delete">
+    <div class="cem-confirm-card">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="width:36px;height:36px;border-radius:10px;background:rgba(244,63,94,0.16);border:1px solid rgba(244,63,94,0.42);color:#FDA4AF;display:grid;place-items:center;flex-shrink:0;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </span>
+        <div style="min-width:0;">
+          <h3 id="cemConfirmTitle" style="font-size:15px;font-weight:700;color:var(--text);line-height:1.25;">Delete Episode Permanently?</h3>
+          <p id="cemConfirmSub" style="font-size:11.5px;color:var(--text-2);margin-top:2px;line-height:1.4;">This permanently removes the video file from Google Drive and cannot be undone.</p>
+        </div>
+      </div>
+      <div id="cemConfirmFileBox" class="mono" style="padding:9px 11px;border-radius:9px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.08);font-size:11px;color:var(--accent-light);word-break:break-word;"></div>
+      <div class="cem-confirm-actions">
+        <button type="button" id="cemConfirmCancelBtn" class="cem-btn-cancel">Cancel</button>
+        <button type="button" id="cemConfirmDeleteBtn" class="cem-btn-delete-red">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- J1: EPISODE NUMBER PICKER (WHEN FILENAME HAS NO NUMBER — NEVER GUESS) -->
+  <div id="epNumberPromptModal" class="dialog-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Pick episode number">
+    <div class="cem-confirm-card" style="max-width:420px;">
+      <div>
+        <h3 style="font-size:15px;font-weight:700;color:var(--text);">Pick Episode Number</h3>
+        <p style="font-size:11.5px;color:var(--text-2);margin-top:3px;">No episode number was found at the end of this file name. Choose the exact season and episode slot:</p>
+      </div>
+      <div id="epPromptFileName" class="mono" style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09);font-size:11px;color:var(--accent-light);word-break:break-word;"></div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
+        <div>
+          <label class="field-label" for="epPromptSeasonInput">Season</label>
+          <input type="number" id="epPromptSeasonInput" class="field-input mono" value="1" min="1" max="50" />
+        </div>
+        <div>
+          <label class="field-label" for="epPromptNumberInput">Episode Number</label>
+          <input type="number" id="epPromptNumberInput" class="field-input mono" value="1" min="1" max="5000" />
+        </div>
+      </div>
+      <div class="cem-confirm-actions">
+        <button type="button" id="epPromptCancelBtn" class="cem-btn-cancel">Skip File</button>
+        <button type="button" id="epPromptConfirmBtn" class="btn-primary" style="height:44px;min-height:44px;border-radius:11px;">Assign Episode</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="episodeFileInput" accept="video/*,.mp4,.mkv,.webm,.mov" multiple hidden />
   <input type="file" id="cloudFileInput" accept="video/*,.mp4,.mkv,.webm,.mov" multiple hidden />
   <input type="file" id="subtitleFileInput" accept=".vtt,.srt" hidden />
   <input type="file" id="jsonImportInput" accept="application/json,.json" hidden />
@@ -1981,7 +2249,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   const APP_BUILD = "259";
   const VERSION_NAME = "177.1";
   const VERSION_CODE = 259;
-  const SCHEMA_KEY = "bitanime_schema_v1771_b259_fix6";
+  const SCHEMA_KEY = "bitanime_schema_v1771_b259_fix7";
+  const CLOUD_DELETED_IDS_KEY = "bitanime_v1771_cloud_deleted_ids_v1";
 
   const STATE_KEY = "bitanime_v11_state";
   const RECENT_WATCH_KEY = "bitanime_v11_recent_watch";
@@ -2021,7 +2290,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
         "bitanime_v1523_cloud_season_overrides_v1", "bitanime_recent_searches_v1",
         PLAYER_BRIGHT_KEY, PLAYER_VOL_KEY, HERO_CUSTOM_KEY, HERO_MODE_KEY,
         HERO_LAST_LAUNCH_KEY, POSTER_CACHE_KEY, META_CACHE_KEY, PREFS_KEY,
-        WATCH_REPAIR_KEY, UPLOAD_SNAP_KEY
+        WATCH_REPAIR_KEY, UPLOAD_SNAP_KEY, CLOUD_DELETED_IDS_KEY
       ]);
       const toRemove = [];
       for (let i = 0; i < localStorage.length; i++) {
@@ -2216,6 +2485,13 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   let sessionBlobUrls = new Map();
   let activeDownloadProgress = new Map();
   let uploadPollTimer = null;
+  let _lastUploadQueueSnap = null;
+  let _activeCloudManagerAnimeId = null;
+  let _cloudManagerOpenSeasons = new Set();
+  let _pendingCloudDeleteCtx = null;
+  let _recentLocalUploadKeys = new Map();
+  let cloudDeletedIds = new Set(Array.isArray(safeJson(CLOUD_DELETED_IDS_KEY, [])) ? safeJson(CLOUD_DELETED_IDS_KEY, []) : []);
+  function saveCloudDeletedIds() { setJson(CLOUD_DELETED_IDS_KEY, Array.from(cloudDeletedIds).slice(-400)); }
 
   let activeTab = "home";
   let activeCategory = "ALL";
@@ -3097,42 +3373,154 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     return { title: t || rawTitle, seasonNum: sNum, partNum: pNum };
   }
 
-  function parseCloudVideoFilename(rawName) {
-    const cleanFile = String(rawName || "Episode 01.mp4").trim();
-    const base = cleanFile
-      .replace(/\.[^.]+$/, "")
+  // J1: Systemic END-of-filename episode parser
+  // Supports: '... S01E05.mp4', '... EP 05.mp4', '... Episode 05.mp4', '... E05.mp4', '... - 05.mp4', and bare trailing '... 05.mp4'
+  // Always takes the LAST episode/number token from the END of the file name (ignoring extension & quality/codec tags).
+  // Returns hasEpNumber=false when NO episode number is present so callers prompt the user instead of guessing.
+  function parseCloudVideoFilename(rawName, contextSeasonNum = 1) {
+    const cleanFile = String(rawName || "").trim() || "Episode.mp4";
+    const noExt = cleanFile.replace(/\.[a-z0-9]{2,5}$/i, "");
+    const base = noExt
       .replace(/^(\s*\[[^\]]+\]\s*)+/, "")
-      .replace(/\s*[\[\(](?:1080p|720p|480p|2160p|4K|HD|HEVC|x265|x264|10bit|WEB-?DL|BluRay|Hindi|Dual\s*Audio|Sub|Dub)[^\]\)]*[\]\)]/gi, " ")
-      .replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+      .replace(/\s*[\[\(](?:1080p|720p|480p|360p|2160p|4K|UHD|HD|FHD|HEVC|H\.?265|H\.?264|x265|x264|AV1|10bit|8bit|WEB-?DL|WEBRip|BluRay|BDRip|Hindi|Dual\s*Audio|Multi\s*Audio|Sub|Dub|Uncensored|AAC|FLAC|NF|CR)[^\]\)]*[\]\)]/gi, " ")
+      .replace(/\b(?:1080p|720p|480p|360p|2160p|4K|HEVC|H\.?265|H\.?264|x265|x264|10bit|WEB-?DL|WEBRip|BluRay|BDRip|Dual\s*Audio|Hindi\s*Dub|Multi\s*Sub|Uncensored)\b/gi, " ")
+      .replace(/[_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
 
-    let animeTitle = "", seasonNum = 1, partNum = 0, epNum = 1, parsed = false, matchedSeason = false;
+    let animeTitle = "";
+    let seasonNum = Math.max(1, Number(contextSeasonNum) || 1);
+    let partNum = 0;
+    let epNum = 0;
+    let hasEpNumber = false;
+    let matchedSeason = false;
     const isMovie = CLOUD_MOVIE_RE.test(base);
     const isSpecial = !isMovie && CLOUD_SPECIAL_RE.test(base);
 
-    let m = base.match(/^(.*?)\bS(\d{1,2})[\s._-]*(?:Part|Cour|P)[\s._-]*(\d{1,2})[\s._-]*E(?:p\.?|pisode)?[\s._-]*(\d{1,4})\b/i);
-    if (m) { animeTitle = cleanCloudTitleStr(m[1]); seasonNum = Math.max(1, parseInt(m[2], 10) || 1); partNum = Math.max(0, parseInt(m[3], 10) || 0); epNum = Math.max(1, parseInt(m[4], 10) || 1); parsed = true; matchedSeason = true; }
-    if (!parsed) { m = base.match(/^(.*?)\bSeason[\s._-]*(\d{1,2})[\s._\-–—|]*(?:Part|Cour)[\s._-]*(\d{1,2})[\s._\-–—|]*(?:Episode|Ep\.?|E)[\s._-]*(\d{1,4})\b/i); if (m) { animeTitle = cleanCloudTitleStr(m[1]); seasonNum = Math.max(1, parseInt(m[2], 10) || 1); partNum = Math.max(0, parseInt(m[3], 10) || 0); epNum = Math.max(1, parseInt(m[4], 10) || 1); parsed = true; matchedSeason = true; } }
-    if (!parsed) { m = base.match(/^(.*?)\bS(\d{1,2})[\s._-]*E(?:p\.?|pisode)?[\s._-]*(\d{1,4})\b/i); if (m) { animeTitle = cleanCloudTitleStr(m[1]); seasonNum = Math.max(1, parseInt(m[2], 10) || 1); epNum = Math.max(1, parseInt(m[3], 10) || 1); parsed = true; matchedSeason = true; } }
-    if (!parsed) { m = base.match(/^(.*?)\bSeason[\s._-]*(\d{1,2})[\s._\-–—|]*(?:Episode|Ep\.?|E)[\s._-]*(\d{1,4})\b/i); if (m) { animeTitle = cleanCloudTitleStr(m[1]); seasonNum = Math.max(1, parseInt(m[2], 10) || 1); epNum = Math.max(1, parseInt(m[3], 10) || 1); parsed = true; matchedSeason = true; } }
-    if (!parsed) { m = base.match(/^(.*?)\b(?:Episode|Ep\.?|E)[\s._-]*(\d{1,4})\b/i); if (m) { animeTitle = cleanCloudTitleStr(m[1]); epNum = Math.max(1, parseInt(m[2], 10) || 1); parsed = true; } }
-    if (!parsed) { m = base.match(/^(.*?)\s*[-–—]\s*(\d{1,4})(?:\b|$)/); if (m && m[1].trim().length >= 2) { animeTitle = cleanCloudTitleStr(m[1]); epNum = Math.max(1, parseInt(m[2], 10) || 1); parsed = true; } }
-    if (!animeTitle) animeTitle = cleanCloudTitleStr(base) || "Cloud Anime";
+    // Strip trailing empty separators/parens for end-matching
+    const endClean = base.replace(/[\s._\-–—|]+$/, "").trim();
 
-    const stripped = stripTrailingSeasonAndPartTags(animeTitle, matchedSeason ? seasonNum : 1, partNum);
+    // Helper: pick the LAST match of a regex across the filename
+    const lastMatch = (str, re) => {
+      let best = null, m;
+      const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g");
+      while ((m = g.exec(str)) !== null) best = m;
+      return best;
+    };
+
+    // 1. SxxPyyEzz (e.g. S01P02E05 or S01 Part 2 EP 05)
+    let m = lastMatch(endClean, /\bS(\d{1,2})[\s._-]*(?:Part|Cour|P)[\s._-]*(\d{1,2})[\s._-]*E(?:p\.?|pisode)?[\s._-]*(\d{1,4})\b/i);
+    if (m) {
+      animeTitle = cleanCloudTitleStr(endClean.slice(0, m.index));
+      seasonNum = Math.max(1, parseInt(m[1], 10) || 1);
+      partNum = Math.max(0, parseInt(m[2], 10) || 0);
+      epNum = Math.max(1, parseInt(m[3], 10) || 1);
+      hasEpNumber = true; matchedSeason = true;
+    }
+
+    // 2. Season X Part Y Episode Z
+    if (!hasEpNumber) {
+      m = lastMatch(endClean, /\bSeason[\s._-]*(\d{1,2})[\s._\-–—|]*(?:Part|Cour)[\s._-]*(\d{1,2})[\s._\-–—|]*(?:Episode|Ep\.?|E)[\s._-]*(\d{1,4})\b/i);
+      if (m) {
+        animeTitle = cleanCloudTitleStr(endClean.slice(0, m.index));
+        seasonNum = Math.max(1, parseInt(m[1], 10) || 1);
+        partNum = Math.max(0, parseInt(m[2], 10) || 0);
+        epNum = Math.max(1, parseInt(m[3], 10) || 1);
+        hasEpNumber = true; matchedSeason = true;
+      }
+    }
+
+    // 3. SxxEyy (e.g. 'Anime Name S01E05.mp4', 'S01E11', 'S02EP12', 'S1 E5')
+    if (!hasEpNumber) {
+      m = lastMatch(endClean, /\bS(\d{1,2})[\s._-]*E(?:p\.?|pisode)?[\s._-]*(\d{1,4})\b/i);
+      if (m) {
+        animeTitle = cleanCloudTitleStr(endClean.slice(0, m.index));
+        seasonNum = Math.max(1, parseInt(m[1], 10) || 1);
+        epNum = Math.max(1, parseInt(m[2], 10) || 1);
+        hasEpNumber = true; matchedSeason = true;
+      }
+    }
+
+    // 4. Season X Episode Y
+    if (!hasEpNumber) {
+      m = lastMatch(endClean, /\bSeason[\s._-]*(\d{1,2})[\s._\-–—|]*(?:Episode|Ep\.?|E)[\s._-]*(\d{1,4})\b/i);
+      if (m) {
+        animeTitle = cleanCloudTitleStr(endClean.slice(0, m.index));
+        seasonNum = Math.max(1, parseInt(m[1], 10) || 1);
+        epNum = Math.max(1, parseInt(m[2], 10) || 1);
+        hasEpNumber = true; matchedSeason = true;
+      }
+    }
+
+    // 5. Explicit EP / Episode / E marker (LAST occurrence in filename: 'EP 05', 'Episode 05', 'E05')
+    if (!hasEpNumber) {
+      m = lastMatch(endClean, /\b(?:Episode|Ep\.?|E)[\s._#-]*(\d{1,4})\b/i);
+      if (m) {
+        animeTitle = cleanCloudTitleStr(endClean.slice(0, m.index));
+        epNum = Math.max(1, parseInt(m[1], 10) || 1);
+        hasEpNumber = true;
+      }
+    }
+
+    // 6. Bare trailing number at END of filename (e.g. '... 05', '... - 11', '..._12', '05')
+    // Guard: ignore 4-digit release years like (2024) or 1999 at the end so they are not mistaken for EP 2024.
+    if (!hasEpNumber) {
+      const bareM = endClean.match(/^(.*?)(?:[\s._\-–—|#]+)(\d{1,4})$/) || endClean.match(/^()(\d{1,4})$/);
+      if (bareM) {
+        const rawNum = parseInt(bareM[2], 10);
+        const isYearToken = bareM[2].length === 4 && rawNum >= 1960 && rawNum <= 2035;
+        const precededBySeason = /\b(?:season|part|cour|s)$/i.test((bareM[1] || "").trim());
+        if (rawNum >= 1 && !isYearToken && !precededBySeason) {
+          animeTitle = cleanCloudTitleStr(bareM[1] || "");
+          epNum = rawNum;
+          hasEpNumber = true;
+        }
+      }
+    }
+
+    // 7. Fallback scan: last non-year standalone number anywhere near the end of the filename (e.g. '... 11 v2')
+    if (!hasEpNumber) {
+      const tailStripped = endClean.replace(/\s*(?:v\d|final|end|raw|sub|dub|hindi|eng)+$/gi, "").trim();
+      const tailM = tailStripped.match(/^(.*?)(?:[\s._\-–—|#]+)(\d{1,4})$/);
+      if (tailM) {
+        const rawNum = parseInt(tailM[2], 10);
+        const isYearToken = tailM[2].length === 4 && rawNum >= 1960 && rawNum <= 2035;
+        const precededBySeason = /\b(?:season|part|cour|s)$/i.test((tailM[1] || "").trim());
+        if (rawNum >= 1 && !isYearToken && !precededBySeason) {
+          animeTitle = cleanCloudTitleStr(tailM[1] || "");
+          epNum = rawNum;
+          hasEpNumber = true;
+        }
+      }
+    }
+
+    if (!animeTitle) animeTitle = cleanCloudTitleStr(endClean) || "Cloud Anime";
+
+    const stripped = stripTrailingSeasonAndPartTags(animeTitle, matchedSeason ? seasonNum : Math.max(1, Number(contextSeasonNum) || 1), partNum);
     animeTitle = stripped.title;
     if (!matchedSeason) seasonNum = stripped.seasonNum;
     if (partNum <= 0) partNum = stripped.partNum;
 
+    const resolvedEp = hasEpNumber ? epNum : (isMovie ? 1 : 0);
+    const displayEp = resolvedEp || 1;
     const sTag = isMovie ? "Movie" : (partNum > 0 ? `Season ${String(seasonNum).padStart(2, "0")} Part ${partNum}` : `Season ${String(seasonNum).padStart(2, "0")}`);
-    const epTag = isMovie ? (epNum > 1 ? `Movie E${String(epNum).padStart(2, "0")}` : "Movie") : (partNum > 0 ? `S${String(seasonNum).padStart(2, "0")}P${partNum}E${String(epNum).padStart(2, "0")}` : `S${String(seasonNum).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`);
-    const dedupKey = `${normT(animeTitle)}__${isMovie ? "movie" : `s${seasonNum}_p${partNum}`}_e${epNum}`;
-    return { animeTitle, seasonNum, partNum, epNum, isMovie, isSpecial, seasonHint: base, sTag, epTag, dedupKey, fileName: cleanFile };
+    const epTag = isMovie
+      ? (displayEp > 1 ? `Movie E${String(displayEp).padStart(2, "0")}` : "Movie")
+      : (partNum > 0 ? `S${String(seasonNum).padStart(2, "0")}P${partNum}E${String(displayEp).padStart(2, "0")}` : `S${String(seasonNum).padStart(2, "0")}E${String(displayEp).padStart(2, "0")}`);
+    const dedupKey = `${normT(animeTitle)}__${isMovie ? "movie" : `s${seasonNum}_p${partNum}`}_e${displayEp}`;
+    return {
+      animeTitle, seasonNum, partNum, epNum: displayEp,
+      hasEpNumber: hasEpNumber || isMovie, hasExplicitSeason: matchedSeason,
+      isMovie, isSpecial, seasonHint: base, sTag, epTag, dedupKey, fileName: cleanFile
+    };
   }
 
   function isValidCloudVideoRecord(rec) {
     if (!rec || typeof rec !== "object") return false;
     const fn = String(rec.fileName || rec.name || "").toLowerCase();
     if (fn && (fn.endsWith(".json") || fn.includes("bitanime_user_sync") || fn.includes("bitanime_cloud_manifest"))) return false;
+    const fid = String(rec.driveFileId || rec.fileId || rec.id || "").trim();
+    if (fid && cloudDeletedIds.has(fid)) return false;
     return Boolean(rec.driveFileId || rec.id || rec.fileId || rec.streamUrl || rec.fileName || rec.name);
   }
 
@@ -3152,15 +3540,16 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
   function repairCloudEpisodeRecord(raw, idx = 0) {
     const fname = raw.fileName || raw.name || `Episode ${(idx || 0) + 1}.mp4`;
-    const p = parseCloudVideoFilename(fname);
+    const p = parseCloudVideoFilename(fname, Number(raw.seasonNum) || 1);
     const folderRaw = String(raw.folderName || raw.parentName || "").trim();
     let title = String(raw.animeTitle || "").trim();
     if (!title || /^bitanime\s*cloud$/i.test(title)) {
       title = (folderRaw && !/^bitanime\s*cloud$/i.test(folderRaw) && !/^season\s*\d+/i.test(folderRaw)) ? cleanCloudTitleStr(folderRaw) : p.animeTitle;
     }
-    let sNum = Math.max(1, Number(raw.seasonNum) || p.seasonNum || 1);
+    // J1 + J2: Always honor the parsed filename episode number when present, never collapsing sibling episodes!
+    let sNum = p.hasExplicitSeason ? p.seasonNum : Math.max(1, Number(raw.seasonNum) || p.seasonNum || 1);
     let pNum = Math.max(0, Number(raw.partNum) || p.partNum || 0);
-    let eNum = Math.max(1, Number(raw.epNum || raw.episode) || p.epNum || 1);
+    let eNum = p.hasEpNumber ? p.epNum : Math.max(1, Number(raw.epNum || raw.episode) || p.epNum || 1);
     const isMovie = Boolean(raw.isMovie || p.isMovie);
     const isSpecial = Boolean(!isMovie && (raw.isSpecial || p.isSpecial));
     const st = stripTrailingSeasonAndPartTags(title, sNum, pNum);
@@ -3174,31 +3563,66 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       const ovMap = readMergedCloudOverrides();
       const fid = String(raw.driveFileId || raw.id || raw.fileId || "").trim();
       const fnNorm = fname.toLowerCase().replace(/[^a-z0-9]+/g, "").trim();
-      const rawOv = (fid && ovMap["f:" + fid]) || (fnNorm && ovMap["fn:" + fnNorm]) || ovMap["t:" + normT(title)];
-      if (rawOv && !rawOv.deleted) {
-        if (rawOv.animeTitle) title = String(rawOv.animeTitle);
-        if (Number(rawOv.seasonNum) >= 1) sNum = Number(rawOv.seasonNum);
-        if (rawOv.seasonIdx !== undefined && rawOv.seasonIdx !== null) overrideSeasonIdx = Number(rawOv.seasonIdx);
-        if (Number(rawOv.overrideEpNum) >= 1) overrideEpNum = Number(rawOv.overrideEpNum);
-        if (rawOv.posterUrl) overridePosterUrl = String(rawOv.posterUrl);
+      const fileOv = (fid && ovMap["f:" + fid]) || (fnNorm && ovMap["fn:" + fnNorm]) || null;
+      const titleOv = ovMap["t:" + normT(title)] || null;
+      if (fileOv && !fileOv.deleted) {
+        if (fileOv.animeTitle) title = String(fileOv.animeTitle);
+        if (Number(fileOv.seasonNum) >= 1) sNum = Number(fileOv.seasonNum);
+        if (fileOv.seasonIdx !== undefined && fileOv.seasonIdx !== null) overrideSeasonIdx = Number(fileOv.seasonIdx);
+        if (Number(fileOv.overrideEpNum) >= 1) overrideEpNum = Number(fileOv.overrideEpNum);
+        if (fileOv.posterUrl) overridePosterUrl = String(fileOv.posterUrl);
+      } else if (titleOv && !titleOv.deleted) {
+        // J2 SAFETY: Title-level overrides may fix anime title/poster ONLY — NEVER overwrite sibling episode numbers!
+        if (titleOv.animeTitle) title = String(titleOv.animeTitle);
+        if (titleOv.posterUrl) overridePosterUrl = String(titleOv.posterUrl);
       }
     } catch (_) {}
 
-    const driveFileId = String(raw.driveFileId || raw.fileId || raw.id || "").trim();
+    const driveFileId = String(raw.driveFileId || raw.fileId || "").trim() || (!String(raw.id || "").startsWith("local_cld_") && !String(raw.id || "").startsWith("cld_") ? String(raw.id || "").trim() : "");
+    const effectiveEp = Math.max(1, overrideEpNum || eNum);
     const sTag = isMovie ? "Movie" : (pNum > 0 ? `Season ${String(sNum).padStart(2, "0")} Part ${pNum}` : `Season ${String(sNum).padStart(2, "0")}`);
-    const epTag = isMovie ? (eNum > 1 ? `Movie E${String(eNum).padStart(2, "0")}` : "Movie") : `S${String(sNum).padStart(2, "0")}E${String(eNum).padStart(2, "0")}`;
+    const epTag = isMovie ? (effectiveEp > 1 ? `Movie E${String(effectiveEp).padStart(2, "0")}` : "Movie") : `S${String(sNum).padStart(2, "0")}E${String(effectiveEp).padStart(2, "0")}`;
 
     return {
-      id: driveFileId || raw.id || `cld_${idx}_${Date.now()}`,
+      id: driveFileId || raw.id || `cld_${idx}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       driveFileId, fileName: fname, animeTitle: title || "Cloud Anime",
-      seasonNum: sNum, partNum: pNum, epNum: eNum, isMovie, isSpecial,
+      seasonNum: sNum, partNum: pNum, epNum: effectiveEp, isMovie, isSpecial,
       seasonHint: String(raw.seasonHint || p.seasonHint || fname),
       sTag, epTag, size: Number(raw.size || raw.fileSize || 0),
       streamUrl: String(raw.streamUrl || raw.webContentLink || ""),
       uploadedAt: Number(raw.uploadedAt || raw.modifiedTime || Date.now()),
       overrideSeasonIdx, overrideEpNum, overridePosterUrl,
-      dedupKey: `${normT(title)}__s${sNum}_p${pNum}_e${eNum}`
+      dedupKey: `${normT(title)}__s${sNum}_p${pNum}_e${effectiveEp}`
     };
+  }
+
+  // J2: Slot-keyed upsert — key is ALWAYS (anime + season + episode). Never drops or overwrites sibling episodes!
+  function upsertCloudEpisodeRecord(rec, forcedAnime = null, forcedSeasonIdx = null) {
+    if (!rec || !isValidCloudVideoRecord(rec)) return null;
+    const anime = forcedAnime || ensureAnimeForCloudTitle(rec);
+    if (!anime) return null;
+    const sIdx = (forcedSeasonIdx !== null && forcedSeasonIdx !== undefined && Number(forcedSeasonIdx) >= 0)
+      ? Math.min(Number(forcedSeasonIdx), Math.max(0, anime.seasons.length - 1))
+      : resolveSeasonIdxForCloud(anime, rec, true);
+    const epNum = Math.max(1, Number(rec.overrideEpNum || rec.epNum) || 1);
+    rec._resolvedAnimeId = String(anime.id);
+    rec._resolvedSeasonIdx = sIdx;
+    rec.epNum = epNum;
+    if (anime.seasons[sIdx] && epNum > anime.seasons[sIdx].episodeCount) anime.seasons[sIdx].episodeCount = epNum;
+    const slotKey = `${anime.id}_s${sIdx}_ep${epNum}`;
+    // Remove ONLY an existing record for the EXACT SAME (anime + season + epNum) slot (never a sibling episode!)
+    cloudEpisodes = cloudEpisodes.filter((x) => {
+      if (!x) return false;
+      if (rec.driveFileId && x.driveFileId && String(x.driveFileId) === String(rec.driveFileId)) return false;
+      const xAnime = (x._resolvedAnimeId && findAnimeByIdOrTitle(x._resolvedAnimeId)) || findCatalogAnimeForCloud(x.animeTitle);
+      if (!xAnime || String(xAnime.id) !== String(anime.id)) return true;
+      const xSIdx = (x._resolvedSeasonIdx !== undefined && x._resolvedSeasonIdx !== null) ? Number(x._resolvedSeasonIdx) : resolveSeasonIdxForCloud(xAnime, x, false);
+      const xEp = Math.max(1, Number(x.overrideEpNum || x.epNum) || 1);
+      return !(xSIdx === sIdx && xEp === epNum);
+    });
+    cloudEpisodes.push(rec);
+    _recentLocalUploadKeys.set(slotKey, { rec, ts: Date.now() });
+    return { anime, sIdx, epNum, slotKey };
   }
 
   function findCatalogAnimeForCloud(cloudTitle) {
@@ -3517,11 +3941,45 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       }
       const rawList = Array.isArray(data) ? data : (Array.isArray(data && data.episodes) ? data.episodes : (Array.isArray(data && data.files) ? data.files : []));
       const repaired = rawList.map((f, idx) => repairCloudEpisodeRecord(f, idx)).filter(isValidCloudVideoRecord);
-      if (repaired.length > 0 || !cloudEpisodes.length) cloudEpisodes = repaired;
+      // J2: Reconcile Drive list cleanly without EVER losing recently uploaded sibling episodes while Drive indexes
+      const mergedBySlot = new Map();
+      const slotForRec = (rec) => {
+        const a = ensureAnimeForCloudTitle(rec);
+        if (!a) return `raw_${rec.dedupKey || rec.id}`;
+        const sI = resolveSeasonIdxForCloud(a, rec, true);
+        const eN = Math.max(1, Number(rec.overrideEpNum || rec.epNum) || 1);
+        rec._resolvedAnimeId = String(a.id);
+        rec._resolvedSeasonIdx = sI;
+        return `${a.id}_s${sI}_ep${eN}`;
+      };
+      if (repaired.length > 0 || !cloudEpisodes.length) {
+        repaired.forEach((r) => {
+          const sk = slotForRec(r);
+          mergedBySlot.set(sk, r);
+          if (_recentLocalUploadKeys.has(sk) && r.driveFileId) _recentLocalUploadKeys.delete(sk);
+        });
+        // Preserve any freshly uploaded episodes (< 180s) or local-session blobs not yet indexed by Drive list API
+        const nowTs = Date.now();
+        _recentLocalUploadKeys.forEach((entry, sk) => {
+          if (!entry || (nowTs - entry.ts) > 180000) { _recentLocalUploadKeys.delete(sk); return; }
+          if (!mergedBySlot.has(sk) && isValidCloudVideoRecord(entry.rec)) {
+            mergedBySlot.set(sk, entry.rec);
+          }
+        });
+        cloudEpisodes.forEach((existing) => {
+          if (!existing || !isValidCloudVideoRecord(existing)) return;
+          if (sessionBlobUrls.has(existing.id)) {
+            const sk = slotForRec(existing);
+            if (!mergedBySlot.has(sk)) mergedBySlot.set(sk, existing);
+          }
+        });
+        cloudEpisodes = Array.from(mergedBySlot.values());
+      }
       rebuildCloudCatalogIndex();
       saveCloudState();
       renderDriveStorageGraph();
       renderCloudTab();
+      if (_activeCloudManagerAnimeId) refreshCloudEpisodeManagerIfOpen();
       renderTrendingAndPopular();
       renderCatalogGrid();
       renderCategoryBars();
@@ -3602,20 +4060,58 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
   function renderUploadQueueSnapshot(snap) {
     if (!snap || typeof snap !== "object") return;
-    const tasks = Array.isArray(snap.tasks) ? snap.tasks : [];
-    const totalCount = Number(snap.totalCount) || tasks.length;
-    const completedCount = Number(snap.completedCount) || 0;
-    const failedCount = Number(snap.failedCount) || 0;
-    const activeCount = Number(snap.activeCount) || 0;
+    const tasks = Array.isArray(snap.tasks) ? snap.tasks.filter(Boolean) : [];
+    const totalCount = Math.max(Number(snap.totalCount) || 0, tasks.length);
+    const doneFromTasks = tasks.filter((t) => t.status === "done" || t.status === "complete").length;
+    const failedFromTasks = tasks.filter((t) => t.status === "failed" || t.status === "error").length;
+    const activeFromTasks = tasks.filter((t) => t.status === "uploading").length;
+    const completedCount = tasks.length ? Math.max(Number(snap.completedCount) || 0, doneFromTasks) : (Number(snap.completedCount) || 0);
+    const failedCount = tasks.length ? Math.max(Number(snap.failedCount) || 0, failedFromTasks) : (Number(snap.failedCount) || 0);
+    const activeCount = tasks.length ? Math.max(Number(snap.activeCount) || 0, activeFromTasks) : (Number(snap.activeCount) || 0);
     const isRunning = Boolean(snap.isRunning || activeCount > 0);
     const isAllDone = totalCount > 0 && !isRunning && failedCount === 0 && completedCount >= totalCount;
 
-    if (totalCount > 0) setJson(UPLOAD_SNAP_KEY, snap);
+    _lastUploadQueueSnap = Object.assign({}, snap, { tasks, totalCount, completedCount, failedCount, activeCount, isRunning });
+    if (totalCount > 0) setJson(UPLOAD_SNAP_KEY, _lastUploadQueueSnap);
     else try { localStorage.removeItem(UPLOAD_SNAP_KEY); } catch (_) {}
 
     const qBox = $("v151CloudUploadQueueBox");
     if (!qBox) return;
     if (!totalCount) { qBox.classList.add("is-hidden"); return; }
+
+    // J2: Optimistically commit every completed native task into its exact (anime + season + epNum) slot immediately
+    let newlyCommitted = false;
+    tasks.forEach((t, idx) => {
+      if (!t || (t.status !== "done" && t.status !== "complete")) return;
+      const fn = t.fileName || t.name || "";
+      if (!fn) return;
+      const fid = String(t.driveFileId || t.fileId || "").trim();
+      const rec = repairCloudEpisodeRecord({
+        id: fid || `qdone_${normT(fn)}_${idx}`,
+        driveFileId: fid,
+        fileName: fn,
+        animeTitle: t.animeTitle || "",
+        seasonNum: Number(t.seasonNum) || 0,
+        epNum: Number(t.epNum) || 0,
+        size: Number(t.size || t.totalBytes || 0),
+        uploadedAt: Date.now()
+      }, idx);
+      const anime = ensureAnimeForCloudTitle(rec);
+      const sIdx = anime ? resolveSeasonIdxForCloud(anime, rec, true) : 0;
+      const existingHit = anime ? findCloudEpisodeFor(anime, sIdx, rec.epNum) : null;
+      if (!existingHit || (fid && !existingHit.driveFileId)) {
+        upsertCloudEpisodeRecord(rec, anime, sIdx);
+        newlyCommitted = true;
+      }
+    });
+    if (newlyCommitted) {
+      rebuildCloudCatalogIndex();
+      saveCloudState();
+      renderDriveStorageGraph();
+      renderCloudTab();
+      if (_activeCloudManagerAnimeId) refreshCloudEpisodeManagerIfOpen();
+      if (currentDetailId) { const curA = findAnimeByIdOrTitle(currentDetailId); if (curA) renderDetailBody(curA); }
+    }
 
     qBox.classList.remove("is-hidden");
     const upBytes = Number(snap.uploadedBytes) || 0;
@@ -3631,31 +4127,66 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
           ? Math.max(0, Math.min(99, Math.round((upBytes / totBytes) * 100)))
           : Math.max(0, Math.min(100, Number(snap.overallPercent ?? snap.percent ?? activeTask.percent) || Math.round((completedCount / Math.max(1, totalCount)) * 100))));
 
+    // J3: Stepping counter above grouped anime list (Episode 1 of N -> Episode 2 of N -> Uploaded N of N)
+    const stepNum = Math.min(totalCount, completedCount + (isRunning ? 1 : 0));
     $("v151UploadQueueTitle").textContent = isAllDone
-      ? `Uploaded ${completedCount} of ${totalCount} episodes ✓`
-      : (isRunning ? `Uploading Episode ${Math.min(totalCount, completedCount + 1)} of ${totalCount}` : `Upload Queue (${completedCount}/${totalCount})`);
+      ? `Uploaded ${completedCount} of ${totalCount} episode${totalCount === 1 ? "" : "s"} ✓`
+      : (isRunning ? `Uploading Episode ${Math.max(1, stepNum)} of ${totalCount}` : `Upload Queue (${completedCount} of ${totalCount})`);
     $("v1518UploadPercentBig").textContent = `${pct}%`;
     $("v151UploadProgressFill").style.width = `${pct}%`;
     $("v1518UploadEtaLine").textContent = isAllDone ? "All episodes uploaded" : (isRunning ? formatEtaMinutes(etaSec) : "Paused / Ready to resume");
     $("v1518UploadMetricsLine").textContent = formatSpeed(speedBps) || (totBytes > 0 ? `${formatBytes(upBytes)} / ${formatBytes(totBytes)}` : "");
 
+    // J3: Group tasks by anime name — write each anime name ONCE with one clean progress row per episode underneath!
     const qLog = $("v151UploadQueueLog");
     if (qLog) {
-      qLog.innerHTML = tasks.slice(0, 14).map((t) => {
-        const fn = t.fileName || t.name || "Episode";
-        const p = parseCloudVideoFilename(fn);
-        const st = t.status || "queued";
-        const tSpd = formatSpeed(t.speedBps || 0);
-        const tPct = Number(t.percent || (st === "done" ? 100 : 0));
-        const right = st === "done" ? "✓ Done" : (st === "failed" ? "✕ Failed" : (tSpd ? `${tPct}% · ${tSpd}` : `${tPct}%`));
-        return `<div class="mono" style="display:flex;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--text-2);">
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.animeTitle)} · ${esc(p.epTag)}</span>
-          <span style="color:${st === "done" ? "var(--positive)" : (st === "failed" ? "var(--danger)" : "var(--accent-light)")};flex-shrink:0;">${esc(right)}</span>
+      const groups = new Map();
+      tasks.slice(0, 40).forEach((t, idx) => {
+        const fn = t.fileName || t.name || `Episode ${idx + 1}`;
+        const p = parseCloudVideoFilename(fn, Number(t.seasonNum) || 1);
+        const displayTitle = (t.animeTitle && String(t.animeTitle).trim()) || p.animeTitle || "Cloud Anime";
+        const gKey = normalizeFranchiseKey(displayTitle) || normT(displayTitle) || `g_${idx}`;
+        if (!groups.has(gKey)) groups.set(gKey, { title: displayTitle, items: [] });
+        groups.get(gKey).items.push({
+          t, p,
+          epNum: Number(t.epNum) || p.epNum || (idx + 1),
+          epTag: t.epTag || p.epTag || `EP ${String(Number(t.epNum) || p.epNum || (idx + 1)).padStart(2, "0")}`
+        });
+      });
+
+      qLog.innerHTML = Array.from(groups.values()).map((grp) => {
+        grp.items.sort((a, b) => (a.p.seasonNum - b.p.seasonNum) || (a.epNum - b.epNum));
+        const doneInGrp = grp.items.filter((x) => x.t.status === "done" || x.t.status === "complete").length;
+        const badgeText = grp.items.length > 1
+          ? `${doneInGrp}/${grp.items.length} eps`
+          : (doneInGrp === 1 ? "Done" : "1 ep");
+        const rowsHtml = grp.items.map((item) => {
+          const st = item.t.status || "queued";
+          const isDone = st === "done" || st === "complete";
+          const isFailed = st === "failed" || st === "error";
+          const tSpd = formatSpeed(item.t.speedBps || 0);
+          const tPct = isDone ? 100 : Math.max(0, Math.min(99, Math.round(Number(item.t.percent || 0))));
+          const right = isDone ? "✓ 100%" : (isFailed ? "✕ Failed" : (tSpd ? `${tPct}% · ${tSpd}` : `${tPct}%`));
+          const metricColor = isDone ? "var(--positive)" : (isFailed ? "var(--danger)" : "var(--accent-light)");
+          const fillCls = isDone ? "is-done" : (isFailed ? "is-failed" : "");
+          return `<div class="uq-ep-row">
+            <span class="uq-ep-label">EP ${String(item.epNum).padStart(2, "0")} <span style="color:var(--muted);font-weight:500;">${esc(item.epTag)}</span></span>
+            <div class="uq-ep-bar"><div class="uq-ep-fill ${fillCls}" style="width:${tPct}%;"></div></div>
+            <span class="uq-ep-metric" style="color:${metricColor};">${esc(right)}</span>
+          </div>`;
+        }).join("");
+
+        return `<div class="uq-group" data-uq-group="${esc(grp.title)}">
+          <div class="uq-group-head">
+            <span class="uq-group-name">${esc(grp.title)}</span>
+            <span class="uq-group-badge">${esc(badgeText)}</span>
+          </div>
+          <div class="uq-ep-list">${rowsHtml}</div>
         </div>`;
       }).join("");
     }
     if (isRunning) startUploadQueuePolling();
-    if (snap.state === "item_done" || snap.state === "complete" || isAllDone) setTimeout(() => triggerFullCloudSync(true), 500);
+    if (snap.state === "complete" || isAllDone) setTimeout(() => triggerFullCloudSync(true), 600);
   }
 
   window.__onBitAnimeDriveUploadProgress = function (ev) {
@@ -3762,7 +4293,29 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   };
 
   window.__onBitAnimeDriveError = function (msg) { showToast(`Cloud: ${String(msg || "Error")}`); };
-  window.__onBitAnimeDriveFileDeleted = function () { triggerFullCloudSync(true); };
+  window.__onBitAnimeDriveFileDeleted = function (payload) {
+    try {
+      const data = typeof payload === "string" ? (payload.trim().startsWith("{") ? JSON.parse(payload) : { driveFileId: payload }) : (payload || {});
+      const fid = String(data.driveFileId || data.fileId || data.id || "").trim();
+      if (fid) {
+        cloudDeletedIds.add(fid);
+        saveCloudDeletedIds();
+        cloudEpisodes = cloudEpisodes.filter((x) => x && String(x.driveFileId || "") !== fid && String(x.id || "") !== fid);
+        if (sessionBlobUrls.has(fid)) {
+          try { URL.revokeObjectURL(sessionBlobUrls.get(fid)); } catch (_) {}
+          sessionBlobUrls.delete(fid);
+        }
+        rebuildCloudCatalogIndex();
+        saveCloudState();
+        renderDriveStorageGraph();
+        renderCloudTab();
+        if (_activeCloudManagerAnimeId) refreshCloudEpisodeManagerIfOpen();
+        if (currentDetailId) { const curA = findAnimeByIdOrTitle(currentDetailId); if (curA) renderDetailBody(curA); }
+      }
+      const b = getDriveBridge();
+      if (b && typeof b.driveGetStorageQuota === "function") { try { b.driveGetStorageQuota(); } catch (_) {} }
+    } catch (_) {}
+  };
 
 
   // =========================================================================
@@ -6180,7 +6733,115 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     }
   }
 
-  function triggerCloudOfflineDownload() {
+  // J6: High-Speed Transfer Configurator (Parallel Chunks + Large Chunk Size + Resumable Retry)
+  const FAST_TRANSFER_CFG = {
+    uploadChunkBytes: 8 * 1024 * 1024,     // 8 MB chunks (32x Google Drive 256 KB quantum)
+    uploadParallelFiles: 3,                 // Up to 3 concurrent files in batch worker pool
+    uploadMaxRetries: 4,                    // Per-chunk resumable retry (never restarts whole file)
+    downloadChunkBytes: 4 * 1024 * 1024,   // 4 MB parallel Range chunks
+    downloadParallelChunks: 4               // 4 concurrent Range workers
+  };
+
+  function configureNativeFastTransfer(bridge) {
+    if (!bridge) return;
+    try {
+      if (typeof bridge.driveSetUploadConfig === "function") {
+        bridge.driveSetUploadConfig(JSON.stringify({
+          chunkSizeMb: 8, parallelChunks: 4, parallelFiles: 3, resumable: true, maxRetries: 4
+        }));
+      }
+      if (typeof bridge.driveSetChunkSizeMb === "function") bridge.driveSetChunkSizeMb(8);
+      if (typeof bridge.driveSetParallelUploads === "function") bridge.driveSetParallelUploads(3);
+      if (typeof bridge.driveSetParallelDownloads === "function") bridge.driveSetParallelDownloads(4);
+    } catch (_) {}
+  }
+
+  // J6: Parallel HTTP Range-Chunked Downloader with per-chunk retry & live MB/s + ETA
+  async function downloadUrlParallelChunked(url, totalHintBytes, onProgress) {
+    const startTs = performance.now();
+    let totalBytes = Number(totalHintBytes) || 0;
+    let supportsRanges = false;
+    try {
+      const head = await fetch(url, { method: "HEAD" });
+      if (head.ok) {
+        const cl = Number(head.headers.get("content-length") || 0);
+        if (cl > 0) totalBytes = cl;
+        const ar = String(head.headers.get("accept-ranges") || "").toLowerCase();
+        supportsRanges = ar.includes("bytes") && totalBytes > FAST_TRANSFER_CFG.downloadChunkBytes;
+      }
+    } catch (_) {}
+
+    if (supportsRanges && totalBytes > FAST_TRANSFER_CFG.downloadChunkBytes) {
+      const chunkSz = FAST_TRANSFER_CFG.downloadChunkBytes;
+      const numChunks = Math.ceil(totalBytes / chunkSz);
+      const buffers = new Array(numChunks);
+      let loadedBytes = 0;
+      let nextIdx = 0;
+
+      const fetchChunkWithRetry = async (idx) => {
+        const start = idx * chunkSz;
+        const end = Math.min(totalBytes - 1, start + chunkSz - 1);
+        for (let attempt = 0; attempt < FAST_TRANSFER_CFG.uploadMaxRetries; attempt++) {
+          try {
+            const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` } });
+            if (!res.ok && res.status !== 206) throw new Error(`HTTP ${res.status}`);
+            const ab = await res.arrayBuffer();
+            buffers[idx] = ab;
+            loadedBytes += ab.byteLength;
+            const elapsed = Math.max(0.15, (performance.now() - startTs) / 1000);
+            const bps = loadedBytes / elapsed;
+            const pct = Math.min(99, Math.round((loadedBytes / totalBytes) * 100));
+            const eta = bps > 0 ? Math.max(0, (totalBytes - loadedBytes) / bps) : -1;
+            if (typeof onProgress === "function") onProgress(pct, bps, eta, loadedBytes, totalBytes);
+            return;
+          } catch (err) {
+            if (attempt >= FAST_TRANSFER_CFG.uploadMaxRetries - 1) throw err;
+            await new Promise((r) => setTimeout(r, 250 * Math.pow(2, attempt)));
+          }
+        }
+      };
+
+      const workers = Array.from({ length: Math.min(FAST_TRANSFER_CFG.downloadParallelChunks, numChunks) }, async () => {
+        while (nextIdx < numChunks) {
+          const i = nextIdx++;
+          await fetchChunkWithRetry(i);
+        }
+      });
+      await Promise.all(workers);
+      if (typeof onProgress === "function") onProgress(100, loadedBytes / Math.max(0.15, (performance.now() - startTs) / 1000), 0, loadedBytes, totalBytes);
+      return new Blob(buffers, { type: "video/mp4" });
+    }
+
+    // Streaming single-connection fallback with real-time throughput
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const contentLen = Number(res.headers.get("content-length") || totalBytes || 0);
+    if (!res.body || typeof res.body.getReader !== "function") {
+      const blob = await res.blob();
+      if (typeof onProgress === "function") onProgress(100, blob.size / Math.max(0.15, (performance.now() - startTs) / 1000), 0, blob.size, blob.size);
+      return blob;
+    }
+    const reader = res.body.getReader();
+    const parts = [];
+    let loaded = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        parts.push(value);
+        loaded += value.byteLength;
+        const elapsed = Math.max(0.15, (performance.now() - startTs) / 1000);
+        const bps = loaded / elapsed;
+        const pct = contentLen > 0 ? Math.min(99, Math.round((loaded / contentLen) * 100)) : 50;
+        const eta = contentLen > 0 && bps > 0 ? Math.max(0, (contentLen - loaded) / bps) : -1;
+        if (typeof onProgress === "function") onProgress(pct, bps, eta, loaded, contentLen);
+      }
+    }
+    if (typeof onProgress === "function") onProgress(100, loaded / Math.max(0.15, (performance.now() - startTs) / 1000), 0, loaded, loaded);
+    return new Blob(parts, { type: "video/mp4" });
+  }
+
+  async function triggerCloudOfflineDownload() {
     if (!currentPlaying) return;
     const rec = currentPlaying.cloudRec;
     if (!rec) {
@@ -6188,6 +6849,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       return;
     }
     const b = getDriveBridge();
+    configureNativeFastTransfer(b);
     const anime = findAnimeByIdOrTitle(currentPlaying.animeId);
     const sName = anime && anime.seasons[currentPlaying.seasonIdx] ? anime.seasons[currentPlaying.seasonIdx].name : "Season 1";
     const dlTitle = anime ? anime.title : (rec.animeTitle || "Anime");
@@ -6195,12 +6857,41 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if (b && rec.driveFileId && typeof b.driveDownloadOfflineCopyEx === "function") {
       try {
         b.driveDownloadOfflineCopyEx(String(rec.driveFileId), String(currentPlaying.animeId), Number(currentPlaying.seasonIdx), String(sName), String(dlTitle), Number(rec.seasonNum) || 1, Number(currentPlaying.epNum), String(dlFileName));
-        showToast("Downloading episode for offline playback…");
+        showToast("Fast parallel download started…");
         return;
       } catch (_) {}
     }
     if (b && rec.driveFileId && typeof b.driveDownloadOfflineCopy === "function") {
-      try { b.driveDownloadOfflineCopy(String(rec.driveFileId), String(dlTitle), Number(rec.seasonNum) || 1, Number(currentPlaying.epNum), String(dlFileName)); showToast("Downloading episode…"); return; } catch (_) {}
+      try { b.driveDownloadOfflineCopy(String(rec.driveFileId), String(dlTitle), Number(rec.seasonNum) || 1, Number(currentPlaying.epNum), String(dlFileName)); showToast("Fast download started…"); return; } catch (_) {}
+    }
+    // Web / direct-stream parallel Range-chunked download fallback
+    const dlUrl = sessionBlobUrls.get(rec.id) || rec.streamUrl || "";
+    if (dlUrl && (/^https?:\/\//i.test(dlUrl) || /^blob:/i.test(dlUrl))) {
+      const fid = String(rec.driveFileId || rec.id);
+      try {
+        showToast("Fast parallel download started…");
+        const blob = await downloadUrlParallelChunked(dlUrl, Number(rec.size || 0), (pct, bps, eta) => {
+          window.__onBitAnimeDriveDownloadProgress({
+            driveFileId: fid, state: pct >= 100 ? "done" : "downloading",
+            animeTitle: dlTitle, epNum: currentPlaying.epNum, percent: pct, speedBps: bps, etaSeconds: eta
+          });
+        });
+        const epKey = makeEpKey(currentPlaying.animeId, currentPlaying.seasonIdx, currentPlaying.epNum);
+        await saveLocalEpisodeBlob(epKey, blob);
+        downloadsList = downloadsList.filter((d) => d.key !== epKey);
+        downloadsList.unshift({
+          key: epKey, animeId: String(currentPlaying.animeId), title: dlTitle,
+          seasonIdx: currentPlaying.seasonIdx, seasonName: sName, epNum: currentPlaying.epNum,
+          sizeMb: (blob.size / 1048576).toFixed(1), sizeBytes: blob.size,
+          fileName: dlFileName, poster: anime ? getSeasonPoster(anime, currentPlaying.seasonIdx) : "", savedAt: Date.now()
+        });
+        saveState(); renderDownloadsTab();
+        if (anime && currentDetailId && String(currentDetailId) === String(anime.id)) renderDetailBody(anime);
+        showToast(`Downloaded ${dlTitle} EP ${currentPlaying.epNum} ✓`);
+        return;
+      } catch (_) {
+        window.__onBitAnimeDriveDownloadProgress({ driveFileId: fid, state: "error" });
+      }
     }
     showToast("Offline Drive download runs inside Android APK");
   }
@@ -6447,7 +7138,13 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       }
       $("subtitleFileInput").click();
     });
-    $("playerUploadBtn").addEventListener("click", () => $("episodeFileInput").click());
+    $("playerUploadBtn").addEventListener("click", () => {
+      const a = findAnimeByIdOrTitle((currentPlaying && currentPlaying.animeId) || currentDetailId);
+      const sIdx = currentPlaying ? Number(currentPlaying.seasonIdx || 0) : (a ? (a.activeSeasonIndex || 0) : 0);
+      _pendingUploadContext = a ? { animeId: String(a.id), seasonIdx: sIdx } : null;
+      const inp = $("episodeFileInput");
+      if (inp) { inp.value = ""; inp.click(); }
+    });
 
     // MX Player + YouTube Touch Gestures (Double-tap ±10s, Vertical Brightness/Volume, Horizontal Seek)
     let touchState = null, lastTap = { t: 0, side: "" }, singleTapTimer = null;
@@ -6999,12 +7696,348 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
         return true;
       });
     grid.innerHTML = cloudAnimes.map((a) => renderPosterCardHtml(a, "")).join("");
-    bindOpenAnimeCards(grid);
+    // J5 + J7: Tapping a poster in Cloud tab ('Uploaded Anime') opens ONLY its Uploaded-Episodes Manager!
+    grid.querySelectorAll("[data-open-anime]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("[data-remove-mylist],[data-remove-rw]")) return;
+        const a = findAnimeByIdOrTitle(el.getAttribute("data-open-anime"));
+        if (a) openCloudEpisodeManager(a);
+      });
+    });
     hydrateMissingPostersInContainer(grid);
   }
 
-  function triggerCloudUploadPicker() {
+  // J5 + J7: Cloud Uploaded-Episodes Manager (Season by season in order, Episodes 1..N in order, X -> Cancel/Delete permanent)
+  function getUploadedCloudEpisodesForSeason(anime, sIdx) {
+    if (!anime) return [];
+    const fk = anime.franchiseKey || normalizeFranchiseKey(anime.title);
+    const byEp = new Map();
+    for (let i = 0; i < cloudEpisodes.length; i++) {
+      const rec = cloudEpisodes[i];
+      if (!rec || !isValidCloudVideoRecord(rec)) continue;
+      const sameAnime = (rec._resolvedAnimeId && String(rec._resolvedAnimeId) === String(anime.id))
+        || (fk && normalizeFranchiseKey(rec.animeTitle) === fk);
+      if (!sameAnime) continue;
+      const rSIdx = (rec._resolvedSeasonIdx !== undefined && rec._resolvedSeasonIdx !== null)
+        ? Number(rec._resolvedSeasonIdx)
+        : resolveSeasonIdxForCloud(anime, rec, false);
+      if (rSIdx !== sIdx) continue;
+      const epNum = Math.max(1, Number(rec.overrideEpNum || rec.epNum) || 1);
+      if (!byEp.has(epNum)) byEp.set(epNum, rec);
+    }
+    return Array.from(byEp.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([epNum, rec]) => ({ epNum, rec }));
+  }
+
+  function formatUploadDateShort(ts) {
+    const n = Number(ts || 0);
+    if (!n || !isFinite(n)) return "";
+    try {
+      const d = new Date(n);
+      if (isNaN(d.getTime())) return "";
+      const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+    } catch (_) { return ""; }
+  }
+
+  function openCloudEpisodeManager(anime) {
+    if (!anime) return;
+    _activeCloudManagerAnimeId = String(anime.id);
+    _cloudManagerOpenSeasons = new Set();
+    // Auto-expand the first season that has uploaded episodes for instant access
+    const seasons = Array.isArray(anime.seasons) && anime.seasons.length ? anime.seasons : [{ name: "Season 1", episodeCount: anime.totalEp || 12 }];
+    const firstWithEps = seasons.findIndex((_, idx) => getUploadedCloudEpisodesForSeason(anime, idx).length > 0);
+    _cloudManagerOpenSeasons.add(firstWithEps >= 0 ? firstWithEps : 0);
+    renderCloudEpisodeManager(anime);
+    openModalLayer($("cloudEpManagerModal"));
+  }
+
+  function closeCloudEpisodeManager() {
+    _activeCloudManagerAnimeId = null;
+    closeModalLayer($("cloudEpManagerModal"));
+  }
+
+  function refreshCloudEpisodeManagerIfOpen() {
+    if (!_activeCloudManagerAnimeId) return;
+    const modal = $("cloudEpManagerModal");
+    if (!modal || modal.classList.contains("is-hidden")) return;
+    const a = findAnimeByIdOrTitle(_activeCloudManagerAnimeId);
+    if (!a) { closeCloudEpisodeManager(); return; }
+    renderCloudEpisodeManager(a);
+  }
+
+  function renderCloudEpisodeManager(anime) {
+    if (!anime) return;
+    const pImg = $("cemPosterImg");
+    if (pImg) {
+      pImg.src = getAnimePoster(anime);
+      pImg.alt = anime.title;
+      pImg.onerror = () => window.__baImgFallback(pImg, anime.title, anime.anilistId, "");
+    }
+    if ($("cemAnimeTitle")) $("cemAnimeTitle").textContent = anime.title;
+    const totalUp = getCloudCountForAnime(anime);
+    if ($("cemTotalPill")) $("cemTotalPill").textContent = `${totalUp} uploaded`;
+
+    const host = $("cemSeasonsList");
+    if (!host) return;
+    const seasons = Array.isArray(anime.seasons) && anime.seasons.length
+      ? anime.seasons
+      : [{ name: "Season 1", format: "TV", year: anime.year || 2026, episodeCount: anime.totalEp || 12 }];
+
+    host.innerHTML = seasons.map((season, sIdx) => {
+      const uploadedEps = getUploadedCloudEpisodesForSeason(anime, sIdx);
+      const isOpen = _cloudManagerOpenSeasons.has(sIdx);
+      const hasEps = uploadedEps.length > 0;
+      const idxPad = String(sIdx + 1).padStart(2, "0");
+      const sLabel = season.name || `Season ${sIdx + 1}`;
+      const pillTxt = hasEps ? `${uploadedEps.length} ep` : "Not found";
+
+      let bodyHtml = "";
+      if (isOpen) {
+        if (!hasEps) {
+          bodyHtml = `<div class="cem-season-body">
+            <div class="cem-empty-state">
+              <div class="cem-empty-title">Not found</div>
+              <div class="cem-empty-sub">No episodes uploaded yet for ${esc(sLabel)}</div>
+            </div>
+          </div>`;
+        } else {
+          bodyHtml = `<div class="cem-season-body">${uploadedEps.map(({ epNum, rec }) => {
+            const sizeStr = rec.size > 0 ? formatBytes(rec.size) : "";
+            const dateStr = formatUploadDateShort(rec.uploadedAt);
+            const metaParts = [sizeStr, dateStr].filter(Boolean);
+            const epTag = rec.epTag || `S${String(rec.seasonNum || (sIdx + 1)).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`;
+            return `<div class="cem-ep-row" data-cem-sidx="${sIdx}" data-cem-ep="${epNum}" data-cem-recid="${esc(rec.id)}">
+              <div class="cem-ep-top">
+                <span class="cem-ep-title">Episode ${epNum}</span>
+                <span class="cem-ep-code">${esc(epTag)}</span>
+              </div>
+              ${metaParts.length ? `<div class="cem-ep-meta">${metaParts.map((m) => `<span>${esc(m)}</span>`).join('<span style="opacity:0.45;">·</span>')}</div>` : ""}
+              <div class="cem-ep-fname">${esc(rec.fileName || "")}</div>
+              <button type="button" class="cem-ep-del-x" data-cem-delete-rec="${esc(rec.id)}" data-cem-delete-sidx="${sIdx}" data-cem-delete-ep="${epNum}" aria-label="Delete Episode ${epNum} permanently" title="Delete permanently from Cloud">
+                <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </div>`;
+          }).join("")}</div>`;
+        }
+      }
+
+      return `<div class="cem-season-card ${isOpen ? "is-open" : ""} ${hasEps ? "has-eps" : ""}">
+        <button type="button" class="cem-season-head" data-cem-toggle-season="${sIdx}" aria-expanded="${isOpen ? "true" : "false"}">
+          <div class="cem-season-left">
+            <span class="cem-season-idx">${idxPad}</span>
+            <div style="min-width:0;flex:1;">
+              <div class="cem-season-name">${esc(sLabel)}</div>
+              <div class="cem-season-sub">${esc(season.format || "TV")}${season.year ? ` · ${season.year}` : ""} · ${hasEps ? `${uploadedEps.length} uploaded` : "0 uploaded"}</div>
+            </div>
+          </div>
+          <div class="cem-season-right">
+            <span class="cem-season-pill">${esc(pillTxt)}</span>
+            <svg class="cem-season-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+        </button>
+        ${bodyHtml}
+      </div>`;
+    }).join("");
+
+    host.querySelectorAll("[data-cem-toggle-season]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-cem-toggle-season")) || 0;
+        if (_cloudManagerOpenSeasons.has(idx)) _cloudManagerOpenSeasons.delete(idx);
+        else _cloudManagerOpenSeasons.add(idx);
+        renderCloudEpisodeManager(anime);
+      });
+    });
+
+    host.querySelectorAll("[data-cem-delete-rec]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const recId = btn.getAttribute("data-cem-delete-rec") || "";
+        const sIdx = Number(btn.getAttribute("data-cem-delete-sidx")) || 0;
+        const epNum = Number(btn.getAttribute("data-cem-delete-ep")) || 1;
+        const rec = cloudEpisodes.find((x) => x && (String(x.id) === recId || String(x.driveFileId || "") === recId))
+          || findCloudEpisodeFor(anime, sIdx, epNum);
+        if (!rec) return;
+        openCloudDeleteConfirmSheet(rec, anime, sIdx, epNum);
+      });
+    });
+  }
+
+  function openCloudDeleteConfirmSheet(rec, anime, sIdx, epNum) {
+    _pendingCloudDeleteCtx = { rec, anime, sIdx, epNum };
+    const sName = (anime && anime.seasons && anime.seasons[sIdx] && anime.seasons[sIdx].name) || `Season ${sIdx + 1}`;
+    if ($("cemConfirmTitle")) $("cemConfirmTitle").textContent = `Delete Episode ${epNum}?`;
+    if ($("cemConfirmSub")) $("cemConfirmSub").textContent = `Permanently deletes Episode ${epNum} (${sName}) of ${anime ? anime.title : rec.animeTitle} from Google Drive. Only this single episode will be removed.`;
+    if ($("cemConfirmFileBox")) $("cemConfirmFileBox").textContent = `${rec.fileName || `Episode ${epNum}.mp4`}${rec.size > 0 ? ` · ${formatBytes(rec.size)}` : ""}`;
+    openModalLayer($("cloudDeleteConfirmModal"));
+  }
+
+  async function executePermanentCloudDelete(rec, anime, sIdx, epNum) {
+    if (!rec) return;
+    const sName = (anime && anime.seasons && anime.seasons[sIdx] && anime.seasons[sIdx].name) || `Season ${sIdx + 1}`;
+    const niceLabel = `${anime ? anime.title : rec.animeTitle} · ${sName} · EP ${epNum}`;
+    const targetDriveId = String(rec.driveFileId || (!String(rec.id || "").startsWith("local_cld_") && !String(rec.id || "").startsWith("cld_") && !String(rec.id || "").startsWith("qdone_") ? rec.id : "") || "").trim();
+
+    // 1. Permanently delete from Google Drive via Android APK bridge if connected
     const b = getDriveBridge();
+    if (b && targetDriveId && typeof b.driveDeleteFile === "function") {
+      try { b.driveDeleteFile(targetDriveId, niceLabel); } catch (_) {}
+    }
+
+    // 2. Mark exact deleted file ID so lagging Drive syncs never resurrect it
+    if (targetDriveId) {
+      cloudDeletedIds.add(targetDriveId);
+      saveCloudDeletedIds();
+    }
+
+    // 3. Remove ONLY this single episode record (NEVER the whole anime, NEVER another season or episode!)
+    const targetSlotKey = anime ? `${anime.id}_s${sIdx}_ep${epNum}` : "";
+    if (targetSlotKey) _recentLocalUploadKeys.delete(targetSlotKey);
+    cloudEpisodes = cloudEpisodes.filter((x) => {
+      if (!x) return false;
+      if (rec.id && String(x.id) === String(rec.id)) return false;
+      if (targetDriveId && String(x.driveFileId || "") === targetDriveId) return false;
+      if (anime) {
+        const xAnime = (x._resolvedAnimeId && findAnimeByIdOrTitle(x._resolvedAnimeId)) || findCatalogAnimeForCloud(x.animeTitle);
+        if (xAnime && String(xAnime.id) === String(anime.id)) {
+          const xSIdx = (x._resolvedSeasonIdx !== undefined && x._resolvedSeasonIdx !== null) ? Number(x._resolvedSeasonIdx) : resolveSeasonIdxForCloud(xAnime, x, false);
+          const xEp = Math.max(1, Number(x.overrideEpNum || x.epNum) || 1);
+          if (xSIdx === sIdx && xEp === epNum) return false;
+        }
+      }
+      return true;
+    });
+
+    if (sessionBlobUrls.has(rec.id)) {
+      try { URL.revokeObjectURL(sessionBlobUrls.get(rec.id)); } catch (_) {}
+      sessionBlobUrls.delete(rec.id);
+    }
+    if (anime) {
+      const epKey = makeEpKey(anime.id, sIdx, epNum);
+      try { await deleteLocalEpisodeBlob(epKey); } catch (_) {}
+      // Also remove matching local entry ONLY if it came from this same uploaded file
+      downloadsList = downloadsList.filter((d) => !(d && d.key === epKey && d.fromCloudUpload));
+    }
+
+    rebuildCloudCatalogIndex();
+    saveCloudState();
+    saveState();
+    renderDriveStorageGraph();
+    renderCloudTab();
+    renderCatalogGrid();
+    renderTrendingAndPopular();
+    renderWeeklyTab();
+    renderMyListTab();
+    if (currentDetailId) {
+      const curA = findAnimeByIdOrTitle(currentDetailId);
+      if (curA) renderDetailBody(curA);
+    }
+    if (_activeCloudManagerAnimeId) refreshCloudEpisodeManagerIfOpen();
+    if (b && typeof b.driveGetStorageQuota === "function") { try { b.driveGetStorageQuota(); } catch (_) {} }
+    showToast(`Deleted Episode ${epNum} from Cloud ✓`);
+  }
+
+  // J1: Interactive Episode Number Prompt when a file name contains NO number (never guesses!)
+  let _epPromptResolve = null;
+  function promptEpisodeNumberForFile(fileName, defaultSeasonNum = 1, defaultEpNum = 1) {
+    return new Promise((resolve) => {
+      _epPromptResolve = resolve;
+      if ($("epPromptFileName")) $("epPromptFileName").textContent = String(fileName || "Video.mp4");
+      if ($("epPromptSeasonInput")) $("epPromptSeasonInput").value = String(Math.max(1, Number(defaultSeasonNum) || 1));
+      if ($("epPromptNumberInput")) $("epPromptNumberInput").value = String(Math.max(1, Number(defaultEpNum) || 1));
+      openModalLayer($("epNumberPromptModal"));
+      setTimeout(() => { try { $("epPromptNumberInput")?.focus(); $("epPromptNumberInput")?.select(); } catch (_) {} }, 60);
+    });
+  }
+
+  // J6: Direct Google Drive Resumable Chunked Uploader (8 MB chunks + per-chunk retry) when token is exposed
+  async function uploadFileToDriveResumable(file, accessToken, folderId, onProgress, isCancelled) {
+    const chunkSize = FAST_TRANSFER_CFG.uploadChunkBytes; // 8 MB
+    const meta = { name: file.name, mimeType: file.type || "video/mp4" };
+    if (folderId) meta.parents = [folderId];
+    const initRes = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size,modifiedTime", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${accessToken}`,
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": file.type || "video/mp4",
+        "X-Upload-Content-Length": String(file.size)
+      },
+      body: JSON.stringify(meta)
+    });
+    if (!initRes.ok) throw new Error(`Drive init HTTP ${initRes.status}`);
+    const sessionUri = initRes.headers.get("location");
+    if (!sessionUri) throw new Error("No resumable upload URI");
+
+    let offset = 0;
+    const total = Math.max(1, file.size);
+    const startTs = performance.now();
+    let finalJson = null;
+
+    while (offset < total) {
+      if (typeof isCancelled === "function" && isCancelled()) throw new Error("CANCELLED");
+      const end = Math.min(total, offset + chunkSize);
+      const slice = file.slice(offset, end);
+      let chunkDone = false;
+
+      for (let attempt = 0; attempt < FAST_TRANSFER_CFG.uploadMaxRetries; attempt++) {
+        if (typeof isCancelled === "function" && isCancelled()) throw new Error("CANCELLED");
+        try {
+          const putRes = await fetch(sessionUri, {
+            method: "PUT",
+            headers: {
+              "Content-Type": file.type || "video/mp4",
+              "Content-Range": `bytes ${offset}-${end - 1}/${total}`
+            },
+            body: slice
+          });
+          if (putRes.status === 200 || putRes.status === 201) {
+            finalJson = await putRes.json();
+            offset = end;
+            chunkDone = true;
+            break;
+          }
+          if (putRes.status === 308) {
+            const rangeHdr = putRes.headers.get("Range");
+            if (rangeHdr) {
+              const rm = rangeHdr.match(/bytes=0-(\d+)/);
+              offset = rm ? (parseInt(rm[1], 10) + 1) : end;
+            } else {
+              offset = end;
+            }
+            chunkDone = true;
+            break;
+          }
+          throw new Error(`Chunk HTTP ${putRes.status}`);
+        } catch (err) {
+          if (attempt >= FAST_TRANSFER_CFG.uploadMaxRetries - 1) throw err;
+          // Resumable retry of ONLY this failed chunk — never restarts the whole file!
+          await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
+        }
+      }
+      if (!chunkDone) throw new Error("Chunk retry exhausted");
+      const elapsed = Math.max(0.12, (performance.now() - startTs) / 1000);
+      const bps = offset / elapsed;
+      const pct = Math.min(100, Math.round((offset / total) * 100));
+      if (typeof onProgress === "function") onProgress(offset, pct, bps);
+    }
+    return finalJson;
+  }
+
+  let _pendingUploadContext = null;
+  function triggerCloudUploadPicker(contextAnime = null, contextSeasonIdx = null) {
+    _pendingUploadContext = contextAnime ? { animeId: String(contextAnime.id), seasonIdx: Number(contextSeasonIdx) || 0 } : null;
+    const b = getDriveBridge();
+    configureNativeFastTransfer(b);
+    if (b && typeof b.drivePickAndUploadVideosFast === "function") {
+      try {
+        b.drivePickAndUploadVideosFast(cloudCfg.rootFolder || "BITANIME CLOUD", JSON.stringify({ chunkSizeMb: 8, parallelChunks: 4, parallelFiles: 3, resumable: true }));
+        startUploadQueuePolling();
+        showToast("Select videos for fast Cloud upload");
+        return;
+      } catch (_) {}
+    }
     if (b && typeof b.drivePickAndUploadVideos === "function") {
       try {
         b.drivePickAndUploadVideos(cloudCfg.rootFolder || "BITANIME CLOUD");
@@ -7148,6 +8181,9 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
   function handleAndroidBack() {
     if ($("playerWrapper") && $("playerWrapper").classList.contains("is-fullscreen")) { setPlayerFullscreen(false, false); return true; }
+    if ($("epNumberPromptModal") && !$("epNumberPromptModal").classList.contains("is-hidden")) { $("epPromptCancelBtn")?.click(); return true; }
+    if ($("cloudDeleteConfirmModal") && !$("cloudDeleteConfirmModal").classList.contains("is-hidden")) { _pendingCloudDeleteCtx = null; closeModalLayer($("cloudDeleteConfirmModal")); return true; }
+    if ($("cloudEpManagerModal") && !$("cloudEpManagerModal").classList.contains("is-hidden")) { closeCloudEpisodeManager(); return true; }
     if (!$("watchOrderModal").classList.contains("is-hidden")) { closeModalLayer($("watchOrderModal")); return true; }
     if (!$("yearPickerModal").classList.contains("is-hidden")) { closeModalLayer($("yearPickerModal")); return true; }
     if (!$("weeklyAddModal").classList.contains("is-hidden")) { closeModalLayer($("weeklyAddModal")); return true; }
@@ -7169,6 +8205,9 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       backdrop.addEventListener("click", (e) => {
         if (e.target !== backdrop) return;
         if (backdrop.id === "trailerModal") closeTrailer();
+        else if (backdrop.id === "cloudEpManagerModal") closeCloudEpisodeManager();
+        else if (backdrop.id === "cloudDeleteConfirmModal") { _pendingCloudDeleteCtx = null; closeModalLayer(backdrop); }
+        else if (backdrop.id === "epNumberPromptModal") { $("epPromptCancelBtn")?.click(); }
         else closeModalLayer(backdrop);
       });
     });
@@ -7327,22 +8366,79 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (b && typeof b.driveConnect === "function") { b.driveConnect(); showToast("Opening Google Sign-In…"); }
       else showToast("Google Drive Sign-In runs inside Android APK");
     });
-    $("v151CloudUploadBtn").addEventListener("click", triggerCloudUploadPicker);
+    $("v151CloudUploadBtn").addEventListener("click", () => triggerCloudUploadPicker(null, null));
+    $("closeCloudEpManagerBtn").addEventListener("click", closeCloudEpisodeManager);
+    $("cemOpenDetailBtn").addEventListener("click", () => {
+      const a = findAnimeByIdOrTitle(_activeCloudManagerAnimeId);
+      closeCloudEpisodeManager();
+      if (a) openDetail(a);
+    });
+    $("cemConfirmCancelBtn").addEventListener("click", () => {
+      _pendingCloudDeleteCtx = null;
+      closeModalLayer($("cloudDeleteConfirmModal"));
+    });
+    $("cemConfirmDeleteBtn").addEventListener("click", async () => {
+      const ctx = _pendingCloudDeleteCtx;
+      _pendingCloudDeleteCtx = null;
+      closeModalLayer($("cloudDeleteConfirmModal"));
+      if (ctx) await executePermanentCloudDelete(ctx.rec, ctx.anime, ctx.sIdx, ctx.epNum);
+    });
+    $("epPromptCancelBtn").addEventListener("click", () => {
+      const fn = _epPromptResolve;
+      _epPromptResolve = null;
+      closeModalLayer($("epNumberPromptModal"));
+      if (fn) fn(null);
+    });
+    $("epPromptConfirmBtn").addEventListener("click", () => {
+      const fn = _epPromptResolve;
+      _epPromptResolve = null;
+      const sVal = Math.max(1, parseInt($("epPromptSeasonInput")?.value || "1", 10) || 1);
+      const eVal = Math.max(1, parseInt($("epPromptNumberInput")?.value || "1", 10) || 1);
+      closeModalLayer($("epNumberPromptModal"));
+      if (fn) fn({ seasonNum: sVal, epNum: eVal });
+    });
+
     $("v151CancelUploadBtn").addEventListener("click", () => {
       const b = getDriveBridge();
       if (b && typeof b.driveCancelUpload === "function") { try { b.driveCancelUpload(); } catch (_) {} }
+      _lastUploadQueueSnap = null;
       try { localStorage.removeItem(UPLOAD_SNAP_KEY); } catch (_) {}
       $("v151CloudUploadQueueBox").classList.add("is-hidden");
       showToast("Upload canceled");
     });
     $("v1518RetryAllUploadsBtn").addEventListener("click", () => {
       const b = getDriveBridge();
+      if (b && typeof b.driveRetryOrResumeUploads === "function") { try { b.driveRetryOrResumeUploads(""); startUploadQueuePolling(); showToast("Retrying failed uploads…"); return; } catch (_) {} }
       if (b && typeof b.driveRetryFailedUploads === "function") { try { b.driveRetryFailedUploads(); startUploadQueuePolling(); showToast("Retrying failed uploads…"); return; } catch (_) {} }
-      triggerCloudUploadPicker();
+      triggerCloudUploadPicker(null, null);
     });
+    // J4: Clear Done removes ONLY finished queue rows/text — uploaded episodes ALWAYS stay!
     $("v1518ClearFinishedUploadsBtn").addEventListener("click", () => {
-      try { localStorage.removeItem(UPLOAD_SNAP_KEY); } catch (_) {}
-      $("v151CloudUploadQueueBox").classList.add("is-hidden");
+      const b = getDriveBridge();
+      if (b && typeof b.driveClearFinishedUploads === "function") {
+        try { b.driveClearFinishedUploads(true); } catch (_) {}
+      }
+      const curSnap = _lastUploadQueueSnap || safeJson(UPLOAD_SNAP_KEY, null);
+      const remainingTasks = (curSnap && Array.isArray(curSnap.tasks))
+        ? curSnap.tasks.filter((t) => t && t.status !== "done" && t.status !== "complete")
+        : [];
+      if (remainingTasks.length > 0) {
+        renderUploadQueueSnapshot(Object.assign({}, curSnap, {
+          tasks: remainingTasks,
+          totalCount: remainingTasks.length,
+          completedCount: 0,
+          activeCount: remainingTasks.filter((t) => t.status === "uploading").length,
+          failedCount: remainingTasks.filter((t) => t.status === "failed" || t.status === "error").length,
+          isRunning: remainingTasks.some((t) => t.status === "uploading")
+        }));
+      } else {
+        _lastUploadQueueSnap = null;
+        try { localStorage.removeItem(UPLOAD_SNAP_KEY); } catch (_) {}
+        $("v151CloudUploadQueueBox").classList.add("is-hidden");
+        const qLog = $("v151UploadQueueLog");
+        if (qLog) qLog.innerHTML = "";
+      }
+      showToast("Cleared finished queue rows");
     });
 
     // Detail Sheet Controls (Reference Design 1 & 2 + G7 Weekday Selector + G8 Detail Cloud Upload Menu)
@@ -7357,7 +8453,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     });
     $("detailMenuUploadCloudBtn").addEventListener("click", () => {
       $("detailMoreMenu")?.classList.add("is-hidden");
-      triggerCloudUploadPicker();
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      triggerCloudUploadPicker(a, a ? (a.activeSeasonIndex || 0) : 0);
     });
     $("detailMenuWeeklyBtn").addEventListener("click", () => {
       $("detailMoreMenu")?.classList.add("is-hidden");
@@ -7369,7 +8466,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     });
     $("noVideoCloudUploadBtn").addEventListener("click", (e) => {
       e.stopPropagation();
-      triggerCloudUploadPicker();
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      triggerCloudUploadPicker(a, a ? (a.activeSeasonIndex || 0) : 0);
     });
     $("detailTrashBtn").addEventListener("click", () => {
       const a = findAnimeByIdOrTitle(currentDetailId);
@@ -7514,11 +8612,19 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     $("detailBarUploadBtn").addEventListener("click", () => {
       const a = findAnimeByIdOrTitle(currentDetailId);
       if (!a) return;
+      const sIdx = a.activeSeasonIndex || 0;
       if (!currentPlaying || String(currentPlaying.animeId) !== String(a.id)) {
         const p = getNextEpisodeInfo(a);
-        currentPlaying = { animeId: String(a.id), seasonIdx: p.seasonIdx, epNum: p.ep, key: makeEpKey(a.id, p.seasonIdx, p.ep), cloudRec: findCloudEpisodeFor(a, p.seasonIdx, p.ep) };
+        currentPlaying = { animeId: String(a.id), seasonIdx: sIdx, epNum: p.ep, key: makeEpKey(a.id, sIdx, p.ep), cloudRec: findCloudEpisodeFor(a, sIdx, p.ep) };
       }
-      $("episodeFileInput").click();
+      const b = getDriveBridge();
+      if (b && cloudCfg.connected && (typeof b.drivePickAndUploadVideos === "function" || typeof b.drivePickAndUploadVideosFast === "function")) {
+        triggerCloudUploadPicker(a, sIdx);
+        return;
+      }
+      _pendingUploadContext = { animeId: String(a.id), seasonIdx: sIdx };
+      const inp = $("episodeFileInput");
+      if (inp) { inp.value = ""; inp.click(); }
     });
 
     $("detailEpSearchInput").addEventListener("input", (e) => {
@@ -7698,95 +8804,198 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       showToast("API cache cleared (My List & Weekly kept)");
     });
 
-    // Local Episode Attach + Subtitles + Web Cloud Picker
-    $("episodeFileInput").addEventListener("change", async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file || !currentPlaying) return;
-      await saveLocalEpisodeBlob(currentPlaying.key, file);
-      const a = findAnimeByIdOrTitle(currentPlaying.animeId);
-      const sName = a && a.seasons[currentPlaying.seasonIdx] ? a.seasons[currentPlaying.seasonIdx].name : "Season 1";
-      downloadsList = downloadsList.filter((d) => d.key !== currentPlaying.key);
-      downloadsList.unshift({
-        key: currentPlaying.key, animeId: currentPlaying.animeId, title: a ? a.title : "Anime",
-        seasonIdx: currentPlaying.seasonIdx, seasonName: sName, epNum: currentPlaying.epNum,
-        sizeMb: (file.size / 1048576).toFixed(1), fileName: file.name, poster: a ? getSeasonPoster(a, currentPlaying.seasonIdx) : "", savedAt: Date.now()
-      });
-      saveState(); renderDownloadsTab();
-      if (a) playEpisode(a, currentPlaying.seasonIdx, currentPlaying.epNum);
-      showToast(`Attached ${file.name}`);
-      e.target.value = "";
-    });
-
+    // J1 + J2 + J3 + J6: Unified High-Speed Batch Upload Engine (shared by Detail Upload, Player Upload & Cloud Tab Upload)
     let _webUploadCancelFlag = false;
     $("v151CancelUploadBtn").addEventListener("click", () => { _webUploadCancelFlag = true; });
 
-    $("cloudFileInput").addEventListener("change", async (e) => {
-      const files = Array.from(e.target.files || []).slice(0, 100);
-      e.target.value = "";
-      if (!files.length) return;
+    async function processBatchUploadFiles(rawFiles, contextAnime = null, contextSeasonIdx = null, autoPlaySingle = false) {
+      const files = Array.from(rawFiles || []).slice(0, 100);
+      if (!files.length) return { added: 0, slots: [] };
       _webUploadCancelFlag = false;
-      const totalBytes = files.reduce((acc, f) => acc + (Number(f.size) || 0), 0);
-      let uploadedBytes = 0;
-      const startedAt = performance.now();
-      const tasks = files.map((f) => ({ fileName: f.name, status: "queued", percent: 0, speedBps: 0 }));
 
-      // Show Upload Queue Box immediately with live % + ETA
-      renderUploadQueueSnapshot({
-        totalCount: files.length, completedCount: 0, activeCount: 1, failedCount: 0,
-        isRunning: true, uploadedBytes: 0, totalBytes, overallPercent: 1,
-        speedBps: 0, etaSeconds: Math.max(2, files.length * 2), state: "uploading", tasks
-      });
+      const ctxSeasonNum = contextAnime && contextSeasonIdx !== null && contextSeasonIdx !== undefined
+        ? (extractSeasonNumFromName((contextAnime.seasons && contextAnime.seasons[contextSeasonIdx] && contextAnime.seasons[contextSeasonIdx].name) || "") || (Number(contextSeasonIdx) + 1))
+        : 1;
 
-      let doneCount = 0;
+      // J1: Parse every file from the END of its filename. If NO episode number exists, ask user — NEVER guess!
+      const prepared = [];
       for (let i = 0; i < files.length; i++) {
-        if (_webUploadCancelFlag) break;
         const f = files[i];
-        const fSize = Number(f.size) || 1048576;
-        tasks[i].status = "uploading";
-        tasks[i].percent = 25;
-        const elapsedS = Math.max(0.25, (performance.now() - startedAt) / 1000);
-        const estSpeed = Math.max(1048576, (uploadedBytes + fSize * 0.25) / elapsedS);
-        const remBytes = Math.max(0, totalBytes - (uploadedBytes + fSize * 0.25));
-        renderUploadQueueSnapshot({
-          totalCount: files.length, completedCount: doneCount, activeCount: 1, failedCount: 0,
-          isRunning: true, uploadedBytes: Math.round(uploadedBytes + fSize * 0.25), totalBytes,
-          speedBps: estSpeed, etaSeconds: remBytes / estSpeed, state: "uploading", tasks
-        });
+        const p = parseCloudVideoFilename(f.name, ctxSeasonNum);
+        let chosenSeasonNum = p.seasonNum;
+        let chosenEpNum = p.epNum;
+        let hasExplicitSeason = p.hasExplicitSeason;
 
-        await new Promise((r) => setTimeout(r, 140));
-        if (_webUploadCancelFlag) break;
-
-        const rec = repairCloudEpisodeRecord({ id: `local_cld_${Date.now()}_${i}`, fileName: f.name, size: f.size }, i);
-        sessionBlobUrls.set(rec.id, URL.createObjectURL(f));
-        const animeMatch = ensureAnimeForCloudTitle(rec);
-        const sIdxMatch = animeMatch ? resolveSeasonIdxForCloud(animeMatch, rec, true) : 0;
-        if (animeMatch) {
-          rec._resolvedAnimeId = String(animeMatch.id);
-          rec._resolvedSeasonIdx = sIdxMatch;
-          try { await saveLocalEpisodeBlob(makeEpKey(animeMatch.id, sIdxMatch, rec.epNum || 1), f); } catch (_) {}
+        if (!p.hasEpNumber) {
+          const fallbackEp = (contextAnime && currentPlaying && String(currentPlaying.animeId) === String(contextAnime.id)) ? currentPlaying.epNum : 1;
+          const picked = await promptEpisodeNumberForFile(f.name, ctxSeasonNum, fallbackEp);
+          if (!picked) continue; // User skipped this file
+          chosenSeasonNum = picked.seasonNum;
+          chosenEpNum = picked.epNum;
+          hasExplicitSeason = true;
         }
-        cloudEpisodes.unshift(rec);
-        uploadedBytes += fSize;
-        doneCount++;
-        tasks[i].status = "done";
-        tasks[i].percent = 100;
 
-        const elNow = Math.max(0.25, (performance.now() - startedAt) / 1000);
-        const spdNow = uploadedBytes / elNow;
-        const remNow = Math.max(0, totalBytes - uploadedBytes);
-        renderUploadQueueSnapshot({
-          totalCount: files.length, completedCount: doneCount, activeCount: i < files.length - 1 ? 1 : 0, failedCount: 0,
-          isRunning: i < files.length - 1, uploadedBytes, totalBytes,
-          speedBps: spdNow, etaSeconds: i < files.length - 1 ? remNow / Math.max(1, spdNow) : 0,
-          state: i < files.length - 1 ? "item_done" : "complete", tasks
+        const matchedAnime = (!p.animeTitle || p.animeTitle === "Cloud Anime" || (contextAnime && normalizeFranchiseKey(p.animeTitle) === (contextAnime.franchiseKey || normalizeFranchiseKey(contextAnime.title))))
+          ? (contextAnime || findCatalogAnimeForCloud(p.animeTitle))
+          : (findCatalogAnimeForCloud(p.animeTitle) || contextAnime);
+
+        const finalTitle = (matchedAnime && matchedAnime.title) || p.animeTitle || (contextAnime ? contextAnime.title : "Cloud Anime");
+        const epTag = p.isMovie
+          ? (chosenEpNum > 1 ? `Movie E${String(chosenEpNum).padStart(2, "0")}` : "Movie")
+          : `S${String(chosenSeasonNum).padStart(2, "0")}E${String(chosenEpNum).padStart(2, "0")}`;
+
+        prepared.push({
+          file: f, parsed: p, anime: matchedAnime,
+          animeTitle: finalTitle, seasonNum: chosenSeasonNum, epNum: chosenEpNum,
+          hasExplicitSeason, epTag
         });
       }
+      if (!prepared.length) return { added: 0, slots: [] };
 
-      if (_webUploadCancelFlag) return;
+      // J2: Sort ascending by (anime, seasonNum, epNum) so sibling episodes process cleanly in order (e.g. 11 first, then 12)
+      prepared.sort((a, b) => normT(a.animeTitle).localeCompare(normT(b.animeTitle)) || (a.seasonNum - b.seasonNum) || (a.epNum - b.epNum));
+
+      const totalBytes = prepared.reduce((acc, x) => acc + Math.max(1, Number(x.file.size) || 0), 0);
+      const startedAt = performance.now();
+      const tasks = prepared.map((item) => ({
+        fileName: item.file.name, animeTitle: item.animeTitle,
+        seasonNum: item.seasonNum, epNum: item.epNum, epTag: item.epTag,
+        status: "queued", percent: 0, speedBps: 0, loadedBytes: 0, size: Number(item.file.size) || 0
+      }));
+
+      // Optional direct Google Drive OAuth token if native bridge exposes it for 8MB resumable chunks
+      let driveAccessToken = "";
+      let driveFolderId = "";
+      try {
+        const b = getDriveBridge();
+        if (b && typeof b.driveGetAccessToken === "function") driveAccessToken = String(b.driveGetAccessToken() || "").trim();
+        if (b && typeof b.driveGetRootFolderId === "function") driveFolderId = String(b.driveGetRootFolderId() || "").trim();
+      } catch (_) {}
+
+      const emitQueueState = (stateName) => {
+        const doneCnt = tasks.filter((t) => t.status === "done").length;
+        const failCnt = tasks.filter((t) => t.status === "failed").length;
+        const actCnt = tasks.filter((t) => t.status === "uploading").length;
+        const loadedAll = tasks.reduce((acc, t) => acc + (Number(t.loadedBytes) || 0), 0);
+        const elapsed = Math.max(0.12, (performance.now() - startedAt) / 1000);
+        const aggSpeed = loadedAll / elapsed;
+        const remBytes = Math.max(0, totalBytes - loadedAll);
+        const eta = aggSpeed > 0 ? remBytes / aggSpeed : -1;
+        renderUploadQueueSnapshot({
+          totalCount: prepared.length, completedCount: doneCnt, activeCount: actCnt, failedCount: failCnt,
+          isRunning: actCnt > 0 || (doneCnt + failCnt < prepared.length && !_webUploadCancelFlag),
+          uploadedBytes: loadedAll, totalBytes,
+          speedBps: aggSpeed, etaSeconds: (doneCnt + failCnt >= prepared.length) ? 0 : eta,
+          state: stateName, tasks
+        });
+      };
+
+      emitQueueState("uploading");
+
+      const landedSlots = [];
+      let nextJobIdx = 0;
+
+      // J6: Parallel worker pool (up to 3 concurrent transfers, 8MB resumable chunks when Drive token present, zero artificial sleep!)
+      const workerCount = Math.min(FAST_TRANSFER_CFG.uploadParallelFiles, prepared.length);
+      const runWorker = async () => {
+        while (nextJobIdx < prepared.length) {
+          if (_webUploadCancelFlag) return;
+          const idx = nextJobIdx++;
+          const item = prepared[idx];
+          const f = item.file;
+          const fSize = Math.max(1, Number(f.size) || 0);
+          tasks[idx].status = "uploading";
+          tasks[idx].percent = 5;
+          emitQueueState("uploading");
+
+          let driveUploadedMeta = null;
+          try {
+            if (driveAccessToken) {
+              driveUploadedMeta = await uploadFileToDriveResumable(
+                f, driveAccessToken, driveFolderId,
+                (loaded, pct, bps) => {
+                  tasks[idx].loadedBytes = loaded;
+                  tasks[idx].percent = pct;
+                  tasks[idx].speedBps = bps;
+                  emitQueueState("uploading");
+                },
+                () => _webUploadCancelFlag
+              );
+            }
+          } catch (err) {
+            if (String(err && err.message) === "CANCELLED") return;
+            driveUploadedMeta = null;
+          }
+
+          if (_webUploadCancelFlag) return;
+
+          const uniqueRecId = (driveUploadedMeta && driveUploadedMeta.id)
+            ? String(driveUploadedMeta.id)
+            : `local_cld_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`;
+
+          const targetAnime = item.anime || ensureAnimeForCloudTitle({
+            animeTitle: item.animeTitle, seasonNum: item.seasonNum, epNum: item.epNum,
+            isMovie: item.parsed.isMovie, isSpecial: item.parsed.isSpecial, fileName: f.name
+          });
+
+          let targetSIdx = 0;
+          if (targetAnime) {
+            if (!item.hasExplicitSeason && contextAnime && String(targetAnime.id) === String(contextAnime.id) && contextSeasonIdx !== null && contextSeasonIdx !== undefined) {
+              targetSIdx = Math.max(0, Math.min(targetAnime.seasons.length - 1, Number(contextSeasonIdx)));
+            } else {
+              targetSIdx = resolveSeasonIdxForCloud(targetAnime, {
+                seasonNum: item.seasonNum, partNum: item.parsed.partNum, epNum: item.epNum,
+                isMovie: item.parsed.isMovie, isSpecial: item.parsed.isSpecial,
+                seasonHint: item.parsed.seasonHint, animeTitle: item.animeTitle, fileName: f.name
+              }, true);
+            }
+          }
+
+          const rec = repairCloudEpisodeRecord({
+            id: uniqueRecId,
+            driveFileId: (driveUploadedMeta && driveUploadedMeta.id) ? String(driveUploadedMeta.id) : "",
+            fileName: f.name,
+            animeTitle: targetAnime ? targetAnime.title : item.animeTitle,
+            seasonNum: item.seasonNum,
+            partNum: item.parsed.partNum,
+            epNum: item.epNum,
+            overrideSeasonIdx: targetSIdx,
+            overrideEpNum: item.epNum,
+            size: f.size,
+            uploadedAt: Date.now()
+          }, idx);
+
+          if (!driveUploadedMeta) {
+            try { sessionBlobUrls.set(rec.id, URL.createObjectURL(f)); } catch (_) {}
+          }
+
+          // Save local IndexedDB blob so playback works immediately offline too
+          if (targetAnime) {
+            const epKey = makeEpKey(targetAnime.id, targetSIdx, item.epNum);
+            try { await saveLocalEpisodeBlob(epKey, f); } catch (_) {}
+          }
+
+          const landed = upsertCloudEpisodeRecord(rec, targetAnime, targetSIdx);
+          if (landed) landedSlots.push(landed);
+
+          tasks[idx].loadedBytes = fSize;
+          tasks[idx].percent = 100;
+          tasks[idx].status = "done";
+          const elNow = Math.max(0.12, (performance.now() - startedAt) / 1000);
+          tasks[idx].speedBps = fSize / elNow;
+          emitQueueState("item_done");
+        }
+      };
+
+      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+      if (_webUploadCancelFlag) return { added: landedSlots.length, slots: landedSlots };
+
       rebuildCloudCatalogIndex();
       saveCloudState();
+      saveState();
       renderDriveStorageGraph();
       renderCloudTab();
+      if (_activeCloudManagerAnimeId) refreshCloudEpisodeManagerIfOpen();
       renderCatalogGrid();
       renderTrendingAndPopular();
       renderWeeklyTab();
@@ -7795,7 +9004,46 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
         const curA = findAnimeByIdOrTitle(currentDetailId);
         if (curA) renderDetailBody(curA);
       }
-      showToast(`Uploaded ${doneCount} video${doneCount === 1 ? "" : "s"} to Cloud ✓`);
+
+      emitQueueState("complete");
+
+      if (autoPlaySingle && landedSlots.length === 1) {
+        const one = landedSlots[0];
+        playEpisode(one.anime, one.sIdx, one.epNum);
+      }
+      showToast(`Uploaded ${landedSlots.length} episode${landedSlots.length === 1 ? "" : "s"} to Cloud ✓`);
+      return { added: landedSlots.length, slots: landedSlots };
+    }
+
+    // Expose testable helper for automated verification
+    window.__bitAnimeProcessBatchUpload = processBatchUploadFiles;
+    window.__bitAnimeParseFilename = parseCloudVideoFilename;
+    window.__bitAnimeOpenCloudManager = openCloudEpisodeManager;
+
+    // Detail-Page & Player Upload Input -> Uses exact same J1 + J2 + J6 pipeline!
+    $("episodeFileInput").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = "";
+      if (!files.length) return;
+      const ctx = _pendingUploadContext;
+      _pendingUploadContext = null;
+      const a = (ctx && findAnimeByIdOrTitle(ctx.animeId))
+        || (currentPlaying && findAnimeByIdOrTitle(currentPlaying.animeId))
+        || findAnimeByIdOrTitle(currentDetailId);
+      const sIdx = (ctx && ctx.seasonIdx !== undefined) ? ctx.seasonIdx : (a ? (a.activeSeasonIndex || 0) : 0);
+      await processBatchUploadFiles(files, a, sIdx, files.length === 1 && currentDetailId && a && String(currentDetailId) === String(a.id));
+    });
+
+    // Cloud Tab "Upload Videos" Input -> Uses exact same J1 + J2 + J6 pipeline!
+    $("cloudFileInput").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = "";
+      if (!files.length) return;
+      const ctx = _pendingUploadContext;
+      _pendingUploadContext = null;
+      const a = ctx ? findAnimeByIdOrTitle(ctx.animeId) : null;
+      const sIdx = ctx ? ctx.seasonIdx : null;
+      await processBatchUploadFiles(files, a, sIdx, false);
     });
 
     $("subtitleFileInput").addEventListener("change", async (e) => {

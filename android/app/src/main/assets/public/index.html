@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <style id="bitanimeDesignSystem">
-/* hallmark · v2.2.0 · BitAnime Obsidian Rose · v177.1 Build 259 (REBUILD FIX 2) */
+/* hallmark · v2.3.0 · BitAnime Obsidian Rose · v177.1 Build 259 (REBUILD FIX 3) */
 :root {
   --bg: #000000;
   --surface: #0D0E12;
@@ -100,8 +100,10 @@ body.modal-open .hero-progress-fill.is-running {
 }
 body.modal-open #appMain,
 body.modal-open #appHeader,
-body.modal-open #bottomNav,
 body.modal-open #genreFilterSection {
+  pointer-events: none !important;
+}
+body.modal-open:not(.detail-open) #bottomNav {
   pointer-events: none !important;
 }
 
@@ -125,10 +127,10 @@ input, select, textarea { touch-action: manipulation; }
 .boot-title { font-size: 16px; font-weight: 600; color: var(--text); }
 .boot-ver { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
 
-/* Top App Header (F8: Plus, Settings, Search left-to-right) */
+/* Top App Header (F8: Plus, Settings, Search left-to-right · G1 100% Solid Opaque) */
 .app-header {
-  position: sticky; top: 0; z-index: 46;
-  background: rgba(0, 0, 0, 0.96); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 48;
+  background: #000000; border-bottom: 1px solid rgba(255, 255, 255, 0.10);
   padding: calc(var(--safe-top) + 8px) 16px 8px;
 }
 .app-header-inner { max-width: 1200px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
@@ -147,19 +149,23 @@ input, select, textarea { touch-action: manipulation; }
 .icon-btn:active { transform: scale(0.94); }
 .icon-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-/* F4: Old Scroll-Reveal Docked Category Bar (Recovered from v175.6) */
+/* G1: 100% Solid Opaque Scroll-Reveal Docked Category Bar (Zero bleed-through while scrolling) */
 .v30-genre-subbar {
-  position: fixed; top: calc(var(--safe-top) + 56px); left: 0; right: 0; z-index: 44;
-  background: rgba(8, 9, 13, 0.96); border-bottom: 1px solid var(--border);
-  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.92);
-  opacity: 0; pointer-events: none; transform: translate3d(0, -100%, 0);
-  transition: transform 260ms var(--ease), opacity 200ms var(--ease);
-  will-change: transform, opacity;
+  position: fixed; top: calc(var(--safe-top) + 56px); left: 0; right: 0; z-index: 47;
+  background: #07080B; border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.95);
+  visibility: hidden; pointer-events: none; transform: translate3d(0, -105%, 0);
+  transition: transform 240ms var(--ease), visibility 240ms step-end;
+  will-change: transform;
 }
-.v30-genre-subbar.is-revealed { opacity: 1; pointer-events: auto; transform: translate3d(0, 0, 0); }
-.v30-genre-inner { max-width: 1200px; margin: 0 auto; height: 46px; padding: 0 12px; display: flex; align-items: center; gap: 8px; }
+.v30-genre-subbar.is-revealed {
+  visibility: visible; pointer-events: auto; transform: translate3d(0, 0, 0);
+  transition: transform 240ms var(--ease), visibility 0ms step-start;
+}
+.v30-genre-inner { max-width: 1200px; margin: 0 auto; height: 48px; padding: 0 12px; display: flex; align-items: center; gap: 8px; background: #07080B; }
 .v30-rail-mask { position: relative; flex: 1; min-width: 0; overflow: hidden; }
-.v30-genre-strip { position: relative; display: flex; align-items: center; gap: 3px; overflow-x: auto; padding: 4px 2px; scroll-behavior: smooth; }
+.v30-rail-mask::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 24px; background: linear-gradient(90deg, rgba(7, 8, 11, 0) 0%, #07080B 100%); pointer-events: none; z-index: 3; }
+.v30-genre-strip { position: relative; display: flex; align-items: center; gap: 4px; overflow-x: auto; padding: 4px 22px 4px 2px; scroll-behavior: smooth; }
 .v30-glide-pill {
   position: absolute; top: 4px; bottom: 4px; left: 0; width: 56px; border-radius: var(--radius-pill);
   background: var(--accent-soft); border: 1px solid var(--accent-border);
@@ -283,24 +289,61 @@ input, select, textarea { touch-action: manipulation; }
 .rail .card { flex: 0 0 132px; width: 132px; }
 @media (min-width: 640px) { .rail .card { flex: 0 0 156px; width: 156px; } }
 .card-media { position: relative; width: 100%; aspect-ratio: 2 / 3; border-radius: var(--radius-md); overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); }
+.card-media::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.78) 100%); pointer-events: none; z-index: 2; }
 .card-media img { width: 100%; height: 100%; object-fit: cover; object-position: center top; background: var(--surface-2); opacity: 1; }
-.card-badge-tl { position: absolute; top: 7px; left: 7px; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, 0.84); border: 1px solid var(--border-hi); color: var(--text); font-family: var(--font-mono); font-size: 10px; font-weight: 600; z-index: 3; }
-.card-media.has-cloud-ring .card-badge-tl { left: 40px; }
-.card-badge-tr { position: absolute; top: 7px; right: 7px; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, 0.86); border: 1px solid var(--accent-border); color: var(--accent-light); font-family: var(--font-mono); font-size: 10px; font-weight: 600; z-index: 3; }
-.card-badge-bl { position: absolute; left: 6px; right: 6px; bottom: 6px; padding: 3px 7px; border-radius: 6px; background: rgba(0, 0, 0, 0.86); color: var(--text); font-family: var(--font-mono); font-size: 10px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 3; }
 
-/* F5: TOP-LEFT CIRCULAR CLOUD PROGRESS RING */
-.cloud-ring-badge {
-  position: absolute; top: 7px; left: 7px; z-index: 4;
-  width: 28px; height: 28px; border-radius: 50%;
-  background: rgba(6, 7, 10, 0.86); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.72);
-  display: grid; place-items: center; pointer-events: none;
+/* G2: 4-Corner Zero-Overlap Badge Architecture (Applies to EVERY poster in EVERY tab) */
+.card-top-row {
+  position: absolute; top: 6px; left: 6px; right: 6px; z-index: 4;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 4px;
+  pointer-events: none;
 }
-.cloud-ring-badge svg { width: 28px; height: 28px; transform: rotate(-90deg); }
-.cloud-ring-track { fill: none; stroke: rgba(255, 255, 255, 0.18); stroke-width: 3; }
-.cloud-ring-fill { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
-.cloud-ring-badge.is-full .cloud-ring-fill { stroke: var(--accent); filter: drop-shadow(0 0 3px rgba(255, 64, 129, 0.7)); }
-.cloud-ring-num { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-mono); font-size: 8.5px; font-weight: 700; color: #ffffff; line-height: 1; }
+.card-top-left { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.card-top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.card-bottom-row {
+  position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 4;
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  pointer-events: none;
+}
+.card-badge-tl {
+  display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 5px;
+  background: rgba(8, 10, 14, 0.80); border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text); font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+  line-height: 1.25; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.card-badge-tr {
+  display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 5px;
+  background: rgba(8, 10, 14, 0.82); border: 1px solid var(--accent-border);
+  color: var(--accent-light); font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+  line-height: 1.25; white-space: nowrap;
+}
+.card-ep-chip {
+  display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 5px;
+  background: rgba(10, 12, 16, 0.72); border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(245, 246, 248, 0.94); font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+  line-height: 1.25; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.card-lang-chip {
+  display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 5px;
+  background: rgba(255, 64, 129, 0.22); border: 1px solid var(--accent-border);
+  color: #FFD1E1; font-family: var(--font-mono); font-size: 9px; font-weight: 700;
+  line-height: 1.25; white-space: nowrap; flex-shrink: 0;
+}
+.card-lang-chip.is-fmt {
+  background: rgba(10, 12, 16, 0.72); border-color: rgba(255, 255, 255, 0.16); color: var(--text-2);
+}
+
+/* F5 + G2: Compact Top-Left Circular Cloud Progress Ring (Never crowds rating or language) */
+.cloud-ring-badge {
+  position: relative; width: 25px; height: 25px; border-radius: 50%;
+  background: rgba(6, 7, 10, 0.88); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+  display: grid; place-items: center; pointer-events: none; flex-shrink: 0;
+}
+.cloud-ring-badge svg { width: 25px; height: 25px; transform: rotate(-90deg); }
+.cloud-ring-track { fill: none; stroke: rgba(255, 255, 255, 0.20); stroke-width: 2.8; }
+.cloud-ring-fill { fill: none; stroke: var(--accent); stroke-width: 2.8; stroke-linecap: round; }
+.cloud-ring-badge.is-full .cloud-ring-fill { stroke: var(--accent); }
+.cloud-ring-num { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-mono); font-size: 8px; font-weight: 700; color: #ffffff; line-height: 1; }
 
 .card-title { font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
 .card-meta { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -344,13 +387,25 @@ input, select, textarea { touch-action: manipulation; }
 .seasonal-live-dot { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-light); font-family: var(--font-mono); font-size: 10px; font-weight: 700; }
 #v78SeasonTabs .seg-btn { min-height: 33px; padding: 0 10px; font-size: 12px; }
 
-/* F10: Old Simple Weekday Weekly Card */
+/* G7: Weekly Weekday Sections & Poster Cards with X + Trailer */
+.wk-day-group { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.wk-day-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.wk-day-name { font-size: 15px; font-weight: 700; color: var(--text); display: inline-flex; align-items: center; gap: 7px; }
+.wk-day-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .wk-simple-card { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--border); }
-.wk-simple-poster { width: 62px; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); border: 1px solid var(--border-hi); flex-shrink: 0; cursor: pointer; }
+.wk-simple-poster { position: relative; width: 66px; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); border: 1px solid var(--border-hi); flex-shrink: 0; cursor: pointer; }
 .wk-simple-poster img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.wk-poster-x {
+  position: absolute; top: 4px; right: 4px; z-index: 5;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.86); border: 1px solid rgba(255, 255, 255, 0.24); color: #fff;
+  display: grid; place-items: center;
+}
+.wk-poster-x::after { content: ""; position: absolute; inset: -6px; }
+.wk-poster-x:hover { background: var(--danger); border-color: var(--danger); }
 .wk-simple-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .wk-simple-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.wk-remove-btn { width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border-hi); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.wk-remove-btn { width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border-hi); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .wk-remove-btn:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 
 .home-footer-wrap { padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 12px; }
@@ -376,42 +431,401 @@ input, select, textarea { touch-action: manipulation; }
 .nav-item.is-active::before { content: ""; position: absolute; top: 0; left: 24%; right: 24%; height: 2px; background: var(--accent); }
 .nav-badge { position: absolute; top: 7px; right: calc(50% - 22px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--accent); color: var(--text); font-family: var(--font-mono); font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 
-/* DETAIL VIEW (F9) */
+/* DETAIL VIEW — REFERENCE DESIGN 1 & VIDEO PLAYER — REFERENCE DESIGN 2 (G3–G7) */
 .sheet-modal { position: fixed; inset: 0; z-index: 80; background: var(--bg); display: flex; flex-direction: column; overflow: hidden; }
-.sheet-topbar { position: sticky; top: 0; z-index: 25; background: rgba(0, 0, 0, 0.96); border-bottom: 1px solid var(--border); padding: calc(var(--safe-top) + 6px) 12px 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.sheet-topbar-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sheet-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: calc(28px + var(--safe-bottom)); }
-.v24-detail-hero { position: relative; width: 100%; background: var(--bg); border-bottom: 1px solid var(--border); overflow: hidden; }
-.v24-detail-backdrop-wrap { position: absolute; top: 0; left: 0; right: 0; height: 220px; pointer-events: none; overflow: hidden; z-index: 0; }
-.v24-detail-backdrop-img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; filter: blur(22px) brightness(0.38) saturate(130%); transform: scale(1.12); }
-.v24-detail-backdrop-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0.30) 0%, rgba(0, 0, 0, 0.72) 60%, #000000 100%); }
-.v24-detail-inner { position: relative; z-index: 2; max-width: 960px; margin: 0 auto; padding: 16px 16px 18px; }
-.v24-detail-split { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
-.v24-detail-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
-.v24-detail-title { font-size: clamp(21px, 5.8vw, 30px); font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; color: var(--text); overflow-wrap: break-word; }
-.v24-detail-syn { font-size: 13px; line-height: 1.5; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.v24-detail-syn.is-expanded { display: block; -webkit-line-clamp: unset; }
-.v24-read-more { width: fit-content; font-size: 12px; font-weight: 600; color: var(--accent-light); }
-.v24-detail-meta-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--text-2); }
-.v24-meta-tag { padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--border); font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--text); }
-.v24-detail-right-poster { width: 104px; aspect-ratio: 2 / 3; border-radius: var(--radius-md); overflow: hidden; background: var(--surface-2); border: 1px solid var(--border-hi); box-shadow: 0 16px 32px rgba(0, 0, 0, 0.85); flex-shrink: 0; }
-@media (min-width: 640px) { .v24-detail-right-poster { width: 136px; } }
-.v24-detail-right-poster img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
-.v24-detail-pills-row { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding-top: 10px; }
-.v24-continue-pill { height: 38px; padding: 0 16px; border-radius: var(--radius-pill); background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0; }
-.v24-continue-pill:active { transform: scale(0.96); }
-.v24-status-pill { height: 38px; padding: 0 13px; border-radius: var(--radius-pill); background: var(--surface-2); border: 1px solid var(--border-hi); color: var(--text-2); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0; }
-.v24-status-pill.is-active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-light); }
-#detailModal.is-playing-video #detailInfoBanner { display: none !important; }
-.detail-container { max-width: 960px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; }
-#detailEpisodesSection { scroll-margin-top: 64px; }
+#detailModal.detail-dim-backdrop {
+  inset: 0 0 calc(var(--nav-h) + var(--safe-bottom)) 0;
+  z-index: 58;
+  background: rgba(0, 0, 0, 0.78);
+  padding: calc(var(--safe-top) + 10px) 0 0;
+  justify-content: flex-end;
+  align-items: center;
+}
+@media (min-width: 720px) {
+  #detailModal.detail-dim-backdrop { padding: calc(var(--safe-top) + 18px) 16px 0; }
+}
+.detail-sheet-card {
+  position: relative;
+  width: 100%; max-width: 920px; height: 100%;
+  border-radius: 20px 20px 0 0;
+  background: #0A0B0F;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.88);
+}
+.sheet-topbar {
+  position: sticky; top: 0; z-index: 25;
+  background: #0A0B0F; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  flex-shrink: 0;
+}
+.sheet-topbar-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: 24px; }
 
-.native-cloud-strip { padding: 12px 14px; border-bottom: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
-.native-cloud-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.detail-more-menu { position: absolute; top: calc(var(--safe-top) + 52px); right: 12px; z-index: 40; min-width: 196px; padding: 6px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--border-hi); box-shadow: 0 16px 36px rgba(0, 0, 0, 0.85); display: flex; flex-direction: column; gap: 4px; }
-.detail-more-menu button { text-align: left; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; color: var(--text); }
+#detailModal.is-playing-video #detailTopbar,
+#detailModal.is-playing-video #detailInfoBanner { display: none !important; }
+
+/* REFERENCE DESIGN 1 — PART (1) POSTER LEFT + TITLE/SYNOPSIS/INFO RIGHT */
+.ref-detail-hero { padding: 14px 14px 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; background: #0A0B0F; }
+.ref-detail-top-grid { display: flex; align-items: flex-start; gap: 14px; }
+.ref-detail-poster-left {
+  width: 106px; aspect-ratio: 2 / 3; border-radius: 11px; overflow: hidden;
+  background: var(--surface-2); border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.75); flex-shrink: 0;
+}
+@media (min-width: 640px) { .ref-detail-poster-left { width: 132px; } }
+.ref-detail-poster-left img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.ref-detail-info-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.ref-detail-title { font-size: clamp(19px, 5.2vw, 26px); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; color: var(--text); overflow-wrap: break-word; }
+.ref-detail-syn { font-size: 12.5px; line-height: 1.48; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ref-detail-syn.is-expanded { display: block; -webkit-line-clamp: unset; }
+.ref-read-more { width: fit-content; font-size: 12px; font-weight: 700; color: var(--text); }
+.ref-read-more:hover { color: var(--accent-light); }
+.ref-meta-pills { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--text-2); padding-top: 2px; }
+.ref-meta-chip {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--text);
+}
+.ref-hindi-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-2); font-size: 10.5px; font-weight: 700;
+}
+.ref-hindi-pill.is-on {
+  background: rgba(255, 64, 129, 0.16); border-color: var(--accent-border); color: var(--accent-light);
+}
+
+/* PART (2) ACTION ROW: CONTINUE + Watching / Completed / Plan / Trailer */
+.ref-action-row { display: flex; align-items: center; gap: 7px; overflow-x: auto; padding-bottom: 2px; }
+.ref-continue-btn {
+  height: 36px; padding: 0 14px; border-radius: 9px;
+  background: var(--accent); color: #ffffff;
+  font-size: 12px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;
+  transition: background-color 140ms var(--ease), transform 110ms var(--ease);
+}
+.ref-continue-btn:hover { background: var(--accent-dark); }
+.ref-continue-btn:active { transform: scale(0.96); }
+.ref-status-btn {
+  height: 36px; padding: 0 12px; border-radius: 9px;
+  background: #14161D; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text-2);
+  font-size: 12px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
+  transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+}
+.ref-status-btn:hover { border-color: var(--border-hi); color: var(--text); }
+.ref-status-btn.is-active { background: #FFFFFF; border-color: #FFFFFF; color: #090A0E; font-weight: 700; }
+
+/* PART (3) LISTS ROW: Pinned Weekly + Weekday Dropdown + Lists + Poster */
+.ref-lists-row { display: flex; align-items: center; gap: 7px; overflow-x: auto; padding-bottom: 2px; }
+.ref-pin-btn {
+  height: 32px; padding: 0 11px; border-radius: 8px;
+  background: #14161D; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text-2);
+  font-size: 11.5px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
+}
+.ref-pin-btn.is-pinned { background: #FFFFFF; border-color: #FFFFFF; color: #090A0E; font-weight: 700; }
+.ref-select-pill {
+  height: 32px; padding: 0 10px; border-radius: 8px;
+  background: #14161D; border: 1px solid rgba(255, 255, 255, 0.14); color: var(--text);
+  font-size: 11.5px; font-weight: 600; flex-shrink: 0; cursor: pointer;
+}
+.ref-select-pill:focus { border-color: var(--accent); outline: none; }
+.ref-poster-upload-btn {
+  height: 32px; padding: 0 11px; border-radius: 8px;
+  background: #14161D; border: 1px solid rgba(255, 255, 255, 0.14); color: var(--text);
+  font-size: 11.5px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0; cursor: pointer;
+}
+.ref-poster-upload-btn:hover { border-color: var(--accent-border); color: var(--accent-light); }
+
+/* PART (4) SEASONS + PROGRESS + NEXT EP BAR + SEARCH & FILTERS */
+.detail-container { max-width: 920px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+.ref-seasons-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; }
+.ref-seasons-title { font-size: 15px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.ref-seasons-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ref-count-pill {
+  height: 28px; padding: 0 9px; border-radius: 7px;
+  background: #14161D; border: 1px solid var(--border); color: var(--text-2);
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+  display: inline-flex; align-items: center; white-space: nowrap;
+}
+.ref-mini-btn {
+  height: 28px; padding: 0 9px; border-radius: 7px;
+  background: #14161D; border: 1px solid rgba(255, 255, 255, 0.13); color: var(--text);
+  font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+}
+.ref-mini-btn:hover { background: var(--surface-3); border-color: var(--border-hi); }
+
+.wo-rail { display: flex; gap: 10px; overflow-x: auto; padding: 2px 16px 6px 0; scroll-snap-type: x proximity; }
+.wo-card {
+  flex: 0 0 108px; width: 108px; padding: 5px; border-radius: 11px;
+  background: #12141B; border: 1.5px solid rgba(255, 255, 255, 0.10);
+  text-align: left; display: flex; flex-direction: column; gap: 5px; scroll-snap-align: start;
+  transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
+}
+.wo-card.is-active { border-color: var(--accent); background: rgba(255, 64, 129, 0.10); }
+.wo-poster { position: relative; width: 100%; aspect-ratio: 2 / 3; border-radius: 7px; overflow: hidden; background: var(--surface-2); }
+.wo-poster img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.wo-step-tag {
+  position: absolute; top: 5px; left: 5px; padding: 1px 6px; border-radius: 4px;
+  background: rgba(0, 0, 0, 0.82); border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff; font-family: var(--font-mono); font-size: 9px; font-weight: 700;
+}
+.wo-card.is-active .wo-step-tag { background: var(--accent); border-color: var(--accent); }
+.wo-fmt-tag {
+  position: absolute; top: 5px; right: 5px; padding: 1px 5px; border-radius: 4px;
+  background: rgba(0, 0, 0, 0.80); color: var(--text-2);
+  font-family: var(--font-mono); font-size: 8.5px; font-weight: 700;
+}
+
+.ref-progress-wrap { display: flex; flex-direction: column; gap: 6px; }
+.ref-progress-meta { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--text-2); }
+.ref-progress-track { width: 100%; height: 4px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.10); overflow: hidden; }
+.ref-progress-fill { height: 100%; border-radius: var(--radius-pill); background: var(--accent); transition: width 240ms var(--ease); }
+
+.ref-next-bar {
+  padding: 8px 10px; border-radius: 12px; background: #12141B; border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap;
+}
+.ref-next-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.ref-next-ep-btn {
+  height: 32px; padding: 0 11px; border-radius: 8px;
+  background: #FFFFFF; color: #090A0E; font-family: var(--font-mono); font-size: 11.5px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
+}
+.ref-next-ep-btn:active { transform: scale(0.96); }
+.ref-next-hint { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ref-next-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ref-tick-btn {
+  height: 32px; padding: 0 10px; border-radius: 8px;
+  background: #1B1E28; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text-2);
+  font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.ref-tick-btn.is-active { background: var(--positive-soft); border-color: var(--positive); color: var(--positive); }
+.ref-upload-btn {
+  height: 32px; padding: 0 11px; border-radius: 8px;
+  background: rgba(255, 64, 129, 0.18); border: 1px solid var(--accent-border); color: var(--accent-light);
+  font-size: 11.5px; font-weight: 700; white-space: nowrap;
+}
+.ref-upload-btn:hover { background: var(--accent); color: #fff; }
+
+.ref-ep-search-row { display: flex; align-items: center; gap: 8px; }
+.ref-ep-search-input {
+  flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 9px;
+  background: #12141B; border: 1px solid rgba(255, 255, 255, 0.10); color: var(--text); font-size: 12.5px;
+}
+.ref-ep-search-input:focus { border-color: var(--accent-border); outline: none; }
+.ref-ep-sort-btn {
+  height: 36px; padding: 0 11px; border-radius: 9px;
+  background: #12141B; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text);
+  font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; white-space: nowrap; flex-shrink: 0;
+}
+
+.ref-ep-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ref-ep-filter-pills { display: flex; align-items: center; gap: 5px; overflow-x: auto; padding-bottom: 1px; }
+.ref-ep-fbtn {
+  height: 28px; padding: 0 10px; border-radius: 7px;
+  background: #14161D; border: 1px solid rgba(255, 255, 255, 0.10); color: var(--text-2);
+  font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0;
+}
+.ref-ep-fbtn.is-active { background: #FFFFFF; border-color: #FFFFFF; color: #090A0E; font-weight: 700; }
+.ref-ep-bulk-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ref-mark-all-btn {
+  height: 28px; padding: 0 10px; border-radius: 7px;
+  background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.38); color: #6EE7B7;
+  font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+.ref-reset-btn {
+  height: 28px; padding: 0 10px; border-radius: 7px;
+  background: #14161D; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text-2);
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.ref-cloud-ready-line {
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--accent-light);
+  padding: 2px 2px 0;
+}
+
+/* PART (5) EPISODE GRID — 5-PER-ROW ROUNDED BOXES (DONE GREEN, PLAYING PINK) */
+.ep-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 720px) { .ep-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 9px; } }
+.ep-btn {
+  position: relative; height: 54px; border-radius: 10px;
+  background: #131620; border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text); font-family: var(--font-mono);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  transition: transform 110ms var(--ease), border-color 140ms var(--ease), background-color 140ms var(--ease);
+}
+.ep-btn:active { transform: scale(0.95); }
+.ep-btn-num { font-size: 13.5px; font-weight: 700; line-height: 1.1; }
+.ep-btn-sub { font-size: 8.5px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); line-height: 1; text-transform: uppercase; }
+.ep-btn.is-watched { background: rgba(16, 185, 129, 0.15); border-color: #34D399; }
+.ep-btn.is-watched .ep-btn-num { color: #ECFDF5; }
+.ep-btn.is-watched .ep-btn-sub { color: #34D399; }
+.ep-btn.is-cloud:not(.is-watched):not(.is-playing) { border-color: rgba(255, 64, 129, 0.36); background: rgba(255, 64, 129, 0.08); }
+.ep-btn.is-cloud:not(.is-watched):not(.is-playing) .ep-btn-sub { color: var(--accent-light); }
+.ep-btn.is-uploaded::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--positive); }
+.ep-btn.is-cloud:not(.is-uploaded)::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-light); }
+.ep-btn.is-playing { background: rgba(255, 64, 129, 0.24); border: 1.5px solid var(--accent); box-shadow: 0 0 0 1px rgba(255, 64, 129, 0.28); }
+.ep-btn.is-playing .ep-btn-num { color: #FFFFFF; }
+.ep-btn.is-playing .ep-btn-sub { color: var(--accent-light); }
+
+/* REFERENCE DESIGN 2 — UNIFIED SINGLE VIDEO PLAYER (G6) */
+#playerWrapper { position: sticky; top: 0; z-index: 30; width: 100%; background: #07080C; border-bottom: 1px solid rgba(255, 255, 255, 0.10); }
+.ref-player-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; background: #090A0F; border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.ref-player-hleft { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.ref-player-back {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.ref-player-htitle { font-size: 12.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ref-player-hright { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ref-player-icon-pill {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.ref-ambient-btn {
+  height: 28px; padding: 0 10px; border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); color: var(--text-2);
+  font-size: 11px; font-weight: 700;
+}
+.ref-ambient-btn.is-on { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-light); }
+
+.player-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #05060A; overflow: hidden; touch-action: none; user-select: none; }
+.player-ambient-canvas {
+  position: absolute; inset: -10%; width: 120%; height: 120%;
+  filter: blur(26px) saturate(145%); opacity: 0; pointer-events: none; z-index: 1;
+  transition: opacity 240ms ease;
+}
+.player-stage.is-ambient-on .player-ambient-canvas { opacity: 0.55; }
+.player-preview-bg {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(255, 64, 129, 0.18) 0%, rgba(20, 22, 32, 0.65) 45%, #05060A 100%);
+  display: none;
+}
+.player-stage.is-preview-mode .player-preview-bg { display: block; }
+.player-stage video { position: relative; z-index: 4; width: 100%; height: 100%; object-fit: contain; background: transparent; }
+.player-stage video.fit-cover { object-fit: cover; }
+.player-stage video.fit-zoom { object-fit: cover; transform: scale(1.16); }
+
+#playerWrapper.is-fullscreen { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; z-index: 99999 !important; border: 0 !important; background: #000000 !important; display: flex; flex-direction: column; }
+#playerWrapper.is-fullscreen.is-rotated-landscape { top: 50% !important; left: 50% !important; right: auto !important; bottom: auto !important; width: 100dvh !important; height: 100vw !important; transform: translate(-50%, -50%) rotate(90deg) !important; transform-origin: center center !important; }
+#playerWrapper.is-fullscreen .player-stage { flex: 1; width: 100% !important; height: 100% !important; aspect-ratio: auto !important; }
+#playerWrapper.is-fullscreen .player-below { display: none !important; }
+
+.player-overlay {
+  position: absolute; inset: 0; z-index: 12;
+  display: flex; flex-direction: column; justify-content: space-between; padding: 10px 12px 8px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, transparent 28%, transparent 66%, rgba(0, 0, 0, 0.85) 100%);
+  transition: opacity 180ms var(--ease);
+}
+.player-stage.controls-hidden:not(.is-preview-mode) .player-overlay,
+.player-stage.is-locked .player-overlay { opacity: 0; pointer-events: none; }
+
+.player-preview-tag {
+  text-align: center; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  letter-spacing: 0.14em; color: var(--accent-light); text-transform: uppercase;
+  min-height: 14px;
+}
+.player-preview-hint {
+  text-align: center; font-size: 11px; color: rgba(255, 255, 255, 0.68);
+  margin-bottom: 2px;
+}
+.player-preview-actions {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin-bottom: 4px;
+}
+.player-preview-cloud-btn {
+  height: 28px; padding: 0 12px; border-radius: var(--radius-pill);
+  background: rgba(255, 64, 129, 0.22); border: 1px solid var(--accent-border);
+  color: #FFE4EE; font-size: 11px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  transition: background-color 140ms var(--ease), transform 110ms var(--ease);
+}
+.player-preview-cloud-btn:hover { background: var(--accent); color: #FFFFFF; }
+.player-preview-cloud-btn:active { transform: scale(0.95); }
+.detail-topbar-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.detail-more-menu {
+  position: absolute; top: 52px; right: 14px; z-index: 45;
+  min-width: 214px; padding: 6px; border-radius: var(--radius-md);
+  background: #14161E; border: 1px solid var(--border-hi);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.88);
+  display: flex; flex-direction: column; gap: 3px;
+}
+.detail-more-menu button {
+  width: 100%; text-align: left; padding: 10px 12px; border-radius: var(--radius-sm);
+  font-size: 12.5px; font-weight: 600; color: var(--text);
+  display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+  transition: background-color 130ms var(--ease);
+}
 .detail-more-menu button:hover { background: var(--surface-3); }
+.detail-more-menu button.is-accent { color: var(--accent-light); }
 .detail-more-menu button.is-danger { color: #fda4af; }
+.player-center-bar { display: flex; align-items: center; justify-content: center; gap: 22px; }
+.p-ctl-round {
+  width: 38px; height: 38px; border-radius: 50%;
+  background: rgba(14, 16, 22, 0.72); border: 1px solid rgba(255, 255, 255, 0.22); color: #ffffff;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.p-ctl-play {
+  width: 54px; height: 54px; border-radius: 50%;
+  background: rgba(14, 16, 22, 0.80); border: 2px solid var(--accent);
+  color: #ffffff; display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 0 6px rgba(255, 64, 129, 0.14);
+}
+.p-seek { width: 100%; accent-color: #60A5FA; height: 4px; cursor: pointer; }
+.player-bottom-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+.player-bottom-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.p-ctl {
+  height: 26px; padding: 0 8px; border-radius: 6px;
+  background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.16); color: var(--text);
+  font-size: 10.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+}
+.p-vol-wrap { display: inline-flex; align-items: center; gap: 5px; }
+.p-vol-slider { width: 58px; accent-color: #60A5FA; height: 3px; cursor: pointer; }
+
+.mx-seek-badge { position: absolute; top: 50%; transform: translateY(-50%) scale(0.92); z-index: 26; padding: 10px 16px; border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.78); border: 1px solid var(--accent-border); color: #ffffff; font-family: var(--font-mono); font-size: 13.5px; font-weight: 700; pointer-events: none; opacity: 0; transition: opacity 140ms ease, transform 140ms ease; }
+.mx-seek-badge.left { left: 12%; }
+.mx-seek-badge.right { right: 12%; }
+.mx-seek-badge.is-shown { opacity: 1; transform: translateY(-50%) scale(1); }
+.ep-loading-overlay { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.65); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; pointer-events: none; }
+.ep-spinner { width: 32px; height: 32px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.18); border-top-color: var(--accent); animation: spin360 0.75s linear infinite; }
+@keyframes spin360 { to { transform: rotate(360deg); } }
+.player-unlock-btn { position: absolute; top: 12px; left: 12px; z-index: 28; min-width: 44px; min-height: 36px; padding: 0 12px; border-radius: var(--radius-md); background: rgba(0, 0, 0, 0.88); border: 1px solid var(--accent); color: var(--text); font-size: 12px; font-weight: 600; display: none; align-items: center; gap: 6px; }
+.player-stage.is-locked.show-unlock .player-unlock-btn { display: inline-flex; }
+.player-hud { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 27; padding: 8px 16px; border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.86); border: 1px solid var(--accent-border); color: var(--text); font-family: var(--font-mono); font-size: 13px; font-weight: 600; pointer-events: none; }
+
+/* Below-Player Meta & Reference Design 2 Action Rows */
+.player-below { background: #0C0D12; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 9px; }
+.player-below-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.player-below-meta-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.player-mini-poster { width: 32px; height: 44px; border-radius: 6px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); flex-shrink: 0; }
+.player-mini-poster img { width: 100%; height: 100%; object-fit: cover; }
+.player-below-right-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ref-full-pill {
+  height: 30px; padding: 0 10px; border-radius: var(--radius-pill);
+  background: rgba(255, 64, 129, 0.16); border: 1px solid var(--accent-border); color: var(--accent-light);
+  font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;
+}
+.player-below-actions { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 1px; }
+.p-chip {
+  height: 32px; padding: 0 11px; border-radius: var(--radius-pill);
+  background: #161922; border: 1px solid rgba(255, 255, 255, 0.11); color: var(--text);
+  font-size: 11.5px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
+}
+.p-chip.is-pink { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 700; }
+.p-chip.is-green { background: rgba(16, 185, 129, 0.16); border-color: rgba(52, 211, 153, 0.48); color: #6EE7B7; font-weight: 700; }
+.p-chip.is-on { background: var(--positive-soft); border-color: var(--positive); color: #6EE7B7; }
+.p-chip.is-accent-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-light); }
 
 .btn-primary { min-height: 44px; padding: 0 18px; border-radius: var(--radius-md); background: var(--accent); color: var(--text); font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background-color 140ms var(--ease), transform 120ms var(--ease); }
 .btn-primary:hover { background: var(--accent-dark); }
@@ -420,59 +834,9 @@ input, select, textarea { touch-action: manipulation; }
 .btn-secondary:hover { background: var(--surface-2); }
 .btn-secondary.is-active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-light); }
 
-.wo-card { flex: 0 0 118px; width: 118px; padding: 6px; border-radius: var(--radius-md); background: var(--surface); border: 1.5px solid var(--border); text-align: left; display: flex; flex-direction: column; gap: 6px; scroll-snap-align: start; }
-.wo-card.is-active { border-color: var(--accent); background: var(--accent-soft); }
-.wo-poster { position: relative; width: 100%; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); }
-.wo-poster img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
-
-.ep-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-@media (min-width: 640px) { .ep-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
-@media (min-width: 960px) { .ep-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
-.ep-btn { position: relative; height: 50px; border-radius: var(--radius-md); background: var(--surface); border: 1.5px solid var(--border); color: var(--text); font-family: var(--font-mono); font-size: 13.5px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-.ep-btn.is-watched { background: var(--positive-soft); border-color: var(--positive); color: var(--text); }
-.ep-btn.is-playing { background: var(--accent); border-color: var(--accent); color: var(--text); }
-.ep-btn.is-cloud { border-color: var(--accent-border); background: rgba(255, 64, 129, 0.11); }
-.ep-btn.is-uploaded::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--positive); }
-.ep-btn.is-cloud:not(.is-uploaded)::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-light); }
-.ep-btn-sub { font-size: 8.5px; color: var(--text-2); line-height: 1; }
-
-/* INLINE YOUTUBE + MX PLAYER */
-#playerWrapper { position: sticky; top: 0; z-index: 30; width: 100%; background: var(--bg); border-bottom: 1px solid var(--border); }
-.player-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000000; overflow: hidden; touch-action: none; user-select: none; }
-.player-stage video { width: 100%; height: 100%; object-fit: contain; background: #000000; }
-.player-stage video.fit-cover { object-fit: cover; }
-.player-stage video.fit-zoom { object-fit: cover; transform: scale(1.16); }
-#playerWrapper.is-fullscreen { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; z-index: 99999 !important; border: 0 !important; background: #000000 !important; }
-#playerWrapper.is-fullscreen.is-rotated-landscape { top: 50% !important; left: 50% !important; right: auto !important; bottom: auto !important; width: 100dvh !important; height: 100vw !important; transform: translate(-50%, -50%) rotate(90deg) !important; transform-origin: center center !important; }
-#playerWrapper.is-fullscreen .player-stage { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; aspect-ratio: auto !important; }
-#playerWrapper.is-fullscreen .player-below { display: none !important; }
-.player-overlay { position: absolute; inset: 0; z-index: 12; display: flex; flex-direction: column; justify-content: space-between; padding: 10px 12px; background: linear-gradient(180deg, rgba(0,0,0,0.72) 0%, transparent 32%, transparent 62%, rgba(0,0,0,0.82) 100%); transition: opacity 180ms var(--ease); }
-.player-stage.controls-hidden .player-overlay, .player-stage.is-locked .player-overlay { opacity: 0; pointer-events: none; }
-.mx-seek-badge { position: absolute; top: 50%; transform: translateY(-50%) scale(0.92); z-index: 26; padding: 10px 16px; border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.78); border: 1px solid var(--accent-border); color: #ffffff; font-family: var(--font-mono); font-size: 13.5px; font-weight: 700; pointer-events: none; opacity: 0; transition: opacity 140ms ease, transform 140ms ease; }
-.mx-seek-badge.left { left: 12%; }
-.mx-seek-badge.right { right: 12%; }
-.mx-seek-badge.is-shown { opacity: 1; transform: translateY(-50%) scale(1); }
-.ep-loading-overlay { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.65); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; pointer-events: none; }
-.ep-spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.18); border-top-color: var(--accent); animation: spin360 0.75s linear infinite; }
-@keyframes spin360 { to { transform: rotate(360deg); } }
-.player-unlock-btn { position: absolute; top: 12px; left: 12px; z-index: 28; min-width: 44px; min-height: 40px; padding: 0 12px; border-radius: var(--radius-md); background: rgba(0, 0, 0, 0.86); border: 1px solid var(--accent); color: var(--text); font-size: 12px; font-weight: 600; display: none; align-items: center; gap: 6px; }
-.player-stage.is-locked.show-unlock .player-unlock-btn { display: inline-flex; }
-.player-top-bar, .player-bottom-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.player-center-bar { display: flex; align-items: center; justify-content: center; gap: 28px; }
-.p-ctl { min-width: 36px; min-height: 36px; padding: 0 8px; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.56); border: 1px solid rgba(255, 255, 255, 0.18); color: var(--text); font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
-.p-ctl-round { width: 42px; height: 42px; border-radius: 50%; background: rgba(0, 0, 0, 0.58); border: 1px solid rgba(255, 255, 255, 0.24); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; }
-.p-ctl-play { width: 56px; height: 56px; border-radius: 50%; background: var(--accent); border: 0; color: #ffffff; display: inline-flex; align-items: center; justify-content: center; }
-.p-seek { width: 100%; accent-color: var(--accent); height: 4px; cursor: pointer; }
-.player-hud { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 27; padding: 8px 16px; border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.86); border: 1px solid var(--accent-border); color: var(--text); font-family: var(--font-mono); font-size: 13px; font-weight: 600; pointer-events: none; }
 .no-video-box { position: absolute; inset: 0; z-index: 16; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; text-align: center; }
 .no-video-title { font-size: 14px; font-weight: 600; color: var(--text); }
 .no-video-sub { font-size: 12px; color: var(--text-2); max-width: 300px; }
-.no-video-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.player-below { background: var(--surface); padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
-.player-below-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.player-below-actions { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
-.p-chip { min-height: 34px; padding: 0 11px; border-radius: var(--radius-pill); background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0; }
-.p-chip.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-light); }
 
 /* MODALS, REAL SETTINGS, SPOTLIGHT & SEARCH */
 .dialog-backdrop { position: fixed; inset: 0; z-index: 95; background: var(--overlay); display: flex; align-items: flex-end; justify-content: center; padding: 10px; overscroll-behavior: contain; }
@@ -521,6 +885,22 @@ input, select, textarea { touch-action: manipulation; }
 .cloud-avatar-inner { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; font-size: 26px; font-weight: 700; color: var(--accent-light); }
 .cloud-avatar-inner img { width: 100%; height: 100%; object-fit: cover; }
 .cloud-online-dot { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--positive); border: 3px solid var(--surface); }
+/* G8: Restored Single Clear "Upload Videos" Button on Cloud Tab (Obsidian Rose #FF4081) */
+.v151-cloud-upload-wrap { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.v151-btn-upload {
+  width: 100%; height: 46px; padding: 0 18px; border-radius: 13px;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #FFFFFF; font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em;
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 22px -8px rgba(255, 64, 129, 0.50);
+  transition: transform 120ms var(--ease), filter 140ms var(--ease), box-shadow 160ms var(--ease);
+}
+.v151-btn-upload:hover { filter: brightness(1.06); }
+.v151-btn-upload:active { transform: scale(0.98); filter: brightness(0.96); }
+.v151-btn-upload svg { width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.v151-upload-sub-hint { font-family: var(--font-mono); font-size: 10px; color: var(--muted); text-align: center; }
 .quota-card { padding: 14px; border-radius: var(--radius-md); background: linear-gradient(160deg, rgba(255, 64, 129, 0.08) 0%, rgba(21, 23, 30, 0.96) 65%); border: 1px solid var(--border-hi); display: flex; flex-direction: column; gap: 10px; }
 .quota-bar-track { width: 100%; height: 12px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.08); overflow: hidden; display: flex; padding: 2px; gap: 2px; }
 .quota-bar-bit { height: 100%; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--accent-dark), var(--accent), var(--accent-light)); box-shadow: 0 0 10px rgba(255, 64, 129, 0.45); transition: width 320ms var(--ease); }
@@ -776,18 +1156,17 @@ input, select, textarea { touch-action: manipulation; }
         <div id="v78SeasonalCardsHost" class="rail no-scrollbar"></div>
       </section>
 
-      <!-- F4: Full Library Catalog -->
+      <!-- G1: Anime Library (Solid Category Bar + Full Real Genres + No Pink Default Pill) -->
       <section class="section-block" id="catalogSection">
         <div class="section-head">
           <div class="section-title-group">
-            <h2 class="section-title" id="catalogHeadingTitle">All Anime</h2>
+            <h2 class="section-title" id="catalogHeadingTitle">Anime Library</h2>
             <span class="section-sub mono" id="catalogCountLabel"></span>
           </div>
         </div>
         <div class="seg-row no-scrollbar" id="inlineCategoryStrip" style="margin-bottom:10px;"></div>
         <div class="seg-row no-scrollbar" id="catalogSortRow" style="margin-bottom:14px;">
-          <button type="button" class="seg-btn is-active" data-cat-sort="default" style="min-height:31px;font-size:11.5px;">New · Trending · Popular</button>
-          <button type="button" class="seg-btn" data-cat-sort="popular" style="min-height:31px;font-size:11.5px;">Popular</button>
+          <button type="button" class="seg-btn is-active" data-cat-sort="popular" style="min-height:31px;font-size:11.5px;">Popular</button>
           <button type="button" class="seg-btn" data-cat-sort="score" style="min-height:31px;font-size:11.5px;">Top Rated</button>
           <button type="button" class="seg-btn" data-cat-sort="year" style="min-height:31px;font-size:11.5px;">Newest</button>
           <button type="button" class="seg-btn" data-cat-sort="title" style="min-height:31px;font-size:11.5px;">A–Z</button>
@@ -907,6 +1286,15 @@ input, select, textarea { touch-action: manipulation; }
           <button type="button" class="btn-primary is-hidden" id="cloudConnectBtn" style="min-height:40px;margin-top:4px;">Connect Google Drive</button>
         </div>
 
+        <!-- G8: Restored Single Clear "Upload Videos" Action (Old v175.6 Button) -->
+        <div class="v151-cloud-upload-wrap">
+          <button type="button" id="v151CloudUploadBtn" class="v151-btn-upload" aria-label="Upload Videos to Cloud">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Upload Videos</span>
+          </button>
+          <span class="v151-upload-sub-hint">Supports MP4 · MKV · WEBM · MOV · Uploads to BITANIME CLOUD</span>
+        </div>
+
         <div id="v1517DriveQuotaCard" class="quota-card">
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <span style="font-size:12.5px;font-weight:700;color:var(--text);">Google Drive Storage</span>
@@ -972,167 +1360,250 @@ input, select, textarea { touch-action: manipulation; }
     </button>
   </nav>
 
-  <!-- ==================== DETAIL VIEW ==================== -->
-  <div id="detailModal" class="sheet-modal is-hidden" role="dialog" aria-modal="true" aria-label="Anime details">
-    <div class="sheet-topbar" id="detailTopbar">
-      <button type="button" class="close-x-btn" id="detailBackBtn" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
-      <div class="sheet-topbar-title" id="detailTopTitle">Anime</div>
-      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-        <button type="button" class="close-x-btn" id="detailMoreBtn" aria-label="More options">⋯</button>
-        <button type="button" class="close-x-btn" id="detailCloseBtn" aria-label="Close detail"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-      </div>
-    </div>
-
-    <div id="detailMoreMenu" class="detail-more-menu is-hidden" role="menu">
-      <button type="button" id="detailMenuWeeklyBtn" role="menuitem">Toggle Weekly Schedule</button>
-      <button type="button" id="detailMenuUploadCloudBtn" role="menuitem">Upload Episode to Cloud</button>
-      <button type="button" id="detailMenuDeleteBtn" role="menuitem" class="is-danger">Remove from My List</button>
-    </div>
-
-    <div class="sheet-scroll" id="detailScroll">
-      <div id="nativeCloudPlayStrip" class="native-cloud-strip is-hidden">
-        <div class="native-cloud-head">
-          <div style="min-width:0;flex:1;">
-            <div style="font-size:13.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="nativeStripTitle">Now Playing</div>
-            <div class="mono" style="font-size:11px;color:var(--accent-light);" id="nativeStripSub">Playing in Native Player</div>
-          </div>
-          <button type="button" class="close-x-btn" id="nativeStripCloseBtn" aria-label="Stop playback" style="width:34px;height:34px;"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-        </div>
-        <div class="player-below-actions no-scrollbar">
-          <button type="button" class="p-chip" id="nativeStripWatchedBtn">Mark Watched</button>
-          <button type="button" class="p-chip is-hidden" id="nativeStripDownloadBtn">↓ Save Offline</button>
-          <button type="button" class="p-chip" id="nativeStripPrevBtn">⏮ Prev EP</button>
-          <button type="button" class="p-chip" id="nativeStripNextBtn">Next EP ⏭</button>
+  <!-- ==================== DETAIL VIEW (REFERENCE DESIGN 1 & 2) ==================== -->
+  <div id="detailModal" class="sheet-modal detail-dim-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Anime details">
+    <div class="detail-sheet-card" id="detailSheetCard">
+      <div class="sheet-topbar" id="detailTopbar">
+        <button type="button" class="close-x-btn" id="detailBackBtn" aria-label="Back" style="width:34px;height:34px;">
+          <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div class="sheet-topbar-title" id="detailTopTitle">Anime</div>
+        <div class="detail-topbar-actions">
+          <button type="button" class="close-x-btn" id="detailMoreBtn" aria-label="More options" title="More options" style="width:34px;height:34px;font-size:16px;font-weight:700;">⋯</button>
+          <button type="button" class="close-x-btn" id="detailTrashBtn" aria-label="Remove from My List" title="Remove from My List" style="width:34px;height:34px;">
+            <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          </button>
         </div>
       </div>
 
-      <div id="playerWrapper" class="is-hidden">
-        <div class="player-stage controls-hidden" id="playerStage">
-          <video id="inAppVideo" playsinline webkit-playsinline preload="auto"></video>
-          <div class="ep-loading-overlay is-hidden" id="epLoadingOverlay">
-            <div class="ep-spinner"></div>
-            <div class="mono" style="font-size:11.5px;color:var(--text);" id="epLoadingLabel">Loading episode…</div>
-          </div>
-          <div class="no-video-box is-hidden" id="noVideoBox">
-            <div class="no-video-title" id="noVideoTitle">Episode 1 — No video uploaded</div>
-            <div class="no-video-sub" id="noVideoSub">Attach a local episode file, upload to Google Drive, or watch the official trailer.</div>
-            <div class="no-video-actions">
-              <button type="button" class="btn-primary" id="noVideoUploadBtn" style="min-height:40px;">Attach Local Video</button>
-              <button type="button" class="btn-secondary" id="noVideoCloudUploadBtn" style="min-height:40px;">Upload to Cloud</button>
-              <button type="button" class="btn-secondary" id="noVideoTrailerBtn" style="min-height:40px;">Trailer</button>
-            </div>
-          </div>
-          <div class="mx-seek-badge left" id="mxSeekLeftBadge">-10s</div>
-          <div class="mx-seek-badge right" id="mxSeekRightBadge">+10s</div>
-          <div class="player-hud is-hidden" id="playerHud"></div>
-          <button type="button" class="player-unlock-btn" id="playerUnlockBtn" aria-label="Unlock screen">Unlock</button>
-          <div class="player-overlay" id="playerOverlay">
-            <div class="player-top-bar">
-              <div style="min-width:0;flex:1;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="playerOverlayTitle">Episode 1</div>
-              <div style="display:flex;gap:5px;flex-shrink:0;">
-                <button type="button" class="p-ctl" id="playerLockBtn" aria-label="Lock controls">Lock</button>
-                <button type="button" class="p-ctl" id="playerRotateBtn" aria-label="Rotate screen">↻ Rotate</button>
-                <button type="button" class="p-ctl" id="playerFsBtn" aria-label="Toggle fullscreen">⛶</button>
-                <button type="button" class="p-ctl" id="playerExitBtn" aria-label="Close player">✕</button>
-              </div>
-            </div>
-            <div class="player-center-bar">
-              <button type="button" class="p-ctl-round" id="playerCenterPrevBtn" aria-label="Previous episode"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
-              <button type="button" class="p-ctl-play" id="playerPlayPauseBtn" aria-label="Play or Pause">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" id="playIconSvg"><polygon points="8 5 19 12 8 19 8 5"/></svg>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" id="pauseIconSvg" class="is-hidden"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>
+      <div id="detailMoreMenu" class="detail-more-menu is-hidden" role="menu">
+        <button type="button" id="detailMenuUploadCloudBtn" class="is-accent" role="menuitem">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Upload Episode to Cloud</span>
+        </button>
+        <button type="button" id="detailMenuWeeklyBtn" role="menuitem">Toggle Weekly Schedule</button>
+        <button type="button" id="detailMenuDeleteBtn" class="is-danger" role="menuitem">Remove from My List</button>
+      </div>
+
+      <div class="sheet-scroll" id="detailScroll">
+        <!-- REFERENCE DESIGN 2: SINGLE UNIFIED VIDEO PLAYER -->
+        <div id="playerWrapper" class="is-hidden">
+          <div class="ref-player-header">
+            <div class="ref-player-hleft">
+              <button type="button" class="ref-player-back" id="playerBackChevronBtn" aria-label="Exit Player">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>
               </button>
-              <button type="button" class="p-ctl-round" id="playerCenterNextBtn" aria-label="Next episode"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+              <div class="ref-player-htitle" id="playerHeaderTitle">Anime — EP 1</div>
             </div>
-            <div style="display:flex;flex-direction:column;gap:5px;">
-              <input type="range" id="playerSeekBar" class="p-seek" min="0" max="100" step="0.1" value="0" aria-label="Seek timeline" />
-              <div class="player-bottom-bar">
-                <span class="mono" style="font-size:11px;" id="playerTimeDisplay">0:00 / 0:00</span>
-                <div style="display:flex;gap:5px;">
-                  <button type="button" class="p-ctl" id="playerSkipIntroBtn">+85s</button>
-                  <button type="button" class="p-ctl" id="playerFitBtn">Fit</button>
-                  <button type="button" class="p-ctl" id="playerSpeedBtn">1.0x</button>
+            <div class="ref-player-hright">
+              <button type="button" class="ref-player-icon-pill" id="playerLockBtn" aria-label="Lock player touches" title="Lock controls">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              </button>
+              <button type="button" class="ref-ambient-btn is-on" id="playerAmbientBtn" aria-label="Toggle Ambient Glow">Ambient</button>
+            </div>
+          </div>
+
+          <div class="player-stage is-ambient-on" id="playerStage">
+            <canvas id="playerAmbientCanvas" class="player-ambient-canvas" width="64" height="36"></canvas>
+            <div class="player-preview-bg" aria-hidden="true"></div>
+            <video id="inAppVideo" playsinline webkit-playsinline preload="auto"></video>
+
+            <div class="ep-loading-overlay is-hidden" id="epLoadingOverlay">
+              <div class="ep-spinner"></div>
+              <div class="mono" style="font-size:11.5px;color:var(--text);" id="epLoadingLabel">Loading episode…</div>
+            </div>
+
+            <div class="mx-seek-badge left" id="mxSeekLeftBadge">-10s</div>
+            <div class="mx-seek-badge right" id="mxSeekRightBadge">+10s</div>
+            <div class="player-hud is-hidden" id="playerHud"></div>
+            <button type="button" class="player-unlock-btn" id="playerUnlockBtn" aria-label="Unlock screen">Unlock</button>
+
+            <div class="player-overlay" id="playerOverlay">
+              <div class="player-preview-tag" id="playerPreviewTag">EPISODE 01 · PREVIEW</div>
+
+              <div class="player-center-bar">
+                <button type="button" class="p-ctl-round" id="playerCenterPrevBtn" aria-label="Previous episode">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+                </button>
+                <button type="button" class="p-ctl-play" id="playerPlayPauseBtn" aria-label="Play or Pause">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" id="playIconSvg" class="is-hidden"><polygon points="8 5 19 12 8 19 8 5"/></svg>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" id="pauseIconSvg"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>
+                </button>
+                <button type="button" class="p-ctl-round" id="playerCenterNextBtn" aria-label="Next episode">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+                </button>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:4px;">
+                <div class="player-preview-hint" id="playerPreviewHint">Upload a local episode below or watch the official trailer</div>
+                <div class="player-preview-actions" id="playerPreviewActions">
+                  <button type="button" class="player-preview-cloud-btn" id="noVideoCloudUploadBtn">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span>Upload to Cloud</span>
+                  </button>
+                </div>
+                <input type="range" id="playerSeekBar" class="p-seek" min="0" max="100" step="0.1" value="0" aria-label="Seek timeline" />
+                <div class="player-bottom-bar">
+                  <span class="mono" style="font-size:11px;color:var(--text);" id="playerTimeDisplay">0:00 / 24:00</span>
+                  <div class="player-bottom-right">
+                    <button type="button" class="p-ctl" id="playerFitBtn">Fit</button>
+                    <div class="p-vol-wrap">
+                      <button type="button" class="p-ctl" id="playerMuteBtn" aria-label="Mute or Unmute" style="padding:0 6px;">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+                      </button>
+                      <input type="range" id="playerVolumeSlider" class="p-vol-slider" min="0" max="100" value="100" aria-label="Volume" />
+                    </div>
+                    <button type="button" class="p-ctl" id="playerFsBtn" aria-label="Toggle fullscreen">⛶</button>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-        <div class="player-below" id="playerBelowBar">
-          <div class="player-below-head">
-            <div style="min-width:0;flex:1;">
-              <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="playerMetaTitle">Episode 1</div>
-              <div class="mono" style="font-size:10.5px;color:var(--text-2);" id="playerMetaSub">Ready</div>
-            </div>
-            <button type="button" class="close-x-btn" id="playerBelowCloseBtn" aria-label="Exit player" style="width:34px;height:34px;"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-          </div>
-          <div class="player-below-actions no-scrollbar">
-            <button type="button" class="p-chip" id="playerWatchedBtn">Mark Watched</button>
-            <button type="button" class="p-chip is-hidden" id="playerDownloadCloudBtn">↓ Save Offline</button>
-            <button type="button" class="p-chip" id="playerLoopBtn">Loop</button>
-            <button type="button" class="p-chip" id="playerAudioBtn">Audio</button>
-            <button type="button" class="p-chip" id="playerSubBtn">Subtitles</button>
-            <button type="button" class="p-chip" id="playerUploadBtn">Attach Local</button>
-          </div>
-        </div>
-      </div>
 
-      <div id="detailInfoBanner" class="v24-detail-hero">
-        <div class="v24-detail-backdrop-wrap">
-          <img id="detailBackdropImg" src="" alt="" class="v24-detail-backdrop-img" referrerpolicy="no-referrer" />
-          <div class="v24-detail-backdrop-scrim"></div>
-        </div>
-        <div class="v24-detail-inner">
-          <div class="v24-detail-split">
-            <div class="v24-detail-left">
-              <h2 id="detailTitle" class="v24-detail-title"></h2>
-              <div>
-                <p id="detailSynopsis" class="v24-detail-syn"></p>
-                <button type="button" id="detailReadMoreBtn" class="v24-read-more">Read more</button>
+          <div class="player-below" id="playerBelowBar">
+            <div class="player-below-head">
+              <div class="player-below-meta-left">
+                <div class="player-mini-poster"><img id="playerMiniPoster" src="" alt="" referrerpolicy="no-referrer" /></div>
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:13px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="playerMetaTitle">Anime — Episode 1</div>
+                  <div style="font-size:11px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="playerMetaSub">Season 1 · Episode 1 · Preview Mode (Tap Upload to save video)</div>
+                </div>
               </div>
-              <div class="v24-detail-meta-strip" id="detailMetaStrip"></div>
+              <div class="player-below-right-btns">
+                <button type="button" class="ref-full-pill" id="playerBelowFullBtn">⛶ Full</button>
+                <button type="button" class="close-x-btn" id="playerBelowCloseBtn" aria-label="Close player" style="width:30px;height:30px;">
+                  <svg viewBox="0 0 24 24" style="width:14px;height:14px;"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
             </div>
-            <div class="v24-detail-right-poster">
+
+            <!-- Action Row 1: Upload EP N / Download EP N / Skip +85s / Trailer -->
+            <div class="player-below-actions no-scrollbar">
+              <button type="button" class="p-chip is-pink" id="playerUploadBtn">↑ Upload EP 1</button>
+              <button type="button" class="p-chip is-green" id="playerDownloadCloudBtn">↓ Download EP 1</button>
+              <button type="button" class="p-chip" id="playerSkipIntroBtn">Skip +85s</button>
+              <button type="button" class="p-chip" id="playerTrailerBtn">▶ Trailer</button>
+            </div>
+
+            <!-- Action Row 2: Watched / 1.0x / Loop / Audio / Subtitles -->
+            <div class="player-below-actions no-scrollbar">
+              <button type="button" class="p-chip" id="playerWatchedBtn">✓ Watched</button>
+              <button type="button" class="p-chip mono" id="playerSpeedBtn">1.0x</button>
+              <button type="button" class="p-chip" id="playerLoopBtn">↻ Loop</button>
+              <button type="button" class="p-chip" id="playerAudioBtn">Audio</button>
+              <button type="button" class="p-chip" id="playerSubBtn">Subtitles</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- REFERENCE DESIGN 1: PART (1) POSTER LEFT + TITLE/SYNOPSIS/META RIGHT + PART (2) & (3) -->
+        <div id="detailInfoBanner" class="ref-detail-hero">
+          <div class="ref-detail-top-grid">
+            <div class="ref-detail-poster-left">
               <img id="detailPosterImg" src="" alt="" referrerpolicy="no-referrer" />
             </div>
+            <div class="ref-detail-info-right">
+              <h2 id="detailTitle" class="ref-detail-title"></h2>
+              <div>
+                <p id="detailSynopsis" class="ref-detail-syn"></p>
+                <button type="button" id="detailReadMoreBtn" class="ref-read-more">Read more</button>
+              </div>
+              <div class="ref-meta-pills" id="detailMetaStrip"></div>
+            </div>
           </div>
-          <div class="v24-detail-pills-row no-scrollbar">
-            <button type="button" class="v24-continue-pill" id="detailContinueBtn">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-              <span id="detailContinueLbl">CONTINUE · EP 1</span>
+
+          <!-- Part (2): Pink CONTINUE + Watching / Completed / Plan / Trailer -->
+          <div class="ref-action-row no-scrollbar">
+            <button type="button" class="ref-continue-btn" id="detailContinueBtn">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              <span id="detailContinueLbl">CONTINUE · Next EP 01</span>
             </button>
-            <button type="button" class="v24-status-pill" data-detail-status="Watching">Watching</button>
-            <button type="button" class="v24-status-pill" data-detail-status="Completed">Completed</button>
-            <button type="button" class="v24-status-pill" data-detail-status="Plan">Plan</button>
-            <button type="button" class="v24-status-pill" id="detailTrailerBtn">▶ Trailer</button>
-            <button type="button" class="v24-status-pill" id="detailWeeklyToggleBtn">+ Weekly</button>
+            <button type="button" class="ref-status-btn" data-detail-status="Watching">Watching</button>
+            <button type="button" class="ref-status-btn" data-detail-status="Completed">Completed</button>
+            <button type="button" class="ref-status-btn" data-detail-status="Plan">Plan</button>
+            <button type="button" class="ref-status-btn" id="detailTrailerBtn">▶ Trailer</button>
+          </div>
+
+          <!-- Part (3): Pinned Weekly + Weekday Dropdown (Sat) + Lists + Poster (G7) -->
+          <div class="ref-lists-row no-scrollbar">
+            <button type="button" class="ref-pin-btn" id="detailWeeklyToggleBtn">+ Pin Weekly</button>
+            <select id="detailWeeklyDaySelect" class="ref-select-pill" aria-label="Select Weekly weekday">
+              <option value="Monday">Mon</option>
+              <option value="Tuesday">Tue</option>
+              <option value="Wednesday">Wed</option>
+              <option value="Thursday">Thu</option>
+              <option value="Friday">Fri</option>
+              <option value="Saturday">Sat</option>
+              <option value="Sunday">Sun</option>
+            </select>
+            <select id="detailListsSelect" class="ref-select-pill" aria-label="Assign to custom list">
+              <option value="">★ Lists (0)</option>
+            </select>
+            <label class="ref-poster-upload-btn" title="Change season poster">
+              <span>+ Poster</span>
+              <input type="file" id="detailCustomPosterInput" accept="image/*" hidden />
+            </label>
           </div>
         </div>
-      </div>
 
-      <div class="detail-container">
-        <section>
-          <div class="section-head">
-            <div class="section-title-group"><h3 class="section-title" style="font-size:16px;">Watch Order &amp; Seasons</h3></div>
-            <span class="section-sub mono" id="seasonMetaCombined"></span>
-          </div>
-          <div class="rail no-scrollbar" id="watchOrderRail"></div>
-        </section>
+        <!-- PART (4) & (5): SEASONS, PROGRESS BAR, NEXT EP BAR, SEARCH, FILTERS & 5-PER-ROW EPISODE GRID -->
+        <div class="detail-container">
+          <section style="display:flex;flex-direction:column;gap:10px;">
+            <div class="ref-seasons-head">
+              <h3 class="ref-seasons-title">Seasons</h3>
+              <div class="ref-seasons-right">
+                <span class="ref-count-pill" id="seasonProgressPill">0 / 12</span>
+                <button type="button" class="ref-mini-btn" id="detailSyncSeasonsBtn">↻ Sync</button>
+                <button type="button" class="ref-mini-btn" id="detailAddSeasonBtn">+ Season</button>
+              </div>
+            </div>
+            <div class="wo-rail no-scrollbar" id="watchOrderRail"></div>
+            <div class="ref-progress-wrap">
+              <div class="ref-progress-meta">
+                <span id="seasonWatchedPct">0% Watched</span>
+                <span id="seasonTimeLeft">~4h 48m left</span>
+              </div>
+              <div class="ref-progress-track">
+                <div class="ref-progress-fill" id="seasonProgressFill" style="width:0%;"></div>
+              </div>
+            </div>
+          </section>
 
-        <section id="detailEpisodesSection">
-          <div class="section-head">
-            <div class="section-title-group">
-              <h3 class="section-title" style="font-size:16px;">Episodes</h3>
-              <span class="section-sub mono" id="episodeRangeLabel"></span>
+          <section id="detailEpisodesSection" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="ref-next-bar">
+              <div class="ref-next-left">
+                <button type="button" class="ref-next-ep-btn" id="detailNextEpBtn">▶ Next EP 01</button>
+                <span class="ref-next-hint" id="detailNextHint">Tap box to play · Use Tick mode to mark</span>
+              </div>
+              <div class="ref-next-right">
+                <button type="button" class="ref-tick-btn" id="tickModeBtn">Tick mode</button>
+                <button type="button" class="ref-upload-btn" id="detailBarUploadBtn">Upload</button>
+              </div>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="seg-btn" id="tickModeBtn" style="min-height:32px;font-size:11.5px;">Tick Mode</button>
-              <button type="button" class="seg-btn" id="markAllWatchedBtn" style="min-height:32px;font-size:11.5px;">Mark All</button>
+
+            <div class="ref-ep-search-row">
+              <input type="search" id="detailEpSearchInput" class="ref-ep-search-input" placeholder="Search episodes..." autocomplete="off" />
+              <button type="button" class="ref-ep-sort-btn" id="detailEpSortBtn">Oldest ▾</button>
             </div>
-          </div>
-          <div id="seasonCloudNotice" class="is-hidden mono" style="font-size:11px;color:var(--accent-light);margin-bottom:8px;"></div>
-          <div class="seg-row no-scrollbar is-hidden" id="episodeRangeRow" style="margin-bottom:10px;"></div>
-          <div class="ep-grid" id="episodesGrid"></div>
-        </section>
+
+            <div class="ref-ep-filter-row">
+              <div class="ref-ep-filter-pills no-scrollbar" id="detailEpFilterRow">
+                <button type="button" class="ref-ep-fbtn is-active" data-ep-filter="ALL">All</button>
+                <button type="button" class="ref-ep-fbtn" data-ep-filter="UNWATCHED">Unwatched</button>
+                <button type="button" class="ref-ep-fbtn" data-ep-filter="UPLOADED" id="epFilterUploadedBtn">Uploaded (0)</button>
+                <button type="button" class="ref-ep-fbtn" data-ep-filter="NO_VIDEO" id="epFilterNoVideoBtn">No Video (12)</button>
+              </div>
+              <div class="ref-ep-bulk-btns">
+                <button type="button" class="ref-mark-all-btn" id="markAllWatchedBtn">Mark all</button>
+                <button type="button" class="ref-reset-btn" id="resetWatchedBtn">Reset</button>
+              </div>
+            </div>
+
+            <div id="seasonCloudNotice" class="ref-cloud-ready-line is-hidden"></div>
+            <div class="seg-row no-scrollbar is-hidden" id="episodeRangeRow"></div>
+            <div class="ep-grid" id="episodesGrid"></div>
+          </section>
+        </div>
       </div>
     </div>
   </div>
@@ -1432,8 +1903,8 @@ input, select, textarea { touch-action: manipulation; }
     </div>
   </div>
 
-  <input type="file" id="episodeFileInput" accept="video/*,.mkv,.mp4,.webm" hidden />
-  <input type="file" id="cloudFileInput" accept="video/*,.mkv,.mp4,.webm" multiple hidden />
+  <input type="file" id="episodeFileInput" accept="video/*,.mp4,.mkv,.webm,.mov" hidden />
+  <input type="file" id="cloudFileInput" accept="video/*,.mp4,.mkv,.webm,.mov" multiple hidden />
   <input type="file" id="subtitleFileInput" accept=".vtt,.srt" hidden />
   <input type="file" id="jsonImportInput" accept="application/json,.json" hidden />
 
@@ -1687,7 +2158,17 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   let activeTab = "home";
   let activeCategory = "ALL";
   let catalogLimit = 28;
-  let catalogSort = "default";
+  let catalogSort = "popular";
+  const CUSTOM_LISTS_KEY = "bitanime_v1771_custom_lists_v1";
+  const HINDI_OV_KEY = "bitanime_v1771_hindi_ov_v1";
+  let customListsMap = safeJson(CUSTOM_LISTS_KEY, { "Favorites": [], "Watch Later": [], "Rewatch": [] });
+  let hindiOverrides = safeJson(HINDI_OV_KEY, {});
+  let detailEpSearch = "";
+  let detailEpFilter = "ALL";
+  let detailEpSort = "OLDEST";
+  let ambientEnabled = true;
+  let ambientTimer = null;
+  let _lastResumeSaveAt = 0;
   let todayFilter = "all";
   let trailerDayFilter = "all";
   let myListFilter = "all";
@@ -2235,7 +2716,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   function getAnimePoster(anime) {
     if (!anime) return fallbackPosterSvg("Anime");
     const u = anime.poster || (anime.seasons && anime.seasons[0] && anime.seasons[0].poster) || lookupCachedPoster(anime.title, anime.anilistId) || "";
-    return u && /^https?:\/\//i.test(u) ? u : fallbackPosterSvg(anime.title);
+    return u && (/^https?:\/\//i.test(u) || /^data:image\//i.test(u)) ? u : fallbackPosterSvg(anime.title);
   }
 
   function hasRealPoster(anime) {
@@ -2246,7 +2727,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
   function getSeasonPoster(anime, sIdx) {
     const s = anime && anime.seasons && anime.seasons[sIdx];
-    if (s && s.poster && /^https?:\/\//i.test(s.poster)) return s.poster;
+    if (s && s.poster && (/^https?:\/\//i.test(s.poster) || /^data:image\//i.test(s.poster))) return s.poster;
     return getAnimePoster(anime);
   }
 
@@ -3544,7 +4025,16 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     }
   }
 
-  // F5: Card renderer using TOP-LEFT circular progress ring (never pink pill, never clashes with #1 rank!)
+  // G2: Zero-Overlap 4-Corner Poster Card Renderer (EVERY tab: Home, Library, Cloud)
+  function isAnimeHindiDub(a) {
+    if (!a) return false;
+    const k = String(a.id);
+    if (typeof hindiOverrides[k] === "boolean") return hindiOverrides[k];
+    if (a.cat === "hindidub") return true;
+    const nt = normT(a.title);
+    return (SEED.hindiOngoing || []).some((h) => normT(h.title) === nt || normT(h.title).includes(nt));
+  }
+
   function renderPosterCardHtml(a, badgeTl) {
     const cloudRing = renderCloudRingHtml(a);
     const hasP = hasRealPoster(a);
@@ -3553,14 +4043,25 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const genreLine = (Array.isArray(a.genres) && a.genres.length && !a.genres.includes("Cloud"))
       ? a.genres.slice(0, 2).join(" · ")
       : "Action · Fantasy";
+    const isHindi = isAnimeHindiDub(a);
+    const epChipText = `${a.totalEp} EP${a.year && a.year > 1960 ? ` · ${a.year}` : ""}`;
     return `
       <button type="button" class="card" data-open-anime="${esc(a.id)}">
-        <div class="card-media ${cloudRing ? "has-cloud-ring" : ""}">
+        <div class="card-media">
           <img src="${esc(poster)}" ${!hasP ? `data-resolve-title="${esc(a.title)}" data-resolve-aid="${Number(a.anilistId || 0)}"` : ""} alt="${esc(a.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window.__baImgFallback(this,'${safeTitleJs}',${Number(a.anilistId || 0)})" />
-          ${cloudRing}
-          ${badgeTl ? `<span class="card-badge-tl">${esc(badgeTl)}</span>` : ""}
-          <span class="card-badge-tr">★ ${Number(a.score || 8.0).toFixed(1)}</span>
-          <span class="card-badge-bl">${a.totalEp} EP${a.year ? ` · ${a.year}` : ""}</span>
+          <div class="card-top-row">
+            <div class="card-top-left">
+              ${cloudRing}
+              ${badgeTl ? `<span class="card-badge-tl">${esc(badgeTl)}</span>` : ""}
+            </div>
+            <div class="card-top-right">
+              <span class="card-badge-tr">★ ${Number(a.score || 8.0).toFixed(1)}</span>
+            </div>
+          </div>
+          <div class="card-bottom-row">
+            <span class="card-ep-chip">${esc(epChipText)}</span>
+            ${isHindi ? `<span class="card-lang-chip">HINDI</span>` : ""}
+          </div>
         </div>
         <div class="card-title">${esc(a.title)}</div>
         <div class="card-meta">${esc(genreLine)}</div>
@@ -3900,14 +4401,22 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       const cloudRing = lib ? renderCloudRingHtml(lib) : "";
       const poster = (it.poster && /^https?:\/\//i.test(it.poster)) ? it.poster : (lib ? getAnimePoster(lib) : fallbackPosterSvg(it.title));
       const safeT = esc(it.title).replace(/'/g, "");
+      const epLine = `${it.episodes} EP${it.year && it.year > 1960 ? ` · ${it.year}` : ""}`;
+      const rightTag = it.hindiDub
+        ? `<span class="card-lang-chip">HINDI</span>`
+        : `<span class="card-lang-chip is-fmt">${esc(it.format || "TV")}</span>`;
       return `
         <button type="button" class="card" data-open-seasonal="${idx}">
-          <div class="card-media ${cloudRing ? "has-cloud-ring" : ""}">
+          <div class="card-media">
             <img src="${esc(poster)}" alt="${esc(it.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="window.__baImgFallback(this,'${safeT}',${Number(it.anilistId || 0)})" />
-            ${cloudRing}
-            <span class="card-badge-tl">${esc(it.hindiDub ? "HINDI" : (it.format || "TV"))}</span>
-            <span class="card-badge-tr">★ ${Number(it.score || 7.8).toFixed(1)}</span>
-            <span class="card-badge-bl">${it.episodes} EP · ${esc(it.statusLabel || "SEASON")}</span>
+            <div class="card-top-row">
+              <div class="card-top-left">${cloudRing}</div>
+              <div class="card-top-right"><span class="card-badge-tr">★ ${Number(it.score || 7.8).toFixed(1)}</span></div>
+            </div>
+            <div class="card-bottom-row">
+              <span class="card-ep-chip">${esc(epLine)}</span>
+              ${rightTag}
+            </div>
           </div>
           <div class="card-title">${esc(it.title)}</div>
           <div class="card-meta">${esc((it.genres || ["Anime"]).slice(0, 2).join(" · "))}</div>
@@ -3926,28 +4435,64 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   }
 
   // =========================================================================
-  // 12. F4: RESTORED OLD CATEGORY BAR (SCROLL-REVEAL + GLIDE PILL) & LIBRARY ORDERING
+  // 12. G1: ANIME LIBRARY — FULL DYNAMIC CATEGORIES + SOLID OPAQUE STICKY BAR
   // =========================================================================
-  const CATEGORY_DEFS = [
-    { id: "ALL", name: "All" },
-    { id: "Action", name: "Action" },
-    { id: "Adventure", name: "Adventure" },
-    { id: "Comedy", name: "Comedy" },
-    { id: "Fantasy", name: "Fantasy" },
-    { id: "Romance", name: "Romance" },
-    { id: "Mystery", name: "Mystery" },
-    { id: "Sci-Fi", name: "Sci-Fi" },
-    { id: "Horror", name: "Horror" },
-    { id: "Sports", name: "Sports" },
-    { id: "hindidub", name: "Hindi Dub" },
-    { id: "donghua", name: "Donghua" },
-    { id: "movies", name: "Movies" }
+  const PRIORITY_GENRE_ORDER = [
+    "Action", "Adventure", "Fantasy", "Drama", "Comedy", "Supernatural",
+    "Romance", "Mystery", "Sci-Fi", "Thriller", "Sports", "Horror", "Slice of Life"
   ];
+
+  function buildDynamicCategoryDefs() {
+    const genreCounts = new Map();
+    animeList.forEach((a) => {
+      if (!a || !Array.isArray(a.genres)) return;
+      const seenForAnime = new Set();
+      a.genres.forEach((rawG) => {
+        const g = String(rawG || "").trim();
+        if (!g || /^cloud$/i.test(g) || /^anime$/i.test(g)) return;
+        const nk = normT(g);
+        if (!nk || seenForAnime.has(nk)) return;
+        seenForAnime.add(nk);
+        const cur = genreCounts.get(nk) || { name: g, count: 0 };
+        cur.count += 1;
+        genreCounts.set(nk, cur);
+      });
+    });
+
+    const defs = [{ id: "ALL", name: "All" }];
+    const added = new Set(["all"]);
+
+    PRIORITY_GENRE_ORDER.forEach((gName) => {
+      const nk = normT(gName);
+      if (genreCounts.has(nk)) {
+        defs.push({ id: genreCounts.get(nk).name, name: genreCounts.get(nk).name });
+        added.add(nk);
+      }
+    });
+
+    // Include any additional real genres discovered from catalog / live APIs
+    const extraGenres = Array.from(genreCounts.entries())
+      .filter(([nk]) => !added.has(nk))
+      .sort((a, b) => b[1].count - a[1].count || a[1].name.localeCompare(b[1].name));
+    extraGenres.forEach(([nk, info]) => {
+      defs.push({ id: info.name, name: info.name });
+      added.add(nk);
+    });
+
+    // Special curated categories
+    if (animeList.some((a) => matchesCategory(a, "isekai"))) defs.push({ id: "isekai", name: "Isekai" });
+    if (animeList.some((a) => matchesCategory(a, "hindidub"))) defs.push({ id: "hindidub", name: "Hindi Dub" });
+    if (animeList.some((a) => matchesCategory(a, "donghua"))) defs.push({ id: "donghua", name: "Donghua" });
+    if (animeList.some((a) => matchesCategory(a, "movies"))) defs.push({ id: "movies", name: "Movies" });
+
+    return defs;
+  }
 
   function matchesCategory(anime, catId) {
     if (!catId || catId === "ALL") return true;
-    if (catId === "hindidub") return anime.cat === "hindidub";
+    if (catId === "hindidub") return isAnimeHindiDub(anime);
     if (catId === "donghua") return anime.cat === "donghua";
+    if (catId === "isekai") return anime.cat === "isekai";
     if (catId === "movies") return anime.cat === "movies" || (anime.seasons && anime.seasons.length === 1 && anime.seasons[0].format === "MOVIE");
     const target = normT(catId);
     if (normT(anime.cat) === target) return true;
@@ -3974,7 +4519,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if (scrollToLibrary) {
       const sec = $("catalogSection");
       if (sec) {
-        const y = sec.getBoundingClientRect().top + (window.scrollY || 0) - 108;
+        const hdrH = ($("appHeader") ? $("appHeader").offsetHeight : 56) + 52;
+        const y = sec.getBoundingClientRect().top + (window.scrollY || 0) - hdrH;
         window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
       }
     }
@@ -3983,7 +4529,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   function renderCategoryBars() {
     const docked = $("categoryStrip");
     const inline = $("inlineCategoryStrip");
-    const counts = CATEGORY_DEFS.map((c) => ({ ...c, count: animeList.filter((a) => matchesCategory(a, c.id)).length }));
+    const dynamicDefs = buildDynamicCategoryDefs();
+    const counts = dynamicDefs.map((c) => ({ ...c, count: animeList.filter((a) => matchesCategory(a, c.id)).length }));
 
     if (docked) {
       docked.innerHTML = `<div id="v29GenreGlidePill" class="v30-glide-pill" aria-hidden="true"><span class="v30-glide-accent"></span></div>` +
@@ -3998,7 +4545,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
     if (inline) {
       inline.innerHTML = counts.map((c) =>
-        `<button type="button" data-inline-cat="${esc(c.id)}" class="seg-btn ${activeCategory === c.id ? "is-active" : ""}" style="min-height:32px;font-size:12px;">${esc(c.name)} <span class="mono" style="opacity:0.7;font-size:10px;">${c.count}</span></button>`
+        `<button type="button" data-inline-cat="${esc(c.id)}" class="seg-btn ${activeCategory === c.id ? "is-active" : ""}" style="min-height:32px;font-size:12px;">${esc(c.name)} <span class="mono" style="opacity:0.75;font-size:10px;">${c.count}</span></button>`
       ).join("");
       inline.querySelectorAll("[data-inline-cat]").forEach((btn) => {
         btn.addEventListener("click", () => selectLibraryCategory(btn.getAttribute("data-inline-cat"), false));
@@ -4006,50 +4553,43 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     }
 
     $("v29GenreResetBtn")?.classList.toggle("is-hidden", activeCategory === "ALL");
-    const activeObj = CATEGORY_DEFS.find((c) => c.id === activeCategory);
-    if ($("catalogHeadingTitle")) $("catalogHeadingTitle").textContent = activeCategory === "ALL" ? "All Anime" : `${activeObj ? activeObj.name : activeCategory} Anime`;
+    const activeObj = dynamicDefs.find((c) => c.id === activeCategory);
+    if ($("catalogHeadingTitle")) {
+      $("catalogHeadingTitle").textContent = activeCategory === "ALL"
+        ? "Anime Library"
+        : `Anime Library · ${activeObj ? activeObj.name : activeCategory}`;
+    }
   }
 
   function updateDockedCategoryBarVisibility() {
     const bar = $("genreFilterSection");
     const catSec = $("catalogSection");
+    const header = $("appHeader");
     if (!bar || !catSec) return;
+    if (header) {
+      const hBottom = Math.max(48, Math.floor(header.getBoundingClientRect().bottom));
+      bar.style.top = `${hBottom}px`;
+    }
     if (activeTab !== "home" || isAnyModalOpen()) {
       bar.classList.remove("is-revealed");
       return;
     }
     const rect = catSec.getBoundingClientRect();
-    const shouldShow = rect.top <= 125;
+    const shouldShow = rect.top <= 130;
     bar.classList.toggle("is-revealed", shouldShow);
     if (shouldShow) requestAnimationFrame(updateCategoryGlidePill);
   }
 
   function getOrderedCatalogList() {
-    const trendingRankMap = new Map();
-    liveTrending.forEach((t, i) => { if (t) trendingRankMap.set(String(t.id), 100 - i); });
     const filtered = animeList.filter((a) => matchesCategory(a, activeCategory));
-
-    if (catalogSort === "popular") {
-      filtered.sort((a, b) => (b.popularity || 0) - (a.popularity || 0) || (b.score || 0) - (a.score || 0));
-    } else if (catalogSort === "score") {
+    if (catalogSort === "score") {
       filtered.sort((a, b) => (b.score || 0) - (a.score || 0) || (b.popularity || 0) - (a.popularity || 0));
     } else if (catalogSort === "year") {
       filtered.sort((a, b) => (b.year || 0) - (a.year || 0) || (b.popularity || 0) - (a.popularity || 0));
     } else if (catalogSort === "title") {
       filtered.sort((a, b) => a.title.localeCompare(b.title));
     } else {
-      // F4 Default Order: New Anime / New Seasons (2026+) FIRST -> Trending -> Popular!
-      const tier = (a) => {
-        if (a.isNewRelease || Number(a.year || 0) >= 2026 || (a.seasons && a.seasons.some((s) => Number(s.year || 0) >= 2026))) return 0;
-        if (trendingRankMap.has(String(a.id))) return 1;
-        return 2;
-      };
-      filtered.sort((a, b) => {
-        const ta = tier(a), tb = tier(b);
-        if (ta !== tb) return ta - tb;
-        if (ta === 1) return (trendingRankMap.get(String(b.id)) || 0) - (trendingRankMap.get(String(a.id)) || 0);
-        return (b.popularity || 0) - (a.popularity || 0) || (b.score || 0) - (a.score || 0);
-      });
+      filtered.sort((a, b) => (b.popularity || 0) - (a.popularity || 0) || (b.score || 0) - (a.score || 0));
     }
     return filtered;
   }
@@ -4172,14 +4712,18 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (!filtered.length) {
         listEl.innerHTML = `<div class="panel-box" style="align-items:center;text-align:center;padding:24px 16px;">
           <div style="font-size:14px;font-weight:700;color:var(--text);">No anime added${weeklySelectedWeekday === "All" ? " yet" : ` for ${esc(weeklySelectedWeekday)}`}</div>
-          <div style="font-size:12px;color:var(--text-2);max-width:290px;">Tap "+ Add Show" above or "+ Weekly" on any anime's detail page to organize your weekday schedule.</div>
+          <div style="font-size:12px;color:var(--text-2);max-width:300px;">Open any anime's detail page and pick a weekday from the dropdown, or tap "+ Add Show" above.</div>
           <button type="button" class="btn-primary" id="wkEmptyAddBtn" style="min-height:40px;margin-top:4px;">+ Add Anime</button>
         </div>`;
         $("wkEmptyAddBtn")?.addEventListener("click", openWeeklyAddModal);
         return;
       }
 
-      listEl.innerHTML = filtered.map((e) => {
+      const daysToRender = weeklySelectedWeekday === "All"
+        ? WEEKDAYS_LIST.filter((d) => filtered.some((e) => e.day === d))
+        : [weeklySelectedWeekday];
+
+      const renderWkCard = (e) => {
         const anime = findAnimeByIdOrTitle(e.animeId, e.title);
         if (!anime) return "";
         const poster = getAnimePoster(anime);
@@ -4189,6 +4733,9 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
           <div class="wk-simple-card">
             <div class="wk-simple-poster" data-wk-open-detail="${esc(anime.id)}" role="button" tabindex="0" aria-label="Open ${esc(anime.title)}">
               <img src="${esc(poster)}" ${!hasRealPoster(anime) ? `data-resolve-title="${esc(anime.title)}" data-resolve-aid="${Number(anime.anilistId || 0)}"` : ""} alt="${esc(anime.title)}" referrerpolicy="no-referrer" onerror="window.__baImgFallback(this,'${safeT}',${Number(anime.anilistId || 0)})" />
+              <button type="button" class="wk-poster-x" data-wk-del="${esc(anime.id)}" aria-label="Remove ${esc(anime.title)} from Weekly" title="Remove from Weekly">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
             </div>
             <div class="wk-simple-body">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -4197,19 +4744,30 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
               </div>
               <div class="card-title" data-wk-open-detail="${esc(anime.id)}" style="cursor:pointer;">${esc(anime.title)}</div>
               <div class="wk-simple-actions">
-                <button type="button" class="seg-btn" data-wk-trailer="${esc(anime.id)}" style="min-height:30px;padding:0 10px;font-size:11px;border-color:var(--accent-border);color:var(--accent-light);">▶ Trailer</button>
+                <button type="button" class="seg-btn" data-wk-trailer="${esc(anime.id)}" style="min-height:30px;padding:0 11px;font-size:11px;border-color:var(--accent-border);color:var(--accent-light);">▶ Trailer</button>
                 <button type="button" class="seg-btn" data-wk-open-detail="${esc(anime.id)}" style="min-height:30px;padding:0 10px;font-size:11px;">Open</button>
               </div>
             </div>
-            <button type="button" class="wk-remove-btn" data-wk-del="${esc(anime.id)}" aria-label="Remove ${esc(anime.title)} from Weekly">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-            </button>
+          </div>`;
+      };
+
+      listEl.innerHTML = daysToRender.map((dayName) => {
+        const dayEntries = filtered.filter((e) => e.day === dayName);
+        if (!dayEntries.length) return "";
+        return `
+          <div class="wk-day-group">
+            <div class="wk-day-heading">
+              <span class="wk-day-name"><span class="wk-day-dot" aria-hidden="true"></span>${esc(dayName)}</span>
+              <span class="section-sub mono">${dayEntries.length} anime</span>
+            </div>
+            ${dayEntries.map(renderWkCard).join("")}
           </div>`;
       }).join("");
 
       hydrateMissingPostersInContainer(listEl);
       listEl.querySelectorAll("[data-wk-open-detail]").forEach((el) => {
-        el.addEventListener("click", () => {
+        el.addEventListener("click", (ev) => {
+          if (ev.target.closest("[data-wk-del]")) return;
           const a = findAnimeByIdOrTitle(el.getAttribute("data-wk-open-detail"));
           if (a) openDetail(a);
         });
@@ -4223,6 +4781,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       });
       listEl.querySelectorAll("[data-wk-del]").forEach((btn) => {
         btn.addEventListener("click", (ev) => {
+          ev.preventDefault();
           ev.stopPropagation();
           removeAnimeFromWeekly(btn.getAttribute("data-wk-del"));
         });
@@ -4329,10 +4888,15 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const token = ++detailSessionToken;
     epRangePage = 0;
     tickMode = false;
-    $("tickModeBtn").classList.remove("is-active");
-    $("detailMoreMenu").classList.add("is-hidden");
-    $("detailSynopsis").classList.remove("is-expanded");
-    $("detailReadMoreBtn").textContent = "Read more";
+    detailEpSearch = "";
+    detailEpFilter = "ALL";
+    detailEpSort = "OLDEST";
+    if ($("detailEpSearchInput")) $("detailEpSearchInput").value = "";
+    if ($("detailEpSortBtn")) $("detailEpSortBtn").textContent = "Oldest ▾";
+    $("tickModeBtn")?.classList.remove("is-active");
+    $("detailMoreMenu")?.classList.add("is-hidden");
+    $("detailSynopsis")?.classList.remove("is-expanded");
+    if ($("detailReadMoreBtn")) $("detailReadMoreBtn").textContent = "Read more";
     stopPlayer(true);
 
     const cloudSum = cloudAnimeSummaryMap.get(String(anime.id));
@@ -4342,6 +4906,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
     const modal = $("detailModal");
     modal.classList.remove("is-playing-video");
+    document.body.classList.add("detail-open");
     openModalLayer(modal);
     $("detailScroll").scrollTop = 0;
 
@@ -4358,9 +4923,42 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     stopPlayer(true);
     currentDetailId = null;
     detailSessionToken++;
-    $("detailMoreMenu").classList.add("is-hidden");
+    $("detailMoreMenu")?.classList.add("is-hidden");
+    document.body.classList.remove("detail-open");
     $("detailModal").classList.remove("is-playing-video");
     closeModalLayer($("detailModal"));
+  }
+
+  function getAnimeCustomListMembershipCount(animeId) {
+    const idStr = String(animeId || "");
+    let cnt = 0;
+    Object.values(customListsMap || {}).forEach((arr) => {
+      if (Array.isArray(arr) && arr.includes(idStr)) cnt++;
+    });
+    return cnt;
+  }
+
+  function renderDetailListsDropdown(anime) {
+    const sel = $("detailListsSelect");
+    if (!sel || !anime) return;
+    const idStr = String(anime.id);
+    const listNames = Object.keys(customListsMap || {});
+    const count = getAnimeCustomListMembershipCount(idStr);
+    sel.innerHTML = `<option value="">★ Lists (${count})</option>` +
+      listNames.map((nm) => {
+        const has = Array.isArray(customListsMap[nm]) && customListsMap[nm].includes(idStr);
+        return `<option value="${esc(nm)}">${has ? "✓ " : "+ "}${esc(nm)}</option>`;
+      }).join("") +
+      `<option value="__NEW__">+ New List…</option>`;
+    sel.value = "";
+  }
+
+  function formatWatchTimeLeft(remainingEps) {
+    if (remainingEps <= 0) return "Completed";
+    const mins = remainingEps * 24;
+    const hrs = Math.floor(mins / 60);
+    const remM = mins % 60;
+    return hrs > 0 ? `~${hrs}h ${remM}m left` : `~${remM}m left`;
   }
 
   function renderDetailBody(anime) {
@@ -4375,41 +4973,63 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     $("detailTitle").textContent = anime.title;
 
     const pImg = $("detailPosterImg");
-    pImg.dataset.fbStep = "0";
-    pImg.onerror = () => window.__baImgFallback(pImg, anime.title, season.anilistId || anime.anilistId, mainPoster);
-    pImg.src = seasonPoster;
-    pImg.alt = anime.title;
-
-    const bImg = $("detailBackdropImg");
-    bImg.dataset.fbStep = "0";
-    bImg.onerror = () => window.__baImgFallback(bImg, anime.title, anime.anilistId, mainPoster);
-    bImg.src = seasonPoster;
+    if (pImg) {
+      pImg.dataset.fbStep = "0";
+      pImg.onerror = () => window.__baImgFallback(pImg, anime.title, season.anilistId || anime.anilistId, mainPoster);
+      pImg.src = seasonPoster;
+      pImg.alt = anime.title;
+    }
 
     $("detailSynopsis").textContent = anime.syn || `${anime.title} — official anime series.`;
     $("detailReadMoreBtn").classList.toggle("is-hidden", (anime.syn || "").length < 110);
 
-    const yr = season.year || anime.year || 2024;
-    const cleanGenres = (anime.genres || ["Action"]).filter((g) => g !== "Cloud").slice(0, 2);
+    const isHindi = isAnimeHindiDub(anime);
+    const cleanGenres = (anime.genres || ["Action"]).filter((g) => g !== "Cloud");
+    const leadLabel = isHindi ? "Hindi Dub" : (cleanGenres[0] || "Anime");
     $("detailMetaStrip").innerHTML = `
-      <span>${esc(cleanGenres.join(" · ") || "Anime")}</span>
+      <span>${esc(leadLabel)}</span>
       <span>·</span>
-      <span class="mono" style="color:var(--accent-light);font-weight:700;">★ ${Number(anime.score || 7.9).toFixed(1)}</span>
+      <span class="mono" style="color:var(--text);font-weight:700;">★ ${Number(anime.score || 7.9).toFixed(1)}</span>
       <span>·</span>
       <span class="mono">${season.episodeCount} EP</span>
-      <span class="v24-meta-tag">${esc(season.format || "TV")}</span>
-      <span class="v24-meta-tag">${yr}</span>
-      <span class="v24-meta-tag">S${sIdx + 1}</span>`;
+      <span class="ref-meta-chip">${esc(season.format || "TV")}</span>
+      <span class="ref-meta-chip">S${sIdx + 1}</span>
+      <button type="button" id="detailHindiToggleBtn" class="ref-hindi-pill ${isHindi ? "is-on" : ""}">${isHindi ? "Hindi Dub ✓" : "+ Hindi Dub"}</button>`;
 
+    $("detailHindiToggleBtn")?.addEventListener("click", () => {
+      hindiOverrides[String(anime.id)] = !isAnimeHindiDub(anime);
+      setJson(HINDI_OV_KEY, hindiOverrides);
+      renderDetailBody(anime);
+      renderCatalogGrid();
+      renderCategoryBars();
+      showToast(hindiOverrides[String(anime.id)] ? "Marked as Hindi Dub" : "Removed Hindi Dub tag");
+    });
+
+    // Part (2): CONTINUE · Next EP NN + Status buttons
     const prog = getNextEpisodeInfo(anime);
-    $("detailContinueLbl").textContent = prog.watched > 0 ? `CONTINUE · EP ${prog.ep}` : `START · EP ${prog.ep}`;
+    const nextPad = String(prog.ep).padStart(2, "0");
+    $("detailContinueLbl").textContent = `CONTINUE · Next EP ${nextPad}`;
 
     document.querySelectorAll("[data-detail-status]").forEach((btn) => {
       btn.classList.toggle("is-active", anime.status === btn.getAttribute("data-detail-status"));
     });
 
-    const inWk = Boolean(weeklySimpleMap[String(anime.id)]);
-    $("detailWeeklyToggleBtn").textContent = inWk ? `✓ ${weeklySimpleMap[String(anime.id)].day.slice(0, 3)}` : "+ Weekly";
-    $("detailWeeklyToggleBtn").classList.toggle("is-active", inWk);
+    // Part (3): Pinned Weekly + Weekday dropdown + Lists dropdown (G7)
+    const wkEntry = weeklySimpleMap[String(anime.id)];
+    const inWk = Boolean(wkEntry);
+    const pinBtn = $("detailWeeklyToggleBtn");
+    if (pinBtn) {
+      pinBtn.textContent = inWk ? "Pinned Weekly" : "+ Pin Weekly";
+      pinBtn.classList.toggle("is-pinned", inWk);
+    }
+    const daySel = $("detailWeeklyDaySelect");
+    if (daySel) {
+      const targetDay = (wkEntry && WEEKDAYS_LIST.includes(wkEntry.day))
+        ? wkEntry.day
+        : (WEEKDAYS_LIST.includes(anime.day) ? anime.day : "Saturday");
+      daySel.value = targetDay;
+    }
+    renderDetailListsDropdown(anime);
 
     renderWatchOrderRail(anime);
     renderEpisodesGrid(anime);
@@ -4420,33 +5040,34 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if (!rail) return;
     const sIdx = anime.activeSeasonIndex || 0;
     const season = anime.seasons[sIdx];
-    // F9-9: Compact non-clipping header metadata ("5 Entries · 0/12")
-    const metaEl = $("seasonMetaCombined");
-    if (metaEl) metaEl.textContent = `${anime.seasons.length} ${anime.seasons.length === 1 ? "Season" : "Entries"} · ${season.watchedEpisodes.length}/${season.episodeCount}`;
+    const total = Math.max(1, Number(season.episodeCount || 12));
+    const watchedCnt = (season.watchedEpisodes || []).length;
+    const pct = Math.min(100, Math.round((watchedCnt / total) * 100));
+
+    if ($("seasonProgressPill")) $("seasonProgressPill").textContent = `${watchedCnt} / ${total}`;
+    if ($("seasonWatchedPct")) $("seasonWatchedPct").textContent = `${pct}% Watched`;
+    if ($("seasonTimeLeft")) $("seasonTimeLeft").textContent = formatWatchTimeLeft(Math.max(0, total - watchedCnt));
+    if ($("seasonProgressFill")) $("seasonProgressFill").style.width = `${pct}%`;
 
     const mainPoster = getAnimePoster(anime);
-    const usedUrls = new Set();
     rail.innerHTML = anime.seasons.map((s, idx) => {
-      let posterUrl = s.poster && /^https?:\/\//i.test(s.poster) ? s.poster : "";
-      if (posterUrl && usedUrls.has(posterUrl)) posterUrl = "";
-      if (posterUrl) usedUrls.add(posterUrl);
-      const displaySrc = posterUrl || mainPoster;
+      const posterUrl = (s.poster && (/^https?:\/\//i.test(s.poster) || /^data:image\//i.test(s.poster))) ? s.poster : mainPoster;
       const cCnt = getCloudCountForSeason(anime, idx);
       const label = (idx === 0 && anime.seasons.length > 1 && s.format === "TV" && normT(s.name) === normT(anime.title)) ? "Season 1" : s.name;
       const safeLbl = esc(label).replace(/'/g, "");
       const safeMain = esc(mainPoster).replace(/'/g, "");
       const metaLine = s.upcoming
-        ? `UPCOMING${s.upcomingDateLabel ? ` · ${s.upcomingDateLabel}` : (s.year ? ` · ${s.year}` : "")}`
-        : `${s.watchedEpisodes.length}/${s.episodeCount} EP${cCnt > 0 ? ` · ☁${cCnt}` : (s.year ? ` · ${s.year}` : "")}`;
+        ? `UPCOMING${s.year ? ` · ${s.year}` : ""}`
+        : `${(s.watchedEpisodes || []).length}/${s.episodeCount} EP${cCnt > 0 ? ` · ☁${cCnt}` : ""}`;
       return `
         <button type="button" class="wo-card ${idx === sIdx ? "is-active" : ""}" data-select-season="${idx}">
           <div class="wo-poster">
-            <img src="${esc(displaySrc)}" alt="${esc(label)}" loading="eager" referrerpolicy="no-referrer" onerror="window.__baImgFallback(this,'${safeLbl}',${Number(s.anilistId || anime.anilistId || 0)},'${safeMain}')" />
-            <span class="card-badge-tl">${String(idx + 1).padStart(2, "0")}</span>
-            <span class="card-badge-tr">${esc(s.format || "TV")}</span>
+            <img src="${esc(posterUrl)}" alt="${esc(label)}" loading="eager" referrerpolicy="no-referrer" onerror="window.__baImgFallback(this,'${safeLbl}',${Number(s.anilistId || anime.anilistId || 0)},'${safeMain}')" />
+            <span class="wo-step-tag">${String(idx + 1).padStart(2, "0")}</span>
+            <span class="wo-fmt-tag">${esc(s.format || "TV")}</span>
           </div>
-          <div class="card-title" style="font-size:12px;">${esc(label)}</div>
-          <div class="card-meta mono" style="font-size:10.5px;">${esc(metaLine)}</div>
+          <div class="card-title" style="font-size:11.5px;-webkit-line-clamp:1;">${esc(label)}</div>
+          <div class="card-meta mono" style="font-size:10px;">${esc(metaLine)}</div>
         </button>`;
     }).join("");
 
@@ -4460,11 +5081,11 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     });
   }
 
-  async function syncWatchOrderLive(anime, token) {
+  async function syncWatchOrderLive(anime, token, forceSync = false) {
     if (!anime || !anime.anilistId || navigator.onLine === false) return;
-    if (anime.seasons.length >= 4 && anime.seasons.every((s) => s.poster && s.year > 1960)) return;
-    const metaEl = $("seasonMetaCombined");
-    if (metaEl) metaEl.textContent = "Syncing…";
+    if (!forceSync && anime.seasons.length >= 4 && anime.seasons.every((s) => s.poster && s.year > 1960)) return;
+    const syncBtn = $("detailSyncSeasonsBtn");
+    if (syncBtn) syncBtn.textContent = "Syncing…";
 
     try {
       const q = `query($id:Int){ Media(id:$id,type:ANIME){ id title{english romaji} episodes format seasonYear status coverImage{large extraLarge} relations{ edges{ relationType node{ id idMal title{english romaji} episodes format seasonYear status coverImage{large extraLarge} } } } } }`;
@@ -4473,7 +5094,6 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       const root = res && res.data && res.data.Media;
       if (!root || Number(root.id) !== Number(anime.anilistId)) return;
 
-      // F8/F9 Global Watch Order Rule: PREQUEL / SEQUEL / PARENT main story + Movies; NO fillers/shorts/recaps!
       const ALLOWED_REL = new Set(["PREQUEL", "SEQUEL", "PARENT"]);
       const ALLOWED_FMT = new Set(["TV", "MOVIE", "OVA", "SPECIAL"]);
       const existingByAid = new Map(anime.seasons.map((s) => [Number(s.anilistId), s]));
@@ -4505,8 +5125,11 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       }
       renderWatchOrderRail(anime);
       renderEpisodesGrid(anime);
+      if (forceSync) showToast(added > 0 ? `Synced +${added} season${added === 1 ? "" : "s"}` : "Seasons up to date");
     } catch (_) {
       if (token === detailSessionToken && String(currentDetailId) === String(anime.id)) renderWatchOrderRail(anime);
+    } finally {
+      if (syncBtn) syncBtn.textContent = "↻ Sync";
     }
   }
 
@@ -4518,14 +5141,20 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const sIdx = anime.activeSeasonIndex || 0;
     const season = anime.seasons[sIdx];
     const total = Math.max(1, Number(season.episodeCount || 12));
-    const PAGE_SIZE = 50;
-    const totalPages = Math.ceil(total / PAGE_SIZE);
-    epRangePage = Math.max(0, Math.min(totalPages - 1, epRangePage));
+    const watchedSet = new Set(season.watchedEpisodes || []);
+    const playingEp = (currentPlaying && String(currentPlaying.animeId) === String(anime.id) && currentPlaying.seasonIdx === sIdx) ? currentPlaying.epNum : -1;
 
-    const startEp = epRangePage * PAGE_SIZE + 1;
-    const endEp = Math.min(total, startEp + PAGE_SIZE - 1);
-    $("episodeRangeLabel").textContent = `${startEp}–${endEp} of ${total}`;
+    // Update Next EP bar & hint
+    const prog = getNextEpisodeInfo(anime);
+    const nextPad = String(prog.ep).padStart(2, "0");
+    if ($("detailNextEpBtn")) $("detailNextEpBtn").textContent = `▶ Next EP ${nextPad}`;
+    if ($("detailNextHint")) {
+      $("detailNextHint").textContent = playingEp > 0
+        ? `Playing EP ${String(playingEp).padStart(2, "0")} · Tap any box to switch`
+        : (tickMode ? "Tick mode active · Tap any box to mark DONE" : "Tap box to play · Use Tick mode to mark");
+    }
 
+    // Cloud ready notice cleanly above grid (G5)
     const cCnt = getCloudCountForSeason(anime, sIdx);
     if (notice) {
       if (cCnt > 0) {
@@ -4536,12 +5165,51 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       }
     }
 
+    // Build complete episode list + live counts for Uploaded / No Video
+    let uploadedCount = 0;
+    const allEps = [];
+    for (let ep = 1; ep <= total; ep++) {
+      const dlHit = downloadsList.some((d) => String(d.animeId) === String(anime.id) && Number(d.seasonIdx) === sIdx && Number(d.epNum) === ep);
+      const cldHit = Boolean(findCloudEpisodeFor(anime, sIdx, ep));
+      const hasVid = dlHit || cldHit;
+      if (hasVid) uploadedCount++;
+      allEps.push({ ep, isW: watchedSet.has(ep), isP: ep === playingEp, dlHit, cldHit, hasVid });
+    }
+    if ($("epFilterUploadedBtn")) $("epFilterUploadedBtn").textContent = `Uploaded (${uploadedCount})`;
+    if ($("epFilterNoVideoBtn")) $("epFilterNoVideoBtn").textContent = `No Video (${total - uploadedCount})`;
+
+    document.querySelectorAll("[data-ep-filter]").forEach((b) => {
+      b.classList.toggle("is-active", b.getAttribute("data-ep-filter") === detailEpFilter);
+    });
+
+    // Apply Search, Filter, and Sort
+    let filtered = allEps;
+    const qRaw = String(detailEpSearch || "").trim().toLowerCase();
+    if (qRaw) {
+      const qNum = qRaw.replace(/[^0-9]/g, "");
+      filtered = filtered.filter((item) => {
+        const epStr = String(item.ep);
+        const epPad = epStr.padStart(2, "0");
+        return (qNum && (epStr.includes(qNum) || epPad.includes(qNum))) || `ep ${epPad}`.includes(qRaw) || `episode ${epStr}`.includes(qRaw);
+      });
+    }
+    if (detailEpFilter === "UNWATCHED") filtered = filtered.filter((x) => !x.isW);
+    else if (detailEpFilter === "UPLOADED") filtered = filtered.filter((x) => x.hasVid);
+    else if (detailEpFilter === "NO_VIDEO") filtered = filtered.filter((x) => !x.hasVid);
+
+    if (detailEpSort === "NEWEST") filtered = [...filtered].reverse();
+
+    const PAGE_SIZE = 50;
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    epRangePage = Math.max(0, Math.min(totalPages - 1, epRangePage));
+    const pageSlice = filtered.slice(epRangePage * PAGE_SIZE, (epRangePage + 1) * PAGE_SIZE);
+
     if (totalPages > 1) {
       rangeRow.classList.remove("is-hidden");
       rangeRow.innerHTML = Array.from({ length: totalPages }, (_, p) => {
-        const a = p * PAGE_SIZE + 1;
-        const b = Math.min(total, a + PAGE_SIZE - 1);
-        return `<button type="button" class="seg-btn ${p === epRangePage ? "is-active" : ""}" data-ep-page="${p}">${a}–${b}</button>`;
+        const firstEp = filtered[p * PAGE_SIZE];
+        const lastEp = filtered[Math.min(filtered.length - 1, (p + 1) * PAGE_SIZE - 1)];
+        return `<button type="button" class="seg-btn ${p === epRangePage ? "is-active" : ""}" data-ep-page="${p}" style="min-height:28px;font-size:11px;">${firstEp ? firstEp.ep : 1}–${lastEp ? lastEp.ep : total}</button>`;
       }).join("");
       rangeRow.querySelectorAll("[data-ep-page]").forEach((btn) => {
         btn.addEventListener("click", () => { epRangePage = Number(btn.getAttribute("data-ep-page")); renderEpisodesGrid(anime); });
@@ -4551,19 +5219,17 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       rangeRow.innerHTML = "";
     }
 
-    const watchedSet = new Set(season.watchedEpisodes || []);
-    const playingEp = (currentPlaying && String(currentPlaying.animeId) === String(anime.id) && currentPlaying.seasonIdx === sIdx) ? currentPlaying.epNum : -1;
-
-    let html = "";
-    for (let ep = startEp; ep <= endEp; ep++) {
-      const isW = watchedSet.has(ep);
-      const isP = ep === playingEp;
-      const dlHit = downloadsList.some((d) => String(d.animeId) === String(anime.id) && Number(d.seasonIdx) === sIdx && Number(d.epNum) === ep);
-      const cldHit = Boolean(findCloudEpisodeFor(anime, sIdx, ep));
-      const subLbl = isW ? "✓" : (dlHit ? "OFF" : (cldHit ? "☁" : ""));
-      html += `<button type="button" class="ep-btn ${isW ? "is-watched" : ""} ${isP ? "is-playing" : ""} ${dlHit ? "is-uploaded" : ""} ${cldHit ? "is-cloud" : ""}" data-ep-num="${ep}"><span>${String(ep).padStart(2, "0")}</span>${subLbl ? `<span class="ep-btn-sub">${subLbl}</span>` : ""}</button>`;
+    if (!pageSlice.length) {
+      grid.innerHTML = `<div style="grid-column:1/-1;padding:18px;text-align:center;font-size:12px;color:var(--text-2);background:#12141B;border:1px solid var(--border);border-radius:10px;">No episodes match this filter.</div>`;
+      return;
     }
-    grid.innerHTML = html;
+
+    grid.innerHTML = pageSlice.map((item) => {
+      const epPad = String(item.ep).padStart(2, "0");
+      const subText = item.isP ? "PLAYING" : (item.isW ? "DONE" : (item.dlHit ? "OFF" : (item.cldHit ? "☁ EP" : "EP")));
+      const cls = `ep-btn${item.isW ? " is-watched" : ""}${item.isP ? " is-playing" : ""}${item.dlHit ? " is-uploaded" : ""}${item.cldHit ? " is-cloud" : ""}`;
+      return `<button type="button" class="${cls}" data-ep-num="${item.ep}"><span class="ep-btn-num">${epPad}</span><span class="ep-btn-sub">${subText}</span></button>`;
+    }).join("");
 
     grid.querySelectorAll("[data-ep-num]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -4603,7 +5269,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   }
 
   // =========================================================================
-  // 15. INDEXEDDB VAULT + F9 SINGLE-PLAYER ENGINE (ZERO DOUBLE PLAYER!)
+  // 15. INDEXEDDB VAULT + G6 UNIFIED SINGLE VIDEO PLAYER (REFERENCE DESIGN 2)
   // =========================================================================
   function openVaultDB() {
     return new Promise((resolve, reject) => {
@@ -4641,25 +5307,45 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
   function makeEpKey(animeId, sIdx, epNum) { return `${animeId}__s${sIdx}__e${epNum}`; }
 
+  function startAmbientGlow() {
+    stopAmbientGlow();
+    if (!ambientEnabled) return;
+    const vid = $("inAppVideo");
+    const canvas = $("playerAmbientCanvas");
+    if (!vid || !canvas) return;
+    const ctx = canvas.getContext("2d");
+    ambientTimer = setInterval(() => {
+      if (!ambientEnabled || !vid || vid.paused || vid.readyState < 2 || document.hidden) return;
+      try { ctx.drawImage(vid, 0, 0, canvas.width, canvas.height); } catch (_) {}
+    }, 320);
+  }
+  function stopAmbientGlow() {
+    if (ambientTimer) { clearInterval(ambientTimer); ambientTimer = null; }
+  }
+
   function syncPlayPauseIcons() {
     const vid = $("inAppVideo");
-    const isPaused = !vid || vid.paused;
+    const stage = $("playerStage");
+    const inPreview = stage && stage.classList.contains("is-preview-mode");
+    const isPaused = inPreview ? false : (!vid || vid.paused);
     $("playIconSvg")?.classList.toggle("is-hidden", !isPaused);
     $("pauseIconSvg")?.classList.toggle("is-hidden", isPaused);
   }
+
   function showPlayerControls(autoHide = true) {
     const stage = $("playerStage");
     if (!stage || isPlayerLocked) return;
     stage.classList.remove("controls-hidden");
     clearTimeout(controlsAutoHideTimer);
     const vid = $("inAppVideo");
-    if (autoHide && vid && !vid.paused) {
-      controlsAutoHideTimer = setTimeout(() => { if (!vid.paused) stage.classList.add("controls-hidden"); }, 2800);
+    if (autoHide && !stage.classList.contains("is-preview-mode") && vid && !vid.paused) {
+      controlsAutoHideTimer = setTimeout(() => { if (!vid.paused) stage.classList.add("controls-hidden"); }, 3000);
     }
   }
   function hidePlayerControls() {
     clearTimeout(controlsAutoHideTimer);
-    $("playerStage")?.classList.add("controls-hidden");
+    const stage = $("playerStage");
+    if (stage && !stage.classList.contains("is-preview-mode")) stage.classList.add("controls-hidden");
   }
 
   let _rippleLTimer = null, _rippleRTimer = null;
@@ -4673,6 +5359,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   }
 
   function clearInlineVideoElement() {
+    stopAmbientGlow();
     const vid = $("inAppVideo");
     if (!vid) return;
     vid.pause();
@@ -4684,7 +5371,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     try { vid.load(); } catch (_) {}
   }
 
-  // F9: ONLY ONE PLAYER EVER SHOWN! Native player launches => #playerWrapper HIDDEN completely!
+  // G6: Unified Single Video Player (Reference Design 2) — ZERO second video area, ZERO grey play button!
   async function playEpisode(anime, sIdx, epNum) {
     const season = anime.seasons[sIdx];
     if (!season) return;
@@ -4694,88 +5381,97 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     currentPlaying = { animeId: String(anime.id), seasonIdx: sIdx, epNum, key, cloudRec: cloudRec || null };
 
     const wrap = $("playerWrapper");
-    const nativeStrip = $("nativeCloudPlayStrip");
+    const stage = $("playerStage");
     const vid = $("inAppVideo");
-    const noVid = $("noVideoBox");
     const loadOv = $("epLoadingOverlay");
-    const titleText = `${anime.title} · ${season.name} EP ${epNum}`;
+    const epPad = String(epNum).padStart(2, "0");
+    const headerLabel = `${anime.title} — EP ${epNum}`;
+    const metaLabel = `${anime.title} — Episode ${epNum}`;
     const savedSec = Number(resumeMap[key] || 0);
     const resumeMs = Math.max(0, Math.floor(savedSec * 1000));
 
-    // Always release WebView <video> hardware decoder FIRST so ExoPlayer/Native player never contends or corrupts frames!
     clearInlineVideoElement();
     nativePlayerActive = false;
 
-    // 1. Local IndexedDB blob (plays cleanly INLINE — #nativeCloudPlayStrip hidden!)
+    // Populate Reference Design 2 Player Header, Mini Poster, and Dynamic EP Buttons
+    wrap.classList.remove("is-hidden");
+    $("detailModal").classList.add("is-playing-video");
+    $("playerHeaderTitle").textContent = headerLabel;
+    $("playerMetaTitle").textContent = metaLabel;
+    $("playerMiniPoster").src = getSeasonPoster(anime, sIdx);
+    $("playerUploadBtn").textContent = `↑ Upload EP ${epNum}`;
+    $("playerDownloadCloudBtn").textContent = `↓ Download EP ${epNum}`;
+    $("playerPreviewTag").textContent = `EPISODE ${epPad} · PREVIEW`;
+    $("playerSeekBar").value = "0";
+    $("playerTimeDisplay").textContent = "0:00 / 24:00";
+
+    const setPreviewMode = (isPreview, tagText, hintText, subText) => {
+      stage.classList.toggle("is-preview-mode", isPreview);
+      $("playerPreviewTag").textContent = tagText || "";
+      $("playerPreviewTag").classList.toggle("is-hidden", !isPreview);
+      $("playerPreviewHint").textContent = hintText || "";
+      $("playerPreviewHint").classList.toggle("is-hidden", !isPreview);
+      $("playerPreviewActions")?.classList.toggle("is-hidden", !isPreview);
+      $("playerMetaSub").textContent = subText;
+      if (isPreview) stage.classList.remove("controls-hidden");
+      syncPlayPauseIcons();
+    };
+
+    // 1. Local IndexedDB blob
     const blob = await getLocalEpisodeBlob(key);
     if (blob) {
-      nativeStrip.classList.add("is-hidden");
-      wrap.classList.remove("is-hidden");
-      $("detailModal").classList.add("is-playing-video");
-      $("playerOverlayTitle").textContent = titleText;
-      $("playerMetaTitle").textContent = titleText;
-      $("playerDownloadCloudBtn").classList.add("is-hidden");
-
       const url = URL.createObjectURL(blob);
       vid.dataset.blobUrl = url;
       vid.src = url;
       vid.playbackRate = SPEED_STEPS[currentSpeedIdx] || 1;
       vid.volume = playerVolume;
+      if ($("playerVolumeSlider")) $("playerVolumeSlider").value = String(Math.round(playerVolume * 100));
       vid.style.filter = `brightness(${playerBrightness})`;
-      noVid.classList.add("is-hidden");
       loadOv.classList.add("is-hidden");
+      setPreviewMode(false, "", "", `${season.name} · Episode ${epNum} · Local Offline Ready`);
       hidePlayerControls();
       vid.onloadedmetadata = () => {
         if (savedSec > 2 && savedSec < vid.duration - 5) vid.currentTime = savedSec;
         vid.play().catch(() => {});
         syncPlayPauseIcons();
+        startAmbientGlow();
       };
-      $("playerMetaSub").textContent = "Playing local offline file";
     }
     // 2. Native Android Offline Downloaded File
     else if (dlRec && (dlRec.localPath || dlRec.nativePath)) {
       const lp = dlRec.localPath || dlRec.nativePath;
       let launchedNative = false;
       if (window.BitAnimeAndroid && typeof window.BitAnimeAndroid.playUriInNativePlayer === "function") {
-        try { const ok = window.BitAnimeAndroid.playUriInNativePlayer(String(lp), titleText, resumeMs, "auto"); if (ok !== false) launchedNative = true; } catch (_) {}
+        try { const ok = window.BitAnimeAndroid.playUriInNativePlayer(String(lp), headerLabel, resumeMs, "auto"); if (ok !== false) launchedNative = true; } catch (_) {}
       } else if (window.BitAnimeAndroid && typeof window.BitAnimeAndroid.openCachedVideo === "function") {
         try { window.BitAnimeAndroid.openCachedVideo(String(lp)); launchedNative = true; } catch (_) {}
       }
 
       if (launchedNative) {
-        // F9: Hide inline player completely — ZERO grey play button!
         nativePlayerActive = true;
-        wrap.classList.add("is-hidden");
-        nativeStrip.classList.remove("is-hidden");
-        $("detailModal").classList.add("is-playing-video");
-        $("nativeStripTitle").textContent = titleText;
-        $("nativeStripSub").textContent = "Offline Download · Native Player";
-        $("nativeStripDownloadBtn").classList.add("is-hidden");
+        loadOv.classList.add("is-hidden");
+        setPreviewMode(true, `EPISODE ${epPad} · NATIVE PLAYER`, "Playing smoothly in Native Media3 Player", `${season.name} · Episode ${epNum} · Offline Download`);
       } else {
-        nativeStrip.classList.add("is-hidden");
-        wrap.classList.remove("is-hidden");
-        $("detailModal").classList.add("is-playing-video");
-        $("playerOverlayTitle").textContent = titleText;
-        $("playerMetaTitle").textContent = titleText;
         vid.src = lp;
         vid.playbackRate = SPEED_STEPS[currentSpeedIdx] || 1;
-        noVid.classList.add("is-hidden");
+        vid.volume = playerVolume;
+        loadOv.classList.add("is-hidden");
+        setPreviewMode(false, "", "", `${season.name} · Episode ${epNum} · Offline Download`);
         vid.play().catch(() => {});
-        $("playerMetaSub").textContent = "Playing offline download";
+        startAmbientGlow();
       }
     }
     // 3. Google Drive Cloud Episode
     else if (cloudRec) {
       const bridge = getDriveBridge();
-      const label = `${anime.title} · ${season.name} EP ${epNum}`;
       let launchedNative = false;
       if (bridge && cloudRec.driveFileId) {
         try {
           if (typeof bridge.drivePlayEpisode === "function") {
-            const ok = bridge.drivePlayEpisode(String(cloudRec.driveFileId), label, resumeMs);
+            const ok = bridge.drivePlayEpisode(String(cloudRec.driveFileId), headerLabel, resumeMs);
             if (ok !== false) launchedNative = true;
           } else if (typeof bridge.playDriveFile === "function") {
-            const ok = bridge.playDriveFile(String(cloudRec.driveFileId), label, resumeMs);
+            const ok = bridge.playDriveFile(String(cloudRec.driveFileId), headerLabel, resumeMs);
             if (ok !== false) launchedNative = true;
           }
         } catch (_) {}
@@ -4783,65 +5479,37 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
       const streamUrl = sessionBlobUrls.get(cloudRec.id) || cloudRec.streamUrl || "";
       if (!launchedNative && streamUrl && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.playUriInNativePlayer === "function") {
-        try { const ok = window.BitAnimeAndroid.playUriInNativePlayer(streamUrl, label, resumeMs, "auto"); if (ok !== false) launchedNative = true; } catch (_) {}
+        try { const ok = window.BitAnimeAndroid.playUriInNativePlayer(streamUrl, headerLabel, resumeMs, "auto"); if (ok !== false) launchedNative = true; } catch (_) {}
       }
 
       if (launchedNative) {
-        // F9: ONLY native player runs! Inline #playerWrapper stays 100% HIDDEN (NO giant grey play button, NO overlapping mini-bar!)
         nativePlayerActive = true;
-        wrap.classList.add("is-hidden");
-        nativeStrip.classList.remove("is-hidden");
-        $("detailModal").classList.add("is-playing-video");
-        $("nativeStripTitle").textContent = label;
-        $("nativeStripSub").textContent = `Google Drive Cloud · ${cloudRec.epTag}`;
-        $("nativeStripDownloadBtn").classList.remove("is-hidden");
+        loadOv.classList.add("is-hidden");
+        setPreviewMode(true, `EPISODE ${epPad} · CLOUD STREAM`, "Streaming in Native Media3 Player · Tap Download to save offline", `${season.name} · Episode ${epNum} · Google Drive (${cloudRec.epTag})`);
       } else if (streamUrl) {
-        nativeStrip.classList.add("is-hidden");
-        wrap.classList.remove("is-hidden");
-        $("detailModal").classList.add("is-playing-video");
-        $("playerOverlayTitle").textContent = label;
-        $("playerMetaTitle").textContent = label;
-        $("playerDownloadCloudBtn").classList.remove("is-hidden");
         vid.src = streamUrl;
         vid.playbackRate = SPEED_STEPS[currentSpeedIdx] || 1;
         vid.volume = playerVolume;
         vid.style.filter = `brightness(${playerBrightness})`;
-        noVid.classList.add("is-hidden");
         loadOv.classList.remove("is-hidden");
+        setPreviewMode(false, "", "", `${season.name} · Episode ${epNum} · Streaming Cloud (${cloudRec.epTag})`);
         hidePlayerControls();
         vid.onloadedmetadata = () => {
           loadOv.classList.add("is-hidden");
           if (savedSec > 2 && savedSec < vid.duration - 5) vid.currentTime = savedSec;
           vid.play().catch(() => {});
           syncPlayPauseIcons();
+          startAmbientGlow();
         };
-        $("playerMetaSub").textContent = `Streaming Cloud · ${cloudRec.epTag}`;
       } else {
-        nativeStrip.classList.add("is-hidden");
-        wrap.classList.remove("is-hidden");
-        $("detailModal").classList.add("is-playing-video");
-        $("playerOverlayTitle").textContent = label;
-        $("playerMetaTitle").textContent = label;
-        $("noVideoTitle").textContent = `☁ Cloud Ready: ${cloudRec.epTag}`;
-        $("noVideoSub").textContent = `File: ${cloudRec.fileName} — Open inside Android APK with Google Drive connected to stream.`;
-        noVid.classList.remove("is-hidden");
         loadOv.classList.add("is-hidden");
-        $("playerMetaSub").textContent = `Cloud linked (${cloudRec.fileName})`;
+        setPreviewMode(true, `EPISODE ${epPad} · CLOUD READY`, `Linked: ${cloudRec.fileName} · Open in Android APK to stream`, `${season.name} · Episode ${epNum} · Cloud Linked (${cloudRec.epTag})`);
       }
     }
-    // 4. Honest No-Video State
+    // 4. Reference Design 2 Preview Mode (No local video attached yet)
     else {
-      nativeStrip.classList.add("is-hidden");
-      wrap.classList.remove("is-hidden");
-      $("detailModal").classList.add("is-playing-video");
-      $("playerOverlayTitle").textContent = titleText;
-      $("playerMetaTitle").textContent = titleText;
-      $("playerDownloadCloudBtn").classList.add("is-hidden");
       loadOv.classList.add("is-hidden");
-      $("noVideoTitle").textContent = `Episode ${epNum} — No video uploaded`;
-      $("noVideoSub").textContent = "Attach a local episode file, upload to Google Drive, or watch the official trailer.";
-      noVid.classList.remove("is-hidden");
-      $("playerMetaSub").textContent = "Not uploaded yet";
+      setPreviewMode(true, `EPISODE ${epPad} · PREVIEW`, "Upload a local episode below or watch the official trailer", `${season.name} · Episode ${epNum} · Preview Mode (Tap Upload to save video)`);
     }
 
     $("detailScroll").scrollTop = 0;
@@ -4857,17 +5525,21 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const anime = findAnimeByIdOrTitle(currentPlaying.animeId);
     const s = anime && anime.seasons[currentPlaying.seasonIdx];
     const isW = Boolean(s && s.watchedEpisodes.includes(currentPlaying.epNum));
-    [$("playerWatchedBtn"), $("nativeStripWatchedBtn")].forEach((btn) => {
-      if (!btn) return;
-      btn.textContent = isW ? "✓ Watched" : "Mark Watched";
+    const btn = $("playerWatchedBtn");
+    if (btn) {
+      btn.textContent = isW ? "✓ Watched" : "Watched";
       btn.classList.toggle("is-on", isW);
-    });
+    }
   }
 
   function triggerCloudOfflineDownload() {
-    if (!currentPlaying || !currentPlaying.cloudRec) return;
-    const b = getDriveBridge();
+    if (!currentPlaying) return;
     const rec = currentPlaying.cloudRec;
+    if (!rec) {
+      showToast("Upload or link a Google Drive episode first to download offline");
+      return;
+    }
+    const b = getDriveBridge();
     const anime = findAnimeByIdOrTitle(currentPlaying.animeId);
     const sName = anime && anime.seasons[currentPlaying.seasonIdx] ? anime.seasons[currentPlaying.seasonIdx].name : "Season 1";
     if (b && rec.driveFileId && typeof b.driveDownloadOfflineCopyEx === "function") {
@@ -4908,26 +5580,6 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     }
   }
 
-  function togglePlayerRotate() {
-    const wrap = $("playerWrapper");
-    if (!wrap) return;
-    const nextLand = playerOrient !== "landscape";
-    playerOrient = nextLand ? "landscape" : "portrait";
-    if (nextLand) {
-      setPlayerFullscreen(true, true);
-      let nativeHandled = false;
-      if (window.BitAnimeAndroid && typeof window.BitAnimeAndroid.setPlayerOrientation === "function") nativeHandled = true;
-      if (!nativeHandled && window.innerHeight > window.innerWidth) {
-        isRotated90 = true;
-        wrap.classList.add("is-rotated-landscape");
-      }
-      showToast("Landscape");
-    } else {
-      setPlayerFullscreen(false, false);
-      showToast("Portrait");
-    }
-  }
-
   function stopPlayer(hideWrapper) {
     clearTimeout(controlsAutoHideTimer);
     if (nativePlayerActive && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeClosePlayer === "function") {
@@ -4938,9 +5590,13 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     setPlayerFullscreen(false, false);
     if (hideWrapper) {
       $("playerWrapper")?.classList.add("is-hidden");
-      $("nativeCloudPlayStrip")?.classList.add("is-hidden");
       $("detailModal")?.classList.remove("is-playing-video");
+      const prevAnimeId = currentPlaying && currentPlaying.animeId;
       currentPlaying = null;
+      if (prevAnimeId && currentDetailId === prevAnimeId) {
+        const a = findAnimeByIdOrTitle(prevAnimeId);
+        if (a) renderEpisodesGrid(a);
+      }
     }
     syncPlayPauseIcons();
   }
@@ -4968,10 +5624,11 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const vid = $("inAppVideo");
     const stage = $("playerStage");
     const seek = $("playerSeekBar");
+    const volSlider = $("playerVolumeSlider");
     if (!vid || !stage) return;
 
-    vid.addEventListener("waiting", () => $("epLoadingOverlay")?.classList.remove("is-hidden"));
-    vid.addEventListener("playing", () => { $("epLoadingOverlay")?.classList.add("is-hidden"); syncPlayPauseIcons(); showPlayerControls(true); });
+    vid.addEventListener("waiting", () => { if (!stage.classList.contains("is-preview-mode")) $("epLoadingOverlay")?.classList.remove("is-hidden"); });
+    vid.addEventListener("playing", () => { $("epLoadingOverlay")?.classList.add("is-hidden"); syncPlayPauseIcons(); showPlayerControls(true); startAmbientGlow(); });
     vid.addEventListener("canplay", () => $("epLoadingOverlay")?.classList.add("is-hidden"));
     vid.addEventListener("pause", () => { syncPlayPauseIcons(); showPlayerControls(false); });
     vid.addEventListener("timeupdate", () => {
@@ -4980,6 +5637,11 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       $("playerTimeDisplay").textContent = `${fmtSec(vid.currentTime)} / ${fmtSec(vid.duration)}`;
       if (currentPlaying) {
         resumeMap[currentPlaying.key] = Math.floor(vid.currentTime);
+        const now = Date.now();
+        if (now - _lastResumeSaveAt > 5000) {
+          _lastResumeSaveAt = now;
+          setJson(RESUME_MAP_KEY, resumeMap);
+        }
         if (userPrefs.autoMarkWatched && vid.currentTime / vid.duration >= 0.85) {
           const a = findAnimeByIdOrTitle(currentPlaying.animeId);
           if (a && !a.seasons[currentPlaying.seasonIdx].watchedEpisodes.includes(currentPlaying.epNum)) {
@@ -5000,14 +5662,48 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (isFinite(vid.duration) && vid.duration > 0) vid.currentTime = (Number(seek.value) / 100) * vid.duration;
     });
 
+    volSlider?.addEventListener("input", () => {
+      playerVolume = Math.max(0, Math.min(1, Number(volSlider.value) / 100));
+      vid.muted = playerVolume === 0;
+      vid.volume = playerVolume;
+      localStorage.setItem(PLAYER_VOL_KEY, playerVolume.toFixed(2));
+    });
+
+    $("playerMuteBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      vid.muted = !vid.muted;
+      if (volSlider) volSlider.value = vid.muted ? "0" : String(Math.round((playerVolume || 1) * 100));
+      showHud(vid.muted ? "Muted" : `Volume ${Math.round((vid.volume || 1) * 100)}%`);
+    });
+
+    $("playerAmbientBtn")?.addEventListener("click", () => {
+      ambientEnabled = !ambientEnabled;
+      stage.classList.toggle("is-ambient-on", ambientEnabled);
+      $("playerAmbientBtn").classList.toggle("is-on", ambientEnabled);
+      if (ambientEnabled) startAmbientGlow(); else stopAmbientGlow();
+      showToast(ambientEnabled ? "Ambient glow ON" : "Ambient glow OFF");
+    });
+
     $("playerPlayPauseBtn").addEventListener("click", (e) => {
       e.stopPropagation();
+      if (stage.classList.contains("is-preview-mode")) {
+        showToast("Tap Upload below to attach a video or tap Trailer");
+        return;
+      }
       if (vid.paused) vid.play().catch(() => {}); else vid.pause();
       syncPlayPauseIcons();
     });
     $("playerCenterPrevBtn").addEventListener("click", (e) => { e.stopPropagation(); stepEpisode(-1); });
     $("playerCenterNextBtn").addEventListener("click", (e) => { e.stopPropagation(); stepEpisode(1); });
-    $("playerSkipIntroBtn").addEventListener("click", (e) => { e.stopPropagation(); vid.currentTime = Math.min(vid.duration || 99999, vid.currentTime + 85); showHud("+85s"); });
+    $("playerSkipIntroBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (isFinite(vid.duration) && vid.duration > 0) {
+        vid.currentTime = Math.min(vid.duration, vid.currentTime + 85);
+        showHud("+85s");
+      } else {
+        showHud("+85s");
+      }
+    });
     $("playerFitBtn").addEventListener("click", (e) => {
       e.stopPropagation();
       videoFitIndex = (videoFitIndex + 1) % FIT_MODES.length;
@@ -5024,24 +5720,16 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       $("playerSpeedBtn").textContent = `${SPEED_STEPS[currentSpeedIdx]}x`;
       showHud(`Speed ${SPEED_STEPS[currentSpeedIdx]}x`);
     });
-    $("playerRotateBtn").addEventListener("click", (e) => { e.stopPropagation(); togglePlayerRotate(); });
-    $("playerFsBtn").addEventListener("click", (e) => { e.stopPropagation(); setPlayerFullscreen(!$("playerWrapper").classList.contains("is-fullscreen"), false); });
-    $("playerExitBtn").addEventListener("click", (e) => { e.stopPropagation(); stopPlayer(true); });
+    $("playerFsBtn").addEventListener("click", (e) => { e.stopPropagation(); setPlayerFullscreen(!$("playerWrapper").classList.contains("is-fullscreen"), true); });
+    $("playerBelowFullBtn").addEventListener("click", () => setPlayerFullscreen(!$("playerWrapper").classList.contains("is-fullscreen"), true));
+    $("playerBackChevronBtn").addEventListener("click", () => stopPlayer(true));
     $("playerBelowCloseBtn").addEventListener("click", () => stopPlayer(true));
-    $("nativeStripCloseBtn").addEventListener("click", () => stopPlayer(true));
-    $("nativeStripPrevBtn").addEventListener("click", () => stepEpisode(-1));
-    $("nativeStripNextBtn").addEventListener("click", () => stepEpisode(1));
-    $("nativeStripWatchedBtn").addEventListener("click", () => {
-      if (!currentPlaying) return;
-      const a = findAnimeByIdOrTitle(currentPlaying.animeId);
-      if (a) toggleEpisodeWatched(a, currentPlaying.seasonIdx, currentPlaying.epNum);
-    });
-    $("nativeStripDownloadBtn").addEventListener("click", triggerCloudOfflineDownload);
+
     $("playerLockBtn").addEventListener("click", (e) => {
       e.stopPropagation();
       isPlayerLocked = true;
       stage.classList.add("is-locked", "show-unlock");
-      setTimeout(() => stage.classList.remove("show-unlock"), 2000);
+      setTimeout(() => stage.classList.remove("show-unlock"), 2200);
     });
     $("playerUnlockBtn").addEventListener("click", (e) => {
       e.stopPropagation();
@@ -5051,7 +5739,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     });
     $("playerLoopBtn").addEventListener("click", () => {
       vid.loop = !vid.loop;
-      $("playerLoopBtn").classList.toggle("is-on", vid.loop);
+      $("playerLoopBtn").classList.toggle("is-accent-on", vid.loop);
       showToast(vid.loop ? "Loop enabled" : "Loop disabled");
     });
     $("playerWatchedBtn").addEventListener("click", () => {
@@ -5060,20 +5748,18 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (a) toggleEpisodeWatched(a, currentPlaying.seasonIdx, currentPlaying.epNum);
     });
     $("playerDownloadCloudBtn").addEventListener("click", triggerCloudOfflineDownload);
+    $("playerTrailerBtn").addEventListener("click", () => {
+      const a = currentDetailId && findAnimeByIdOrTitle(currentDetailId);
+      if (a) openTrailer(a.title, a.trailerYtId || "", a.anilistId);
+    });
     $("playerAudioBtn").addEventListener("click", () => {
       if (window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeOpenAudioTracks === "function") { try { window.BitAnimeAndroid.nativeOpenAudioTracks(); return; } catch (_) {} }
       showToast("Audio track switching available in native playback");
     });
     $("playerSubBtn").addEventListener("click", () => $("subtitleFileInput").click());
     $("playerUploadBtn").addEventListener("click", () => $("episodeFileInput").click());
-    $("noVideoUploadBtn").addEventListener("click", () => $("episodeFileInput").click());
-    $("noVideoCloudUploadBtn").addEventListener("click", triggerCloudUploadPicker);
-    $("noVideoTrailerBtn").addEventListener("click", () => {
-      const a = currentDetailId && findAnimeByIdOrTitle(currentDetailId);
-      if (a) openTrailer(a.title, a.trailerYtId || "", a.anilistId);
-    });
 
-    // YouTube + MX Touch Gestures
+    // MX Player + YouTube Touch Gestures (Double-tap ±10s, Vertical Brightness/Volume, Horizontal Seek)
     let touchState = null, lastTap = { t: 0, side: "" }, singleTapTimer = null;
     stage.addEventListener("touchstart", (e) => {
       if (e.target.closest("button,input")) return;
@@ -5098,6 +5784,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       } else if (touchState.mode === "vol") {
         playerVolume = Math.max(0, Math.min(1, touchState.startVal - dy / 220));
         vid.volume = playerVolume;
+        if (volSlider) volSlider.value = String(Math.round(playerVolume * 100));
         localStorage.setItem(PLAYER_VOL_KEY, playerVolume.toFixed(2));
         showHud(`Volume ${Math.round(playerVolume * 100)}%`);
       } else if (touchState.mode === "seek" && isFinite(vid.duration)) {
@@ -5113,7 +5800,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       touchState = null;
       if (!wasTap) return;
       const now = Date.now();
-      if (now - lastTap.t < 290 && lastTap.side === side) {
+      if (now - lastTap.t < 290 && lastTap.side === side && !stage.classList.contains("is-preview-mode")) {
         clearTimeout(singleTapTimer);
         const delta = side === "left" ? -10 : 10;
         vid.currentTime = Math.max(0, Math.min(vid.duration || 99999, vid.currentTime + delta));
@@ -5462,16 +6149,26 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     grid.innerHTML = list.map((a) => {
       const cloudRing = renderCloudRingHtml(a);
       const safeT = esc(a.title).replace(/'/g, "");
+      const isHindi = isAnimeHindiDub(a);
+      const epChipText = `${a.totalEp} EP${a.year && a.year > 1960 ? ` · ${a.year}` : ""}`;
       return `
         <div class="card" data-open-anime="${esc(a.id)}" role="button" tabindex="0">
-          <div class="card-media ${cloudRing ? "has-cloud-ring" : ""}">
+          <div class="card-media">
             <img src="${esc(getAnimePoster(a))}" alt="${esc(a.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="window.__baImgFallback(this,'${safeT}',${Number(a.anilistId || 0)})" />
-            ${cloudRing}
-            <span class="card-badge-tl">${esc(a.status)}</span>
-            <span class="card-badge-bl">${a.totalEp} EP</span>
+            <div class="card-top-row">
+              <div class="card-top-left">
+                ${cloudRing}
+                <span class="card-badge-tl">${esc(a.status)}</span>
+              </div>
+              <div class="card-top-right"></div>
+            </div>
             <button type="button" class="card-remove-x" data-remove-ml="${esc(a.id)}" aria-label="Remove ${esc(a.title)} from My List">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
             </button>
+            <div class="card-bottom-row">
+              <span class="card-ep-chip">${esc(epChipText)}</span>
+              ${isHindi ? `<span class="card-lang-chip">HINDI</span>` : ""}
+            </div>
           </div>
           <div class="card-title">${esc(a.title)}</div>
           <div class="card-meta">★ ${Number(a.score || 8.0).toFixed(1)} · ${(a.genres || ["Anime"]).filter((g) => g !== "Cloud").slice(0, 2).join(" · ")}</div>
@@ -5584,9 +6281,9 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
     renderDriveStorageGraph();
 
-    // Restore persisted upload queue box if active/unfinished
+    // Restore persisted upload queue box if active, failed, or recently completed (until cleared)
     const savedSnap = safeJson(UPLOAD_SNAP_KEY, null);
-    if (savedSnap && Number(savedSnap.totalCount || 0) > 0 && (savedSnap.isRunning || Number(savedSnap.activeCount || 0) > 0 || Number(savedSnap.failedCount || 0) > 0)) {
+    if (savedSnap && Number(savedSnap.totalCount || 0) > 0) {
       renderUploadQueueSnapshot(savedSnap);
     }
 
@@ -5596,7 +6293,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     $("cloudGroupsMeta").textContent = `${cloudAnimeIds.length} title${cloudAnimeIds.length === 1 ? "" : "s"} · ${cloudEpisodes.length} ep`;
 
     if (!cloudAnimeIds.length) {
-      grid.innerHTML = `<div class="panel-box" style="grid-column:1/-1;"><div style="font-size:13.5px;font-weight:600;">No cloud episodes synced yet</div><div style="font-size:12px;color:var(--text-2);">Once Google Drive is connected, your uploaded anime episodes automatically appear here and across Home, Weekly, and My List.</div></div>`;
+      grid.innerHTML = `<div class="panel-box" style="grid-column:1/-1;"><div style="font-size:13.5px;font-weight:600;">No cloud episodes synced yet</div><div style="font-size:12px;color:var(--text-2);">Tap <strong style="color:var(--accent-light);">Upload Videos</strong> above to upload episodes to your Google Drive vault. Uploaded titles appear here and across Home, Weekly, and My List.</div></div>`;
       return;
     }
 
@@ -5620,10 +6317,15 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       try {
         b.drivePickAndUpload(cloudCfg.rootFolder || "BITANIME CLOUD");
         startUploadQueuePolling();
+        showToast("Select videos to upload to BITANIME CLOUD");
         return;
       } catch (_) {}
     }
-    $("cloudFileInput").click();
+    const input = $("cloudFileInput");
+    if (input) {
+      input.value = "";
+      input.click();
+    }
   }
 
   // =========================================================================
@@ -5713,6 +6415,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   // 19. NAVIGATION, SETTINGS PREFS & ALL EVENT WIRING
   // =========================================================================
   function switchTab(tab) {
+    if (currentDetailId && !$("detailModal").classList.contains("is-hidden")) closeDetail();
     activeTab = tab;
     document.querySelectorAll("[data-tab-view]").forEach((sec) => {
       sec.classList.toggle("is-hidden", sec.getAttribute("data-tab-view") !== tab);
@@ -5919,12 +6622,13 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     // Downloads Refresh
     $("refreshDownloadsBtn").addEventListener("click", () => { renderDownloadsTab(); showToast("Downloads refreshed"); });
 
-    // F11: Cloud Connect (only shown when disconnected) & Upload Queue Controls
+    // F11 + G8: Cloud Connect (only shown when disconnected), Upload Videos Button & Upload Queue Controls
     $("cloudConnectBtn").addEventListener("click", () => {
       const b = getDriveBridge();
       if (b && typeof b.driveConnect === "function") { b.driveConnect(); showToast("Opening Google Sign-In…"); }
       else showToast("Google Drive Sign-In runs inside Android APK");
     });
+    $("v151CloudUploadBtn").addEventListener("click", triggerCloudUploadPicker);
     $("v151CancelUploadBtn").addEventListener("click", () => {
       const b = getDriveBridge();
       if (b && typeof b.driveCancelUpload === "function") { try { b.driveCancelUpload(); } catch (_) {} }
@@ -5942,22 +6646,53 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       $("v151CloudUploadQueueBox").classList.add("is-hidden");
     });
 
-    // Detail Sheet Controls
+    // Detail Sheet Controls (Reference Design 1 & 2 + G7 Weekday Selector + G8 Detail Cloud Upload Menu)
+    $("detailModal").addEventListener("click", (e) => {
+      if (e.target === $("detailModal")) { closeDetail(); return; }
+      if (!e.target.closest("#detailMoreMenu, #detailMoreBtn")) $("detailMoreMenu")?.classList.add("is-hidden");
+    });
     $("detailBackBtn").addEventListener("click", closeDetail);
-    $("detailCloseBtn").addEventListener("click", closeDetail);
-    $("detailMoreBtn").addEventListener("click", (e) => { e.stopPropagation(); $("detailMoreMenu").classList.toggle("is-hidden"); });
-    $("detailModal").addEventListener("click", (e) => { if (!e.target.closest("#detailMoreMenu, #detailMoreBtn")) $("detailMoreMenu").classList.add("is-hidden"); });
+    $("detailMoreBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      $("detailMoreMenu")?.classList.toggle("is-hidden");
+    });
+    $("detailMenuUploadCloudBtn").addEventListener("click", () => {
+      $("detailMoreMenu")?.classList.add("is-hidden");
+      triggerCloudUploadPicker();
+    });
+    $("detailMenuWeeklyBtn").addEventListener("click", () => {
+      $("detailMoreMenu")?.classList.add("is-hidden");
+      $("detailWeeklyToggleBtn")?.click();
+    });
+    $("detailMenuDeleteBtn").addEventListener("click", () => {
+      $("detailMoreMenu")?.classList.add("is-hidden");
+      $("detailTrashBtn")?.click();
+    });
+    $("noVideoCloudUploadBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      triggerCloudUploadPicker();
+    });
+    $("detailTrashBtn").addEventListener("click", () => {
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (!a) return;
+      a.status = "Unwatched";
+      removeAnimeFromWeekly(a.id);
+      saveState(); renderMyListTab(); closeDetail();
+      showToast(`Removed ${a.title} from My List`);
+    });
     $("detailReadMoreBtn").addEventListener("click", () => {
       const syn = $("detailSynopsis");
       const exp = syn.classList.toggle("is-expanded");
       $("detailReadMoreBtn").textContent = exp ? "Show less" : "Read more";
     });
-    $("detailContinueBtn").addEventListener("click", () => {
+    const launchNextEp = () => {
       const a = findAnimeByIdOrTitle(currentDetailId);
       if (!a) return;
       const p = getNextEpisodeInfo(a);
       playEpisode(a, p.seasonIdx, p.ep);
-    });
+    };
+    $("detailContinueBtn").addEventListener("click", launchNextEp);
+    $("detailNextEpBtn").addEventListener("click", launchNextEp);
     $("detailTrailerBtn").addEventListener("click", () => {
       const a = findAnimeByIdOrTitle(currentDetailId);
       if (a) openTrailer(a.title, a.trailerYtId || "", a.anilistId);
@@ -5973,37 +6708,158 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       });
     });
 
-    const toggleWeeklyForCurrent = () => {
+    // G7: Pinned Weekly toggle + Weekday dropdown (adds/moves anime to selected weekday!)
+    $("detailWeeklyToggleBtn").addEventListener("click", () => {
       const a = findAnimeByIdOrTitle(currentDetailId);
       if (!a) return;
-      if (weeklySimpleMap[String(a.id)]) removeAnimeFromWeekly(a.id);
-      else addAnimeToWeeklyDay(a, a.day || "Saturday");
-      $("detailMoreMenu").classList.add("is-hidden");
-    };
-    $("detailWeeklyToggleBtn").addEventListener("click", toggleWeeklyForCurrent);
-    $("detailMenuWeeklyBtn").addEventListener("click", toggleWeeklyForCurrent);
-    $("detailMenuUploadCloudBtn").addEventListener("click", () => { $("detailMoreMenu").classList.add("is-hidden"); triggerCloudUploadPicker(); });
-    $("detailMenuDeleteBtn").addEventListener("click", () => {
-      const a = findAnimeByIdOrTitle(currentDetailId);
-      if (!a) return;
-      a.status = "Unwatched";
-      saveState(); renderMyListTab(); closeDetail();
-      showToast(`Removed ${a.title} from My List`);
+      if (weeklySimpleMap[String(a.id)]) {
+        removeAnimeFromWeekly(a.id);
+      } else {
+        const chosenDay = ($("detailWeeklyDaySelect") && $("detailWeeklyDaySelect").value) || a.day || "Saturday";
+        addAnimeToWeeklyDay(a, chosenDay);
+      }
     });
+    $("detailWeeklyDaySelect").addEventListener("change", (e) => {
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (!a) return;
+      const chosenDay = e.target.value || "Saturday";
+      a.day = chosenDay;
+      addAnimeToWeeklyDay(a, chosenDay);
+    });
+
+    // Part (3): Custom Lists dropdown & + Poster custom season image
+    $("detailListsSelect").addEventListener("change", (e) => {
+      const val = e.target.value;
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (!val || !a) return;
+      const idStr = String(a.id);
+      if (val === "__NEW__") {
+        const name = (prompt("New list name:", "") || "").trim();
+        if (name) {
+          if (!Array.isArray(customListsMap[name])) customListsMap[name] = [];
+          if (!customListsMap[name].includes(idStr)) customListsMap[name].push(idStr);
+          setJson(CUSTOM_LISTS_KEY, customListsMap);
+          showToast(`Added to "${name}"`);
+        }
+      } else {
+        if (!Array.isArray(customListsMap[val])) customListsMap[val] = [];
+        const idx = customListsMap[val].indexOf(idStr);
+        if (idx >= 0) {
+          customListsMap[val].splice(idx, 1);
+          showToast(`Removed from "${val}"`);
+        } else {
+          customListsMap[val].push(idStr);
+          showToast(`Added to "${val}"`);
+        }
+        setJson(CUSTOM_LISTS_KEY, customListsMap);
+      }
+      renderDetailListsDropdown(a);
+    });
+
+    $("detailCustomPosterInput").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (!file || !a) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const maxW = 420;
+          const scale = Math.min(1, maxW / (img.width || 420));
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.84);
+          const sIdx = a.activeSeasonIndex || 0;
+          if (a.seasons[sIdx]) a.seasons[sIdx].poster = dataUrl;
+          if (sIdx === 0) a.poster = dataUrl;
+          saveState();
+          renderDetailBody(a);
+          renderCatalogGrid();
+          showToast("Updated season poster");
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+      e.target.value = "";
+    });
+
+    // Part (4): Seasons Sync, + Season, Tick mode, Upload, Episode Search, Sort, Filters, Mark All, Reset
+    $("detailSyncSeasonsBtn").addEventListener("click", () => {
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (a) syncWatchOrderLive(a, detailSessionToken, true);
+    });
+    $("detailAddSeasonBtn").addEventListener("click", () => {
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (!a) return;
+      const n = a.seasons.length + 1;
+      a.seasons.push({
+        name: `Season ${n}`, anilistId: 0, malId: 0, format: "TV",
+        year: getLocalNow().getFullYear(), episodeCount: 12,
+        poster: getAnimePoster(a), watchedEpisodes: []
+      });
+      a.activeSeasonIndex = a.seasons.length - 1;
+      saveState();
+      renderDetailBody(a);
+      showToast(`Added Season ${n}`);
+    });
+
     $("tickModeBtn").addEventListener("click", () => {
       tickMode = !tickMode;
       $("tickModeBtn").classList.toggle("is-active", tickMode);
-      showToast(tickMode ? "Tick Mode ON — tap episodes to mark watched" : "Tick Mode OFF");
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (a) renderEpisodesGrid(a);
+      showToast(tickMode ? "Tick mode ON — tap episodes to mark DONE" : "Tick mode OFF");
     });
+    $("detailBarUploadBtn").addEventListener("click", () => {
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (!a) return;
+      if (!currentPlaying || String(currentPlaying.animeId) !== String(a.id)) {
+        const p = getNextEpisodeInfo(a);
+        currentPlaying = { animeId: String(a.id), seasonIdx: p.seasonIdx, epNum: p.ep, key: makeEpKey(a.id, p.seasonIdx, p.ep), cloudRec: findCloudEpisodeFor(a, p.seasonIdx, p.ep) };
+      }
+      $("episodeFileInput").click();
+    });
+
+    $("detailEpSearchInput").addEventListener("input", (e) => {
+      detailEpSearch = e.target.value || "";
+      epRangePage = 0;
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (a) renderEpisodesGrid(a);
+    });
+    $("detailEpSortBtn").addEventListener("click", () => {
+      detailEpSort = detailEpSort === "OLDEST" ? "NEWEST" : "OLDEST";
+      $("detailEpSortBtn").textContent = detailEpSort === "OLDEST" ? "Oldest ▾" : "Newest ▾";
+      epRangePage = 0;
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (a) renderEpisodesGrid(a);
+    });
+    $("detailEpFilterRow").querySelectorAll("[data-ep-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        detailEpFilter = btn.getAttribute("data-ep-filter") || "ALL";
+        epRangePage = 0;
+        const a = findAnimeByIdOrTitle(currentDetailId);
+        if (a) renderEpisodesGrid(a);
+      });
+    });
+
     $("markAllWatchedBtn").addEventListener("click", () => {
       const a = findAnimeByIdOrTitle(currentDetailId);
       if (!a) return;
       const s = a.seasons[a.activeSeasonIndex || 0];
-      const allDone = s.watchedEpisodes.length >= s.episodeCount;
-      s.watchedEpisodes = allDone ? [] : Array.from({ length: s.episodeCount }, (_, i) => i + 1);
-      if (!allDone && a.status === "Unwatched") a.status = "Watching";
-      saveState(); renderDetailBody(a);
-      showToast(allDone ? "Cleared watched marks" : `Marked all ${s.episodeCount} episodes watched`);
+      s.watchedEpisodes = Array.from({ length: s.episodeCount }, (_, i) => i + 1);
+      if (a.status === "Unwatched") a.status = "Watching";
+      saveState(); renderDetailBody(a); syncPlayerWatchedButton();
+      showToast(`Marked all ${s.episodeCount} episodes DONE`);
+    });
+    $("resetWatchedBtn").addEventListener("click", () => {
+      const a = findAnimeByIdOrTitle(currentDetailId);
+      if (!a) return;
+      const s = a.seasons[a.activeSeasonIndex || 0];
+      s.watchedEpisodes = [];
+      saveState(); renderDetailBody(a); syncPlayerWatchedButton();
+      showToast("Reset watched progress for this season");
     });
 
     // F8: Search Controls
@@ -6150,20 +7006,81 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       e.target.value = "";
     });
 
-    $("cloudFileInput").addEventListener("change", (e) => {
-      const files = Array.from(e.target.files || []);
+    let _webUploadCancelFlag = false;
+    $("v151CancelUploadBtn").addEventListener("click", () => { _webUploadCancelFlag = true; });
+
+    $("cloudFileInput").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []).slice(0, 100);
+      e.target.value = "";
       if (!files.length) return;
-      const tasks = files.map((f) => ({ fileName: f.name, status: "done", percent: 100 }));
-      files.forEach((f, i) => {
+      _webUploadCancelFlag = false;
+      const totalBytes = files.reduce((acc, f) => acc + (Number(f.size) || 0), 0);
+      let uploadedBytes = 0;
+      const startedAt = performance.now();
+      const tasks = files.map((f) => ({ fileName: f.name, status: "queued", percent: 0, speedBps: 0 }));
+
+      // Show Upload Queue Box immediately with live % + ETA
+      renderUploadQueueSnapshot({
+        totalCount: files.length, completedCount: 0, activeCount: 1, failedCount: 0,
+        isRunning: true, uploadedBytes: 0, totalBytes, overallPercent: 1,
+        speedBps: 0, etaSeconds: Math.max(2, files.length * 2), state: "uploading", tasks
+      });
+
+      let doneCount = 0;
+      for (let i = 0; i < files.length; i++) {
+        if (_webUploadCancelFlag) break;
+        const f = files[i];
+        const fSize = Number(f.size) || 1048576;
+        tasks[i].status = "uploading";
+        tasks[i].percent = 25;
+        const elapsedS = Math.max(0.25, (performance.now() - startedAt) / 1000);
+        const estSpeed = Math.max(1048576, (uploadedBytes + fSize * 0.25) / elapsedS);
+        const remBytes = Math.max(0, totalBytes - (uploadedBytes + fSize * 0.25));
+        renderUploadQueueSnapshot({
+          totalCount: files.length, completedCount: doneCount, activeCount: 1, failedCount: 0,
+          isRunning: true, uploadedBytes: Math.round(uploadedBytes + fSize * 0.25), totalBytes,
+          speedBps: estSpeed, etaSeconds: remBytes / estSpeed, state: "uploading", tasks
+        });
+
+        await new Promise((r) => setTimeout(r, 140));
+        if (_webUploadCancelFlag) break;
+
         const rec = repairCloudEpisodeRecord({ id: `local_cld_${Date.now()}_${i}`, fileName: f.name, size: f.size }, i);
         sessionBlobUrls.set(rec.id, URL.createObjectURL(f));
+        const animeMatch = ensureAnimeForCloudTitle(rec);
+        const sIdxMatch = animeMatch ? resolveSeasonIdxForCloud(animeMatch, rec) : 0;
+        if (animeMatch) {
+          try { await saveLocalEpisodeBlob(makeEpKey(animeMatch.id, sIdxMatch, rec.epNum || 1), f); } catch (_) {}
+        }
         cloudEpisodes.unshift(rec);
-      });
-      rebuildCloudCatalogIndex(); saveCloudState();
-      renderUploadQueueSnapshot({ totalCount: files.length, completedCount: files.length, activeCount: 0, isRunning: false, state: "complete", tasks });
-      renderCloudTab(); renderCatalogGrid(); renderTrendingAndPopular();
-      showToast(`Linked ${files.length} file${files.length === 1 ? "" : "s"}`);
-      e.target.value = "";
+        uploadedBytes += fSize;
+        doneCount++;
+        tasks[i].status = "done";
+        tasks[i].percent = 100;
+
+        const elNow = Math.max(0.25, (performance.now() - startedAt) / 1000);
+        const spdNow = uploadedBytes / elNow;
+        const remNow = Math.max(0, totalBytes - uploadedBytes);
+        renderUploadQueueSnapshot({
+          totalCount: files.length, completedCount: doneCount, activeCount: i < files.length - 1 ? 1 : 0, failedCount: 0,
+          isRunning: i < files.length - 1, uploadedBytes, totalBytes,
+          speedBps: spdNow, etaSeconds: i < files.length - 1 ? remNow / Math.max(1, spdNow) : 0,
+          state: i < files.length - 1 ? "item_done" : "complete", tasks
+        });
+      }
+
+      if (_webUploadCancelFlag) return;
+      rebuildCloudCatalogIndex();
+      saveCloudState();
+      renderDriveStorageGraph();
+      renderCloudTab();
+      renderCatalogGrid();
+      renderTrendingAndPopular();
+      if (currentDetailId) {
+        const curA = findAnimeByIdOrTitle(currentDetailId);
+        if (curA) renderDetailBody(curA);
+      }
+      showToast(`Uploaded ${doneCount} video${doneCount === 1 ? "" : "s"} to Cloud ✓`);
     });
 
     $("subtitleFileInput").addEventListener("change", async (e) => {
@@ -6183,6 +7100,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       e.target.value = "";
     });
 
+    window.addEventListener("resize", () => requestAnimationFrame(updateDockedCategoryBarVisibility), { passive: true });
     window.addEventListener("keydown", (e) => { if (e.key === "Escape") handleAndroidBack(); });
   }
 

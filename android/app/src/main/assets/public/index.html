@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <style id="bitanimeDesignSystem">
-/* hallmark · v2.4.0 · BitAnime Obsidian Rose · v177.1 Build 259 (REBUILD FIX 4) */
+/* hallmark · v2.5.0 · BitAnime Obsidian Rose · v177.1 Build 259 (REBUILD FIX 5) */
 :root {
   --bg: #000000;
   --surface: #0D0E12;
@@ -433,7 +433,6 @@ input, select, textarea { touch-action: manipulation; }
 .nav-item { position: relative; height: var(--nav-h); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); font-size: 11px; font-weight: 500; transition: color 140ms var(--ease); }
 .nav-item svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .nav-item.is-active { color: var(--accent); font-weight: 600; }
-.nav-item.is-active::before { content: ""; position: absolute; top: 0; left: 24%; right: 24%; height: 2px; background: var(--accent); }
 .nav-badge { position: absolute; top: 7px; right: calc(50% - 22px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--accent); color: var(--text); font-family: var(--font-mono); font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 
 /* DETAIL VIEW — REFERENCE DESIGN 1 & VIDEO PLAYER — REFERENCE DESIGN 2 (G3–G7) */
@@ -470,6 +469,26 @@ input, select, textarea { touch-action: manipulation; }
 
 #detailModal.is-playing-video #detailTopbar,
 #detailModal.is-playing-video #detailInfoBanner { display: none !important; }
+#detailModal.detail-dim-backdrop.is-native-inline-playing {
+  padding: 0 !important;
+  background: #0A0B0F !important;
+}
+#detailModal.is-native-inline-playing .detail-sheet-card {
+  border-radius: 0 !important;
+  border: 0 !important;
+  max-width: 100% !important;
+  box-shadow: none !important;
+}
+#detailModal.is-native-inline-playing .ref-player-header,
+#detailModal.is-native-inline-playing #playerStage {
+  display: none !important;
+}
+#detailModal.is-native-inline-playing #playerWrapper {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-top: 0;
+}
 
 /* REFERENCE DESIGN 1 — PART (1) POSTER LEFT + TITLE/SYNOPSIS/INFO RIGHT */
 .ref-detail-hero { padding: 14px 14px 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; background: #0A0B0F; }
@@ -502,29 +521,29 @@ input, select, textarea { touch-action: manipulation; }
   background: rgba(255, 64, 129, 0.16); border-color: var(--accent-border); color: var(--accent-light);
 }
 
-/* PART (2) ACTION ROW: CONTINUE + Watching / Completed / Plan / Trailer */
-.ref-action-row { display: flex; align-items: center; gap: 7px; overflow-x: auto; padding-bottom: 2px; }
+/* PART (2) ACTION ROW: CONTINUE + Watching / Completed / Plan / Trailer (never cut off on mobile) */
+.ref-action-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-bottom: 2px; }
 .ref-continue-btn {
-  height: 36px; padding: 0 14px; border-radius: 9px;
+  height: 34px; padding: 0 12px; border-radius: 9px;
   background: var(--accent); color: #ffffff;
-  font-size: 12px; font-weight: 700;
-  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;
+  font-size: 11.5px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
   transition: background-color 140ms var(--ease), transform 110ms var(--ease);
 }
 .ref-continue-btn:hover { background: var(--accent-dark); }
 .ref-continue-btn:active { transform: scale(0.96); }
 .ref-status-btn {
-  height: 36px; padding: 0 12px; border-radius: 9px;
+  height: 34px; padding: 0 10px; border-radius: 9px;
   background: #14161D; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text-2);
-  font-size: 12px; font-weight: 600;
-  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
+  font-size: 11.5px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0;
   transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
 }
 .ref-status-btn:hover { border-color: var(--border-hi); color: var(--text); }
 .ref-status-btn.is-active { background: #FFFFFF; border-color: #FFFFFF; color: #090A0E; font-weight: 700; }
 
-/* PART (3) LISTS ROW: Pinned Weekly + Weekday Dropdown + Lists + Poster */
-.ref-lists-row { display: flex; align-items: center; gap: 7px; overflow-x: auto; padding-bottom: 2px; }
+/* PART (3) LISTS ROW: Pinned Weekly + Weekday Dropdown + Lists + Poster (never cut off on mobile) */
+.ref-lists-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-bottom: 2px; }
 .ref-pin-btn {
   height: 32px; padding: 0 11px; border-radius: 8px;
   background: #14161D; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text-2);
@@ -669,8 +688,8 @@ input, select, textarea { touch-action: manipulation; }
 .ep-btn.is-watched { background: rgba(16, 185, 129, 0.15); border-color: #34D399; }
 .ep-btn.is-watched .ep-btn-num { color: #ECFDF5; }
 .ep-btn.is-watched .ep-btn-sub { color: #34D399; }
-.ep-btn.is-cloud:not(.is-watched):not(.is-playing) { border-color: rgba(255, 64, 129, 0.36); background: rgba(255, 64, 129, 0.08); }
-.ep-btn.is-cloud:not(.is-watched):not(.is-playing) .ep-btn-sub { color: var(--accent-light); }
+.ep-btn.is-cloud:not(.is-watched):not(.is-playing) { border-color: rgba(255, 255, 255, 0.14); background: #131620; }
+.ep-btn.is-cloud:not(.is-watched):not(.is-playing) .ep-btn-sub { color: var(--text-2); }
 .ep-btn.is-uploaded::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--positive); }
 .ep-btn.is-cloud:not(.is-uploaded)::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-light); }
 .ep-btn.is-playing { background: rgba(255, 64, 129, 0.24); border: 1.5px solid var(--accent); box-shadow: 0 0 0 1px rgba(255, 64, 129, 0.28); }
@@ -1962,7 +1981,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   const APP_BUILD = "259";
   const VERSION_NAME = "177.1";
   const VERSION_CODE = 259;
-  const SCHEMA_KEY = "bitanime_schema_v1771_b259_fix2";
+  const SCHEMA_KEY = "bitanime_schema_v1771_b259_fix6";
 
   const STATE_KEY = "bitanime_v11_state";
   const RECENT_WATCH_KEY = "bitanime_v11_recent_watch";
@@ -2023,6 +2042,10 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     .replace(/&/g, "&amp;").replace(/</g, "&lt;")
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const normT = (s) => String(s || "")
+    .replace(/[\u00bd]/g, " 1 2 ")
+    .replace(/[\u00bc]/g, " 1 4 ")
+    .replace(/[\u00be]/g, " 3 4 ")
+    .replace(/[×✕]/g, " x ")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const safeJson = (k, fb) => {
@@ -2289,6 +2312,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if (/^wind breaker\b/.test(t)) return "wind breaker";
     if (/^kaiju no 8\b/.test(t)) return "kaiju no 8";
     if (/^naruto\b/.test(t)) return "naruto";
+    if (/^ranma\b/.test(t) && (t.includes("2024") || t.includes("1 2") || t === "ranma")) return "ranma 1 2 2024";
     if (/^the detective is already dead\b/.test(t)) return "the detective is already dead";
     if (/^a wild last boss appeared\b/.test(t)) return "a wild last boss appeared";
     if (/^the iceblade sorcerer\b/.test(t)) return "the iceblade sorcerer shall rule the world";
@@ -2599,6 +2623,237 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     };
   }
 
+
+  function extractSeasonNumFromName(name) {
+    const s = String(name || "");
+    const m = s.match(/\b(?:season\s*(\d{1,2})|s(\d{1,2})\b|(\d{1,2})(?:st|nd|rd|th)\s+season|tybw\s+part\s*(\d{1,2}))/i);
+    if (m) return Number(m[1] || m[2] || m[3] || m[4] || 0);
+    return 0;
+  }
+
+  function extractPartNumFromName(name) {
+    const m = String(name || "").match(/\b(?:part|cour)\s*(\d{1,2})\b/i);
+    return m ? Number(m[1] || 0) : 0;
+  }
+
+  function isGenericSeasonOneName(name, animeTitle) {
+    const n = normT(name);
+    const at = normT(animeTitle);
+    const fk = normalizeFranchiseKey(animeTitle);
+    if (!n) return true;
+    if (/^(?:season\s*1|s0?1|1st\s+season)$/.test(n)) return true;
+    if (at && (n === at || n.replace(/\b(?:19|20)\d{2}\b/g, "").trim() === at.replace(/\b(?:19|20)\d{2}\b/g, "").trim())) return true;
+    if (fk && normalizeFranchiseKey(name) === fk && !extractSeasonNumFromName(name) && !extractPartNumFromName(name)) return true;
+    return false;
+  }
+
+  // I4 + I5: Merge duplicate/split season records inside ONE anime & sort into canonical Watch Order
+  function deduplicateAndSortSeasons(anime) {
+    if (!anime || !Array.isArray(anime.seasons) || !anime.seasons.length) return;
+    const raw = anime.seasons.filter((s) => s && (isMainWatchOrderEntry(s) || (Array.isArray(s.watchedEpisodes) && s.watchedEpisodes.length > 0)));
+    const source = raw.length ? raw : anime.seasons.filter(Boolean);
+    const merged = [];
+
+    const mergeInto = (dst, src) => {
+      const dstNameGeneric = isGenericSeasonOneName(dst.name, anime.title);
+      const srcNameGeneric = isGenericSeasonOneName(src.name, anime.title);
+      if (dstNameGeneric && !srcNameGeneric && extractSeasonNumFromName(src.name) === 1) {
+        dst.name = src.name;
+      } else if (/^season\s*1$/i.test(src.name) && normT(dst.name) === normT(anime.title)) {
+        dst.name = "Season 1";
+      }
+      if (!dst.anilistId && Number(src.anilistId) > 0) dst.anilistId = Number(src.anilistId);
+      if (!dst.malId && Number(src.malId) > 0) dst.malId = Number(src.malId);
+      if ((!dst.year || dst.year < 1960) && Number(src.year) > 1960) dst.year = Number(src.year);
+      dst.episodeCount = Math.max(Number(dst.episodeCount || 1), Number(src.episodeCount || 1));
+      if ((!dst.poster || !/^https?:\/\//i.test(dst.poster)) && src.poster && /^https?:\/\//i.test(src.poster)) {
+        dst.poster = src.poster;
+      }
+      if (!dst.status && src.status) dst.status = src.status;
+      if (dst.upcoming && !src.upcoming) dst.upcoming = false;
+      const wSet = new Set([...(dst.watchedEpisodes || []), ...(src.watchedEpisodes || [])].map(Number).filter((n) => n >= 1));
+      dst.watchedEpisodes = Array.from(wSet).sort((a, b) => a - b);
+    };
+
+    for (let i = 0; i < source.length; i++) {
+      const s = source[i];
+      const sFmt = String(s.format || "TV").toUpperCase();
+      const sAid = Number(s.anilistId || 0);
+      const sNum = extractSeasonNumFromName(s.name);
+      const pNum = extractPartNumFromName(s.name);
+      const sNorm = normT(s.name);
+      const sGeneric1 = (sFmt === "TV" || sFmt === "ONA") && isGenericSeasonOneName(s.name, anime.title);
+
+      let match = null;
+      for (let j = 0; j < merged.length; j++) {
+        const m = merged[j];
+        const mFmt = String(m.format || "TV").toUpperCase();
+        const mAid = Number(m.anilistId || 0);
+        const mNum = extractSeasonNumFromName(m.name);
+        const mPart = extractPartNumFromName(m.name);
+        const mNorm = normT(m.name);
+        const mGeneric1 = (mFmt === "TV" || mFmt === "ONA") && isGenericSeasonOneName(m.name, anime.title);
+
+        if (sAid > 0 && mAid > 0 && sAid === mAid) { match = m; break; }
+        if (sNorm && mNorm && sNorm === mNorm && sFmt === mFmt) { match = m; break; }
+        if (sGeneric1 && mGeneric1 && sFmt === mFmt) { match = m; break; }
+        if (sNum > 0 && mNum === sNum && pNum === mPart && sFmt === mFmt && (!sAid || !mAid || sAid === mAid)) { match = m; break; }
+        if (sFmt === mFmt && sFmt === "TV" && s.year > 1960 && m.year === s.year && (sGeneric1 || mGeneric1) && pNum === mPart && (sNum <= 1 && mNum <= 1)) { match = m; break; }
+      }
+
+      if (match) {
+        mergeInto(match, s);
+      } else {
+        const clone = Object.assign({}, s, {
+          format: sFmt,
+          anilistId: sAid,
+          malId: Number(s.malId || 0),
+          year: Number(s.year || 0),
+          episodeCount: Math.max(1, Number(s.episodeCount || s.episodes || 12)),
+          watchedEpisodes: Array.isArray(s.watchedEpisodes) ? Array.from(new Set(s.watchedEpisodes.map(Number).filter((n) => n >= 1))).sort((a, b) => a - b) : []
+        });
+        if (merged.length === 0 && (sFmt === "TV" || sFmt === "ONA") && normT(clone.name) === normT(anime.title)) {
+          clone.name = "Season 1";
+        }
+        merged.push(clone);
+      }
+    }
+
+    const isSeed = String(anime.id || "").startsWith("seed_");
+    if (!isSeed || merged.some((s, idx) => idx > 0 && s.year > 1960 && merged[idx - 1].year > 1960 && s.year < merged[idx - 1].year && !merged[idx - 1].upcoming)) {
+      const fmtOrder = (f) => (f === "TV" ? 0 : f === "ONA" ? 1 : f === "MOVIE" ? 2 : 3);
+      merged.forEach((s, idx) => { s._origIdx = idx; });
+      merged.sort((a, b) => {
+        const aUp = a.upcoming || a.status === "NOT_YET_RELEASED" ? 1 : 0;
+        const bUp = b.upcoming || b.status === "NOT_YET_RELEASED" ? 1 : 0;
+        if (aUp !== bUp) return aUp - bUp;
+        const aY = a.year > 1960 ? a.year : 9998;
+        const bY = b.year > 1960 ? b.year : 9998;
+        if (aY !== bY) return aY - bY;
+        const aSn = extractSeasonNumFromName(a.name) || (isGenericSeasonOneName(a.name, anime.title) ? 1 : 99);
+        const bSn = extractSeasonNumFromName(b.name) || (isGenericSeasonOneName(b.name, anime.title) ? 1 : 99);
+        if (aSn !== bSn) return aSn - bSn;
+        const aPn = extractPartNumFromName(a.name);
+        const bPn = extractPartNumFromName(b.name);
+        if (aPn !== bPn) return aPn - bPn;
+        const fo = fmtOrder(a.format) - fmtOrder(b.format);
+        if (fo !== 0) return fo;
+        return (a._origIdx || 0) - (b._origIdx || 0);
+      });
+      merged.forEach((s) => { delete s._origIdx; });
+    }
+
+    // Ensure no two seasons repeat the exact same poster URL
+    const seenPosters = new Set();
+    merged.forEach((s, idx) => {
+      if (s.poster && /^https?:\/\//i.test(s.poster)) {
+        if (seenPosters.has(s.poster)) {
+          const alt = (s.anilistId > 0 && lookupCachedPoster(`${anime.title} ${s.name}`, s.anilistId)) || "";
+          s.poster = (alt && !seenPosters.has(alt)) ? alt : "";
+        }
+        if (s.poster) seenPosters.add(s.poster);
+      } else if (idx === 0 && anime.poster && /^https?:\/\//i.test(anime.poster)) {
+        s.poster = anime.poster;
+        seenPosters.add(s.poster);
+      }
+    });
+
+    anime.seasons = merged;
+    anime.activeSeasonIndex = Math.max(0, Math.min(anime.seasons.length - 1, Number(anime.activeSeasonIndex || 0)));
+  }
+
+  // I4 + I5: Merge any duplicate anime records across the entire catalog into ONE canonical record
+  function deduplicateAnimeCatalog() {
+    if (!Array.isArray(animeList) || !animeList.length) return;
+    const byKey = new Map();
+    const idRemap = new Map();
+    const unique = [];
+
+    const canonicalKeyFor = (a) => {
+      if (!a) return "";
+      const fk = normalizeFranchiseKey(a.title || a.alias || "");
+      if (fk) return fk.replace(/^the\s+/, "").trim();
+      return normT(a.title || a.id).replace(/^the\s+/, "").trim();
+    };
+
+    const scoreRecord = (a) => {
+      let sc = 0;
+      if (String(a.id || "").startsWith("seed_")) sc += 1000;
+      if (Number(a.anilistId) > 0) sc += 100;
+      sc += Math.min(50, (a.seasons ? a.seasons.length : 0) * 10);
+      if (hasRealPoster(a)) sc += 30;
+      return sc;
+    };
+
+    const ordered = [...animeList].sort((a, b) => scoreRecord(b) - scoreRecord(a));
+    for (let i = 0; i < ordered.length; i++) {
+      const a = ordered[i];
+      if (!a || !a.title) continue;
+      a.franchiseKey = normalizeFranchiseKey(a.title);
+      const key = canonicalKeyFor(a);
+      const aidKey = Number(a.anilistId) > 0 ? `aid:${a.anilistId}` : "";
+      const existing = (key && byKey.get(key)) || (aidKey && byKey.get(aidKey)) || null;
+
+      if (existing && existing !== a) {
+        idRemap.set(String(a.id), String(existing.id));
+        if (existing.status === "Unwatched" && a.status && a.status !== "Unwatched") existing.status = a.status;
+        if (!hasRealPoster(existing) && hasRealPoster(a)) existing.poster = a.poster;
+        if (!existing.anilistId && a.anilistId) existing.anilistId = a.anilistId;
+        if (!existing.malId && a.malId) existing.malId = a.malId;
+        if (Array.isArray(a.seasons) && a.seasons.length) {
+          existing.seasons = [...(existing.seasons || []), ...a.seasons];
+        }
+        deduplicateAndSortSeasons(existing);
+      } else {
+        deduplicateAndSortSeasons(a);
+        unique.push(a);
+        if (key) byKey.set(key, a);
+        if (aidKey) byKey.set(aidKey, a);
+        if (a.alias) {
+          const ak = normalizeFranchiseKey(a.alias).replace(/^the\s+/, "").trim();
+          if (ak && !byKey.has(ak)) byKey.set(ak, a);
+        }
+      }
+    }
+
+    animeList = unique;
+
+    if (idRemap.size > 0) {
+      Object.keys(weeklySimpleMap || {}).forEach((wkId) => {
+        const mapped = idRemap.get(String(wkId));
+        if (mapped) {
+          if (!weeklySimpleMap[mapped]) {
+            const target = findAnimeByIdOrTitle(mapped);
+            weeklySimpleMap[mapped] = Object.assign({}, weeklySimpleMap[wkId], { animeId: mapped, title: target ? target.title : weeklySimpleMap[wkId].title });
+          }
+          delete weeklySimpleMap[wkId];
+        }
+      });
+      recentWatched = recentWatched.map((r) => {
+        if (!r) return r;
+        const m = idRemap.get(String(r.animeId));
+        return m ? Object.assign({}, r, { animeId: m }) : r;
+      });
+      const seenRw = new Set();
+      recentWatched = recentWatched.filter((r) => {
+        if (!r || !r.animeId) return false;
+        const k = String(r.animeId);
+        if (seenRw.has(k)) return false;
+        seenRw.add(k);
+        return true;
+      });
+      downloadsList = downloadsList.map((d) => {
+        if (!d) return d;
+        const m = idRemap.get(String(d.animeId));
+        if (!m) return d;
+        return Object.assign({}, d, { animeId: m, key: makeEpKey(m, d.seasonIdx || 0, d.epNum || 1) });
+      });
+      if (currentDetailId && idRemap.has(String(currentDetailId))) {
+        currentDetailId = idRemap.get(String(currentDetailId));
+      }
+    }
+  }
+
   function loadAllState() {
     const freshList = SEED.catalog.map(hydrateAnimeFromSeed);
     const byId = new Map(freshList.map((a) => [String(a.id), a]));
@@ -2683,6 +2938,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if (needWatchRepair) { try { localStorage.setItem(WATCH_REPAIR_KEY, "1"); } catch (_) {} }
 
     animeList = freshList;
+    deduplicateAnimeCatalog();
     recentWatched = safeJson(RECENT_WATCH_KEY, []);
     if (!Array.isArray(recentWatched)) recentWatched = [];
     recentSearches = safeJson(RECENT_SEARCH_KEY, []);
@@ -2742,11 +2998,16 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (hit) return hit;
       const fk = normalizeFranchiseKey(title);
       if (fk && fk.length >= 3) {
-        hit = animeList.find((a) => a.franchiseKey === fk || normalizeFranchiseKey(a.title) === fk);
+        hit = animeList.find((a) => a.franchiseKey === fk || normalizeFranchiseKey(a.title) === fk || (a.alias && normalizeFranchiseKey(a.alias) === fk));
         if (hit) return hit;
         const noThe = fk.replace(/^the\s+/, "");
         hit = animeList.find((a) => (a.franchiseKey || normalizeFranchiseKey(a.title)).replace(/^the\s+/, "") === noThe);
         if (hit) return hit;
+        const noYear = noThe.replace(/\b(?:19|20)\d{2}\b/g, "").replace(/\s+/g, " ").trim();
+        if (noYear.length >= 4) {
+          hit = animeList.find((a) => (a.franchiseKey || normalizeFranchiseKey(a.title)).replace(/^the\s+/, "").replace(/\b(?:19|20)\d{2}\b/g, "").replace(/\s+/g, " ").trim() === noYear);
+          if (hit) return hit;
+        }
       }
     }
     return null;
@@ -2944,8 +3205,16 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const q = normT(cloudTitle);
     if (!q || !animeList.length) return null;
     const fk = normalizeFranchiseKey(cloudTitle);
+    const fkNoThe = fk.replace(/^the\s+/, "").trim();
+    const fkNoYear = fkNoThe.replace(/\b(?:19|20)\d{2}\b/g, "").replace(/\s+/g, " ").trim();
+
     if (fk) {
-      const fHit = animeList.find((a) => a && (a.franchiseKey === fk || normalizeFranchiseKey(a.title) === fk));
+      const fHit = animeList.find((a) => {
+        if (!a) return false;
+        const af = a.franchiseKey || normalizeFranchiseKey(a.title);
+        const al = a.alias ? normalizeFranchiseKey(a.alias) : "";
+        return af === fk || al === fk || af.replace(/^the\s+/, "") === fkNoThe || (al && al.replace(/^the\s+/, "") === fkNoThe);
+      });
       if (fHit) return fHit;
     }
     for (let i = 0; i < animeList.length; i++) {
@@ -2954,17 +3223,29 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (normT(a.title) === q || (a.alias && normT(a.alias) === q)) return a;
     }
     const qNoThe = q.replace(/^the\s+/, "");
+    const qNoYear = qNoThe.replace(/\b(?:19|20)\d{2}\b/g, "").replace(/\s+/g, " ").trim();
     for (let i = 0; i < animeList.length; i++) {
       const a = animeList[i];
       if (!a) continue;
-      if (normT(a.title).replace(/^the\s+/, "") === qNoThe) return a;
+      const atNoThe = normT(a.title).replace(/^the\s+/, "");
+      const atNoYear = atNoThe.replace(/\b(?:19|20)\d{2}\b/g, "").replace(/\s+/g, " ").trim();
+      const alNoYear = a.alias ? normT(a.alias).replace(/^the\s+/, "").replace(/\b(?:19|20)\d{2}\b/g, "").replace(/\s+/g, " ").trim() : "";
+      if (atNoThe === qNoThe || (qNoYear.length >= 4 && (atNoYear === qNoYear || (alNoYear && alNoYear === qNoYear)))) return a;
+    }
+    if (fkNoYear.length >= 4) {
+      const yrHit = animeList.find((a) => {
+        if (!a) return false;
+        const afNoYear = (a.franchiseKey || normalizeFranchiseKey(a.title)).replace(/^the\s+/, "").replace(/\b(?:19|20)\d{2}\b/g, "").replace(/\s+/g, " ").trim();
+        return afNoYear && afNoYear === fkNoYear;
+      });
+      if (yrHit) return yrHit;
     }
     if (q.length >= 4) {
       let best = null, bestDiff = 9999;
       for (let i = 0; i < animeList.length; i++) {
         const a = animeList[i];
         const nt = normT(a.title);
-        if (nt && nt.length >= 4 && (nt.includes(q) || q.includes(nt))) {
+        if (nt && nt.length >= 4 && (nt.includes(q) || q.includes(nt) || (qNoYear.length >= 4 && (nt.includes(qNoYear) || qNoYear.includes(nt))))) {
           const diff = Math.abs(nt.length - q.length);
           if (diff < bestDiff) { bestDiff = diff; best = a; }
         }
@@ -2974,7 +3255,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     return null;
   }
 
-  function resolveSeasonIdxForCloud(anime, ep) {
+  // I6: Match uploaded episode to exact ANIME + SEASON; create season UNDER the one anime if missing (never a duplicate anime card!)
+  function resolveSeasonIdxForCloud(anime, ep, allowCreateSeason = false) {
     if (!anime || !Array.isArray(anime.seasons) || !anime.seasons.length) return 0;
     const seasons = anime.seasons;
     if (ep && ep.overrideSeasonIdx !== undefined && ep.overrideSeasonIdx !== null) {
@@ -2990,7 +3272,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if (hint) {
       for (let i = 0; i < seasons.length; i++) {
         const sn = normT(seasons[i].name);
-        const tokens = sn.split(/\s+/).filter((w) => w.length >= 4 && !/^(season|part|cour|bleach|tybw)$/.test(w));
+        const tokens = sn.split(/\s+/).filter((w) => w.length >= 4 && !/^(season|part|cour|bleach|tybw|anime)$/.test(w));
         if (tokens.length && tokens.every((w) => hint.includes(w))) return i;
       }
     }
@@ -2999,6 +3281,14 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (mIdx >= 0) return mIdx;
       const anyM = seasons.findIndex((s) => s.format === "MOVIE");
       if (anyM >= 0) return anyM;
+      if (allowCreateSeason) {
+        seasons.push({
+          name: "Movie", anilistId: 0, malId: 0, format: "MOVIE",
+          year: Number(anime.year || getLocalNow().getFullYear()), episodeCount: Math.max(1, Number(ep && ep.epNum) || 1),
+          poster: "", watchedEpisodes: []
+        });
+        return seasons.length - 1;
+      }
     }
     if (isSpecial) {
       const spIdx = seasons.findIndex((s) => s.format === "OVA" || s.format === "SPECIAL" || s.format === "ONA");
@@ -3007,6 +3297,17 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if (pNum > 0) {
       const exactP = seasons.findIndex((s) => new RegExp(`\\b(?:season\\s*${sNum}|s${sNum})\\b.*\\b(?:part|cour)\\s*${pNum}\\b`, "i").test(s.name));
       if (exactP >= 0) return exactP;
+      if (allowCreateSeason) {
+        const newName = `Season ${sNum} Part ${pNum}`;
+        seasons.push({
+          name: newName, anilistId: 0, malId: 0, format: "TV",
+          year: Number(anime.year || getLocalNow().getFullYear()), episodeCount: Math.max(12, Number(ep && ep.epNum) || 12),
+          poster: "", watchedEpisodes: []
+        });
+        deduplicateAndSortSeasons(anime);
+        const createdIdx = anime.seasons.findIndex((s) => normT(s.name) === normT(newName));
+        if (createdIdx >= 0) return createdIdx;
+      }
     }
     const exactS = seasons.findIndex((s) => new RegExp(`\\b(?:season\\s*${sNum}|s${sNum}|tybw\\s*part\\s*${sNum})\\b`, "i").test(s.name));
     if (exactS >= 0) return exactS;
@@ -3014,6 +3315,18 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const tvIndices = [];
     seasons.forEach((s, idx) => { if (s.format === "TV" || s.format === "ONA") tvIndices.push(idx); });
     if (sNum >= 1 && sNum <= tvIndices.length) return tvIndices[sNum - 1];
+
+    if (allowCreateSeason && sNum > tvIndices.length) {
+      const newName = `Season ${sNum}`;
+      seasons.push({
+        name: newName, anilistId: 0, malId: 0, format: "TV",
+        year: Number(anime.year || getLocalNow().getFullYear()), episodeCount: Math.max(12, Number(ep && ep.epNum) || 12),
+        poster: "", watchedEpisodes: []
+      });
+      deduplicateAndSortSeasons(anime);
+      const createdIdx = anime.seasons.findIndex((s) => normT(s.name) === normT(newName));
+      if (createdIdx >= 0) return createdIdx;
+    }
     return Math.max(0, Math.min(seasons.length - 1, sNum - 1));
   }
 
@@ -3069,6 +3382,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   }
 
   function rebuildCloudCatalogIndex() {
+    deduplicateAnimeCatalog();
     cloudEpisodes = (Array.isArray(cloudEpisodes) ? cloudEpisodes : []).filter(isValidCloudVideoRecord);
     cloudCatalogMap = new Map();
     cloudSeasonCountMap = new Map();
@@ -3079,9 +3393,11 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (!ep) continue;
       const anime = ensureAnimeForCloudTitle(ep);
       if (!anime) continue;
-      const sIdx = resolveSeasonIdxForCloud(anime, ep);
+      const sIdx = resolveSeasonIdxForCloud(anime, ep, true);
       const epNum = Math.max(1, Number(ep.overrideEpNum || ep.epNum) || 1);
       if (anime.seasons[sIdx] && epNum > anime.seasons[sIdx].episodeCount) anime.seasons[sIdx].episodeCount = epNum;
+      ep._resolvedAnimeId = String(anime.id);
+      ep._resolvedSeasonIdx = sIdx;
       const fullKey = `${anime.id}_s${sIdx}_ep${epNum}`;
       if (!cloudCatalogMap.has(fullKey)) {
         cloudCatalogMap.set(fullKey, ep);
@@ -3095,10 +3411,32 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     }
   }
 
+  // I1 + I6: Always look up Cloud record FIRST by exact (anime + season + episode) with direct fallback scan
   function findCloudEpisodeFor(anime, sIdx, epNum) {
     if (!anime) return null;
     if (cloudCatalogMap.size === 0 && cloudEpisodes.length > 0) rebuildCloudCatalogIndex();
-    return cloudCatalogMap.get(`${anime.id}_s${sIdx}_ep${epNum}`) || null;
+    const targetEp = Math.max(1, Number(epNum) || 1);
+    const targetSIdx = Math.max(0, Number(sIdx) || 0);
+    const direct = cloudCatalogMap.get(`${anime.id}_s${targetSIdx}_ep${targetEp}`);
+    if (direct) return direct;
+    if (Array.isArray(cloudEpisodes) && cloudEpisodes.length > 0) {
+      const fk = anime.franchiseKey || normalizeFranchiseKey(anime.title);
+      for (let i = 0; i < cloudEpisodes.length; i++) {
+        const rec = cloudEpisodes[i];
+        if (!rec) continue;
+        const rEp = Math.max(1, Number(rec.overrideEpNum || rec.epNum) || 1);
+        if (rEp !== targetEp) continue;
+        const sameAnime = (rec._resolvedAnimeId && String(rec._resolvedAnimeId) === String(anime.id))
+          || (fk && normalizeFranchiseKey(rec.animeTitle) === fk);
+        if (!sameAnime) continue;
+        const rSIdx = resolveSeasonIdxForCloud(anime, rec, false);
+        if (rSIdx === targetSIdx) {
+          cloudCatalogMap.set(`${anime.id}_s${targetSIdx}_ep${targetEp}`, rec);
+          return rec;
+        }
+      }
+    }
+    return null;
   }
   function getCloudCountForAnime(anime) {
     if (!anime) return 0;
@@ -5178,6 +5516,13 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
         const nm = n.title.english || n.title.romaji || `Part ${anime.seasons.length + 1}`;
         if (!ALLOWED_FMT.has(fmt) || existingByAid.has(Number(n.id))) return;
         if (!isMainWatchOrderEntry({ name: nm, format: fmt })) return;
+        const dupSeason = anime.seasons.find((s) => (s.format === fmt && isGenericSeasonOneName(s.name, anime.title) && isGenericSeasonOneName(nm, anime.title)) || (s.format === fmt && s.year > 1960 && Number(n.seasonYear) === s.year && extractSeasonNumFromName(s.name) === extractSeasonNumFromName(nm) && extractPartNumFromName(s.name) === extractPartNumFromName(nm)));
+        if (dupSeason) {
+          if (!dupSeason.anilistId) dupSeason.anilistId = Number(n.id);
+          if (!dupSeason.poster && n.coverImage) dupSeason.poster = n.coverImage.large || n.coverImage.extraLarge || "";
+          existingByAid.set(Number(n.id), dupSeason);
+          return;
+        }
         anime.seasons.push({
           name: nm,
           anilistId: Number(n.id), malId: Number(n.idMal || 0),
@@ -5190,9 +5535,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
         added++;
       });
 
-      if (added > 0) {
-        const fmtOrder = (f) => (f === "TV" ? 0 : f === "MOVIE" ? 1 : 2);
-        anime.seasons.sort((a, b) => (a.upcoming || !a.year ? 9999 : a.year) - (b.upcoming || !b.year ? 9999 : b.year) || fmtOrder(a.format) - fmtOrder(b.format));
+      if (added > 0 || anime.seasons.length > 1) {
+        deduplicateAndSortSeasons(anime);
         rebuildCloudCatalogIndex();
         saveState();
       }
@@ -5223,8 +5567,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if ($("detailNextEpBtn")) $("detailNextEpBtn").textContent = `▶ Next EP ${nextPad}`;
     if ($("detailNextHint")) {
       $("detailNextHint").textContent = playingEp > 0
-        ? `Playing EP ${String(playingEp).padStart(2, "0")} · Tap any box to switch`
-        : (tickMode ? "Tick mode active · Tap any box to mark DONE" : "Tap box to play · Use Tick mode to mark");
+        ? `Playing EP ${String(playingEp).padStart(2, "0")} · Tap ✓ on any orb to tick`
+        : (tickMode ? "Tick mode active · Tap any box to mark DONE" : "Tap circle to play · Use Tick mode to mark");
     }
 
     // Cloud ready notice cleanly above grid (G5)
@@ -5299,9 +5643,9 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
     grid.innerHTML = pageSlice.map((item) => {
       const epPad = String(item.ep).padStart(2, "0");
-      const subText = item.isP ? "PLAYING" : (item.isW ? "DONE" : (item.dlHit ? "OFF" : (item.cldHit ? "☁ EP" : "EP")));
+      const subText = item.isP ? "PLAYING" : (item.isW ? "DONE" : "EP");
       const cls = `ep-btn${item.isW ? " is-watched" : ""}${item.isP ? " is-playing" : ""}${item.dlHit ? " is-uploaded" : ""}${item.cldHit ? " is-cloud" : ""}`;
-      return `<button type="button" class="${cls}" data-ep-num="${item.ep}"><span class="ep-btn-num">${epPad}</span><span class="ep-btn-sub">${subText}</span></button>`;
+      return `<button type="button" class="${cls}" data-ep-num="${item.ep}" data-has-cloud="${item.cldHit ? "1" : "0"}"><span class="ep-btn-num">${epPad}</span><span class="ep-btn-sub">${subText}</span></button>`;
     }).join("");
 
     grid.querySelectorAll("[data-ep-num]").forEach((btn) => {
@@ -5450,7 +5794,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     }, 450);
   }
 
-  function resolveInlineCloudPlayUrl(cloudRec) {
+  function resolveDirectInlineCloudUrl(cloudRec) {
     if (!cloudRec) return "";
     const blobU = sessionBlobUrls.get(cloudRec.id);
     if (blobU) return blobU;
@@ -5460,7 +5804,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
         if (typeof b[fnName] === "function") {
           try {
             const u = b[fnName](String(cloudRec.driveFileId));
-            if (u && typeof u === "string" && /^(https?:|file:|content:|blob:)/i.test(u.trim())) return u.trim();
+            if (u && typeof u === "string" && /^(https?:|file:|content:|blob:|data:)/i.test(u.trim())) return u.trim();
           } catch (_) {}
         }
       }
@@ -5475,10 +5819,152 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
         }
       }
     }
-    if (cloudRec.streamUrl && /^(https?:|file:|content:|blob:)/i.test(cloudRec.streamUrl)) return cloudRec.streamUrl;
-    if (cloudRec.driveFileId) return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(cloudRec.driveFileId)}`;
+    if (cloudRec.streamUrl && /^(https?:|file:|content:|blob:|data:)/i.test(cloudRec.streamUrl) && !/drive\.google\.com\/uc\b/i.test(cloudRec.streamUrl)) {
+      return cloudRec.streamUrl;
+    }
     return "";
   }
+
+  function syncNativeMiniDockOffset() {
+    try {
+      const b = window.BitAnimeAndroid;
+      const nav = $("bottomNav");
+      if (!b || typeof b.nativeSetMiniBottomOffset !== "function" || !nav) return;
+      const rect = nav.getBoundingClientRect();
+      if (rect && rect.height > 20 && window.innerHeight > 200) {
+        const neededDp = Math.max(64, Math.ceil(window.innerHeight - rect.top) + 6);
+        b.nativeSetMiniBottomOffset(neededDp);
+      }
+    } catch (_) {}
+  }
+
+  function syncNativeInlinePoster(posterUrl) {
+    try {
+      const b = window.BitAnimeAndroid;
+      if (b && posterUrl && typeof b.nativeSetMiniPoster === "function") {
+        b.nativeSetMiniPoster(String(posterUrl));
+      }
+      syncNativeMiniDockOffset();
+    } catch (_) {}
+  }
+
+  function launchNativeInlineUriPlay(uriStr, label, resumeMs, seasonPoster) {
+    const b = window.BitAnimeAndroid;
+    if (!b || !uriStr) return false;
+    syncNativeInlinePoster(seasonPoster);
+    try {
+      if (typeof b.playInlineNativeVideo === "function") {
+        const ok = b.playInlineNativeVideo(String(uriStr), String(label || "Episode"), Math.max(0, Number(resumeMs) || 0), "auto");
+        if (ok !== false) return true;
+      }
+      if (typeof b.playUriInNativePlayer === "function") {
+        const ok = b.playUriInNativePlayer(String(uriStr), String(label || "Episode"), Math.max(0, Number(resumeMs) || 0), "auto");
+        if (ok !== false) return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function launchNativeDriveCloudPlay(cloudRec, label, resumeMs, seasonPoster) {
+    if (!cloudRec) return false;
+    syncNativeInlinePoster(seasonPoster);
+    const b = getDriveBridge();
+    if (b && cloudRec.driveFileId) {
+      try {
+        if (typeof b.drivePlayEpisode === "function") {
+          const ok = b.drivePlayEpisode(String(cloudRec.driveFileId), String(label || cloudRec.animeTitle || "Episode"), Math.max(0, Number(resumeMs) || 0));
+          if (ok !== false) return true;
+        }
+        if (typeof b.playDriveFile === "function") {
+          const ok = b.playDriveFile(String(cloudRec.driveFileId), String(label || cloudRec.animeTitle || "Episode"), Math.max(0, Number(resumeMs) || 0));
+          if (ok !== false) return true;
+        }
+      } catch (_) {}
+    }
+    const directU = sessionBlobUrls.get(cloudRec.id) || cloudRec.streamUrl || "";
+    if (directU && launchNativeInlineUriPlay(directU, label, resumeMs, seasonPoster)) return true;
+    return false;
+  }
+
+  window.__bitAnimeNativeProgress = function (posMs, durMs, isPlaying) {
+    try {
+      if (!currentPlaying) return;
+      const posSec = Math.max(0, Number(posMs || 0) / 1000);
+      const durSec = Math.max(0, Number(durMs || 0) / 1000);
+      if (durSec > 2) {
+        if ($("playerTimeDisplay")) $("playerTimeDisplay").textContent = `${fmtSec(posSec)} / ${fmtSec(durSec)}`;
+        if ($("playerSeekBar")) $("playerSeekBar").value = String(Math.min(100, (posSec / durSec) * 100));
+        if (posSec > 3) {
+          resumeMap[currentPlaying.key] = Math.floor(posSec);
+          const now = Date.now();
+          if (now - _lastResumeSaveAt > 5000) {
+            _lastResumeSaveAt = now;
+            setJson(RESUME_MAP_KEY, resumeMap);
+          }
+        }
+        if (userPrefs.autoMarkWatched && posSec / durSec >= 0.85) {
+          const a = findAnimeByIdOrTitle(currentPlaying.animeId);
+          if (a && a.seasons[currentPlaying.seasonIdx] && !a.seasons[currentPlaying.seasonIdx].watchedEpisodes.includes(currentPlaying.epNum)) {
+            toggleEpisodeWatched(a, currentPlaying.seasonIdx, currentPlaying.epNum, true);
+          }
+        }
+      }
+    } catch (_) {}
+  };
+
+  window.__bitAnimeNativeStateChanged = function (stateName) {
+    try {
+      const modal = $("detailModal");
+      const wrap = $("playerWrapper");
+      const vid = $("inAppVideo");
+      if (stateName === "portrait" || stateName === "fullscreen") {
+        nativePlayerActive = true;
+        if (stateName === "portrait" && currentPlaying && currentPlaying.animeId) {
+          const a = findAnimeByIdOrTitle(currentPlaying.animeId);
+          if (a && modal && modal.classList.contains("is-hidden")) {
+            currentDetailId = String(a.id);
+            a.activeSeasonIndex = Math.max(0, Math.min(a.seasons.length - 1, Number(currentPlaying.seasonIdx || 0)));
+            document.body.classList.add("detail-open");
+            openModalLayer(modal);
+            renderDetailBody(a);
+          }
+        }
+        if (wrap) wrap.classList.remove("is-hidden");
+        if (modal) modal.classList.add("is-playing-video", "is-native-inline-playing");
+        if (stateName === "portrait" && $("detailScroll")) $("detailScroll").scrollTop = 0;
+      } else if (stateName === "minimized") {
+        nativePlayerActive = true;
+        if (modal) {
+          modal.classList.remove("is-playing-video", "is-native-inline-playing");
+          document.body.classList.remove("detail-open");
+          closeModalLayer(modal);
+        }
+        syncNativeMiniDockOffset();
+        setTimeout(syncNativeMiniDockOffset, 120);
+      } else {
+        const html5Playing = Boolean(vid && !vid.paused && vid.currentSrc);
+        nativePlayerActive = false;
+        if (modal) modal.classList.remove("is-native-inline-playing");
+        if (!html5Playing) {
+          if (wrap) wrap.classList.add("is-hidden");
+          if (modal) modal.classList.remove("is-playing-video");
+        }
+      }
+    } catch (_) {}
+  };
+
+  window.__bitAnimeNativePlayerNav = function (dir) {
+    try {
+      if (!currentPlaying) return;
+      if (String(dir || "").startsWith("ep:")) {
+        const targetEp = Number(String(dir).slice(3)) || 1;
+        const a = findAnimeByIdOrTitle(currentPlaying.animeId);
+        if (a) playEpisode(a, currentPlaying.seasonIdx, targetEp);
+        return;
+      }
+      stepEpisode(dir === "prev" ? -1 : 1);
+    } catch (_) {}
+  };
 
   function resolveInlineOfflineUrl(rawPath) {
     const p = String(rawPath || "").trim();
@@ -5537,7 +6023,11 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const savedSec = Number(resumeMap[key] || 0);
 
     clearInlineVideoElement();
+    if (nativePlayerActive && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeClosePlayer === "function") {
+      try { window.BitAnimeAndroid.nativeClosePlayer(); } catch (_) {}
+    }
     nativePlayerActive = false;
+    $("detailModal").classList.remove("is-native-inline-playing");
 
     // Populate Reference Design 2 Player Header (FULL title — never cut with "..."), Poster Frame, Mini Poster & Dynamic EP Buttons
     wrap.classList.remove("is-hidden");
@@ -5606,6 +6096,9 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (p0 && typeof p0.catch === "function") p0.catch(() => {});
     };
 
+    const resumeMs = Math.max(0, Math.floor(savedSec * 1000));
+    const cloudPlayLabel = `${anime.title} — EP ${epNum}`;
+
     // 1. Local IndexedDB blob (instant start inside the ONE player)
     const blob = await getLocalEpisodeBlob(key);
     if (blob) {
@@ -5613,35 +6106,56 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       vid.dataset.blobUrl = url;
       startInlinePlayback(url, `${season.name} · Episode ${epNum} · Offline Video`, true);
     }
-    // 2. Offline Downloaded File (plays directly inside the ONE player — no separate native player!)
+    // 2. Offline Downloaded File (embedded 16:9 inline native player in APK, or direct HTML5 inline)
     else if (dlRec && (dlRec.localPath || dlRec.nativePath)) {
-      const playUrl = resolveInlineOfflineUrl(dlRec.localPath || dlRec.nativePath);
-      startInlinePlayback(playUrl, `${season.name} · Episode ${epNum} · Offline Download`, true, () => {
-        setPreviewMode(true, `EPISODE ${epPad} · PREVIEW`, "Tap Upload below to attach this video for inline playback", `${season.name} · Episode ${epNum} · Preview Mode`);
-      });
-    }
-    // 3. Google Drive Cloud Episode (plays directly inside the ONE player — NEVER opens a second player!)
-    else if (cloudRec) {
-      const streamUrl = resolveInlineCloudPlayUrl(cloudRec);
-      if (streamUrl) {
-        startInlinePlayback(streamUrl, `${season.name} · Episode ${epNum} · Cloud (${cloudRec.epTag})`, false, () => {
-          setPreviewMode(
-            true,
-            `EPISODE ${epPad} · PREVIEW`,
-            "Tap ↓ Download below or ↑ Upload to play this Cloud episode inline",
-            `${season.name} · Episode ${epNum} · Cloud (${cloudRec.epTag})`
-          );
-        });
+      const rawLocal = String(dlRec.localPath || dlRec.nativePath);
+      const offlineSub = `${season.name} · Episode ${epNum} · Offline Download`;
+      if (window.BitAnimeAndroid && typeof window.BitAnimeAndroid.playInlineNativeVideo === "function" && launchNativeInlineUriPlay(rawLocal, cloudPlayLabel, resumeMs, seasonPoster)) {
+        nativePlayerActive = true;
+        $("detailModal").classList.add("is-native-inline-playing");
+        setPreviewMode(false, "", "", offlineSub);
       } else {
-        setPreviewMode(
-          true,
-          `EPISODE ${epPad} · PREVIEW`,
-          "Upload a local episode below or tap ↓ Download to save offline",
-          `${season.name} · Episode ${epNum} · Cloud (${cloudRec.epTag})`
-        );
+        const playUrl = resolveInlineOfflineUrl(rawLocal);
+        startInlinePlayback(playUrl, offlineSub, true, () => {
+          if (launchNativeInlineUriPlay(rawLocal, cloudPlayLabel, resumeMs, seasonPoster)) {
+            nativePlayerActive = true;
+            $("detailModal").classList.add("is-native-inline-playing");
+            setPreviewMode(false, "", "", offlineSub);
+            return;
+          }
+          setPreviewMode(true, `EPISODE ${epPad} · PREVIEW`, "Upload a local episode below or watch the official trailer", `${season.name} · Episode ${epNum} · Preview Mode`);
+        });
       }
     }
-    // 4. Reference Design 2 Preview Mode (No local video attached yet)
+    // 3. I1: Google Drive Cloud Episode — DIRECT EMBEDDED INLINE PLAY FIRST (NEVER Preview gate, NEVER black circle!)
+    else if (cloudRec) {
+      const directInlineUrl = resolveDirectInlineCloudUrl(cloudRec);
+      const cloudSubText = `${season.name} · Episode ${epNum} · Cloud (${cloudRec.epTag || `EP ${epPad}`})`;
+      if (directInlineUrl) {
+        startInlinePlayback(directInlineUrl, cloudSubText, Boolean(sessionBlobUrls.get(cloudRec.id)), () => {
+          if (launchNativeDriveCloudPlay(cloudRec, cloudPlayLabel, resumeMs, seasonPoster)) {
+            nativePlayerActive = true;
+            $("detailModal").classList.add("is-native-inline-playing");
+            setPreviewMode(false, "", "", cloudSubText);
+            return;
+          }
+          showToast("Cloud playback requires active Google Drive sign-in");
+        });
+      } else if (launchNativeDriveCloudPlay(cloudRec, cloudPlayLabel, resumeMs, seasonPoster)) {
+        nativePlayerActive = true;
+        $("detailModal").classList.add("is-native-inline-playing");
+        setPreviewMode(false, "", "", cloudSubText);
+      } else if (cloudRec.driveFileId) {
+        const directDriveUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(cloudRec.driveFileId)}`;
+        startInlinePlayback(directDriveUrl, cloudSubText, false, () => {
+          setPreviewMode(false, "", "", `${cloudSubText} · Connect Drive in APK to stream`);
+          showToast("Connect Google Drive in APK to stream this Cloud episode");
+        });
+      } else {
+        setPreviewMode(true, `EPISODE ${epPad} · PREVIEW`, "Upload a local episode below or watch the official trailer", `${season.name} · Episode ${epNum} · Preview Mode (Tap Upload to save video)`);
+      }
+    }
+    // 4. Reference Design 2 Preview Mode — ONLY when NO Cloud or local video exists at all
     else {
       setPreviewMode(true, `EPISODE ${epPad} · PREVIEW`, "Upload a local episode below or watch the official trailer", `${season.name} · Episode ${epNum} · Preview Mode (Tap Upload to save video)`);
     }
@@ -5676,15 +6190,17 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const b = getDriveBridge();
     const anime = findAnimeByIdOrTitle(currentPlaying.animeId);
     const sName = anime && anime.seasons[currentPlaying.seasonIdx] ? anime.seasons[currentPlaying.seasonIdx].name : "Season 1";
+    const dlTitle = anime ? anime.title : (rec.animeTitle || "Anime");
+    const dlFileName = rec.fileName || `${dlTitle} ${rec.epTag || `E${currentPlaying.epNum}`}.mp4`;
     if (b && rec.driveFileId && typeof b.driveDownloadOfflineCopyEx === "function") {
       try {
-        b.driveDownloadOfflineCopyEx(String(rec.driveFileId), String(rec.fileName || "Episode.mp4"), String(currentPlaying.animeId), String(anime ? anime.title : rec.animeTitle), Number(currentPlaying.seasonIdx), String(sName), Number(currentPlaying.epNum));
+        b.driveDownloadOfflineCopyEx(String(rec.driveFileId), String(currentPlaying.animeId), Number(currentPlaying.seasonIdx), String(sName), String(dlTitle), Number(rec.seasonNum) || 1, Number(currentPlaying.epNum), String(dlFileName));
         showToast("Downloading episode for offline playback…");
         return;
       } catch (_) {}
     }
     if (b && rec.driveFileId && typeof b.driveDownloadOfflineCopy === "function") {
-      try { b.driveDownloadOfflineCopy(String(rec.driveFileId), String(rec.fileName || "Episode.mp4")); showToast("Downloading episode…"); return; } catch (_) {}
+      try { b.driveDownloadOfflineCopy(String(rec.driveFileId), String(dlTitle), Number(rec.seasonNum) || 1, Number(currentPlaying.epNum), String(dlFileName)); showToast("Downloading episode…"); return; } catch (_) {}
     }
     showToast("Offline Drive download runs inside Android APK");
   }
@@ -5716,12 +6232,16 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
   function stopPlayer(hideWrapper) {
     clearTimeout(controlsAutoHideTimer);
+    if (nativePlayerActive && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeClosePlayer === "function") {
+      try { window.BitAnimeAndroid.nativeClosePlayer(); } catch (_) {}
+    }
     nativePlayerActive = false;
+    $("detailModal")?.classList.remove("is-native-inline-playing");
     clearInlineVideoElement();
     setPlayerFullscreen(false, false);
     if (hideWrapper) {
       $("playerWrapper")?.classList.add("is-hidden");
-      $("detailModal")?.classList.remove("is-playing-video");
+      $("detailModal")?.classList.remove("is-playing-video", "is-native-inline-playing");
       const prevAnimeId = currentPlaying && currentPlaying.animeId;
       currentPlaying = null;
       if (prevAnimeId && currentDetailId === prevAnimeId) {
@@ -5834,6 +6354,9 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     $("playerCenterNextBtn").addEventListener("click", (e) => { e.stopPropagation(); stepEpisode(1); });
     $("playerSkipIntroBtn").addEventListener("click", (e) => {
       e.stopPropagation();
+      if (nativePlayerActive && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeSkipIntro85s === "function") {
+        try { window.BitAnimeAndroid.nativeSkipIntro85s(); showHud("+85s"); return; } catch (_) {}
+      }
       if (isFinite(vid.duration) && vid.duration > 0) {
         vid.currentTime = Math.min(vid.duration, vid.currentTime + 85);
         showHud("+85s");
@@ -5853,12 +6376,26 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     $("playerSpeedBtn").addEventListener("click", (e) => {
       e.stopPropagation();
       currentSpeedIdx = (currentSpeedIdx + 1) % SPEED_STEPS.length;
+      if (nativePlayerActive && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeCycleSpeed === "function") {
+        try { window.BitAnimeAndroid.nativeCycleSpeed(); } catch (_) {}
+      }
       vid.playbackRate = SPEED_STEPS[currentSpeedIdx];
       $("playerSpeedBtn").textContent = `${SPEED_STEPS[currentSpeedIdx]}x`;
       showHud(`Speed ${SPEED_STEPS[currentSpeedIdx]}x`);
     });
-    $("playerFsBtn").addEventListener("click", (e) => { e.stopPropagation(); setPlayerFullscreen(!$("playerWrapper").classList.contains("is-fullscreen"), true); });
-    $("playerBelowFullBtn").addEventListener("click", () => setPlayerFullscreen(!$("playerWrapper").classList.contains("is-fullscreen"), true));
+    $("playerFsBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (nativePlayerActive && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeToggleFullscreen === "function") {
+        try { window.BitAnimeAndroid.nativeToggleFullscreen(); return; } catch (_) {}
+      }
+      setPlayerFullscreen(!$("playerWrapper").classList.contains("is-fullscreen"), true);
+    });
+    $("playerBelowFullBtn").addEventListener("click", () => {
+      if (nativePlayerActive && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeToggleFullscreen === "function") {
+        try { window.BitAnimeAndroid.nativeToggleFullscreen(); return; } catch (_) {}
+      }
+      setPlayerFullscreen(!$("playerWrapper").classList.contains("is-fullscreen"), true);
+    });
     $("playerBackChevronBtn").addEventListener("click", () => stopPlayer(true));
     $("playerBelowCloseBtn").addEventListener("click", () => stopPlayer(true));
 
@@ -5890,6 +6427,9 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (a) openTrailer(a.title, a.trailerYtId || "", a.anilistId);
     });
     $("playerAudioBtn").addEventListener("click", () => {
+      if (nativePlayerActive && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeOpenAudioTracks === "function") {
+        try { window.BitAnimeAndroid.nativeOpenAudioTracks(); return; } catch (_) {}
+      }
       const tracks = vid && vid.audioTracks;
       if (tracks && tracks.length > 1) {
         let cur = 0;
@@ -5901,7 +6441,12 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       }
       showToast("Audio: Default Track (Stereo)");
     });
-    $("playerSubBtn").addEventListener("click", () => $("subtitleFileInput").click());
+    $("playerSubBtn").addEventListener("click", () => {
+      if (nativePlayerActive && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeOpenSubtitles === "function") {
+        try { window.BitAnimeAndroid.nativeOpenSubtitles(); return; } catch (_) {}
+      }
+      $("subtitleFileInput").click();
+    });
     $("playerUploadBtn").addEventListener("click", () => $("episodeFileInput").click());
 
     // MX Player + YouTube Touch Gestures (Double-tap ±10s, Vertical Brightness/Volume, Horizontal Seek)
@@ -6443,7 +6988,16 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       return;
     }
 
-    const cloudAnimes = cloudAnimeIds.map((id) => findAnimeByIdOrTitle(id)).filter(Boolean);
+    const seenCloudIds = new Set();
+    const cloudAnimes = cloudAnimeIds
+      .map((id) => findAnimeByIdOrTitle(id))
+      .filter((a) => {
+        if (!a) return false;
+        const k = String(a.id);
+        if (seenCloudIds.has(k)) return false;
+        seenCloudIds.add(k);
+        return true;
+      });
     grid.innerHTML = cloudAnimes.map((a) => renderPosterCardHtml(a, "")).join("");
     bindOpenAnimeCards(grid);
     hydrateMissingPostersInContainer(grid);
@@ -7028,6 +7582,18 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       const eps = Math.max(1, Number($("addEpInput").value || 12));
       const yr = Number($("addYearInput").value || 2026);
       const poster = ($("addPosterInput").value || "").trim();
+      const existingAnime = findAnimeByIdOrTitle(null, title, 0);
+      if (existingAnime) {
+        if (existingAnime.status === "Unwatched") existingAnime.status = "Plan";
+        if (poster && !hasRealPoster(existingAnime)) existingAnime.poster = poster;
+        saveState();
+        renderCatalogGrid(); renderCategoryBars(); renderMyListTab();
+        $("addTitleInput").value = ""; $("addPosterInput").value = "";
+        closeModalLayer($("addAnimeModal"));
+        openDetail(existingAnime);
+        showToast(`Opened existing "${existingAnime.title}"`);
+        return;
+      }
       const created = {
         id: `custom_${Date.now()}`, title, alias: "", franchiseKey: normalizeFranchiseKey(title),
         anilistId: 0, malId: 0, cat: "action", genres: ["Action", "Anime"],
@@ -7193,8 +7759,10 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
         const rec = repairCloudEpisodeRecord({ id: `local_cld_${Date.now()}_${i}`, fileName: f.name, size: f.size }, i);
         sessionBlobUrls.set(rec.id, URL.createObjectURL(f));
         const animeMatch = ensureAnimeForCloudTitle(rec);
-        const sIdxMatch = animeMatch ? resolveSeasonIdxForCloud(animeMatch, rec) : 0;
+        const sIdxMatch = animeMatch ? resolveSeasonIdxForCloud(animeMatch, rec, true) : 0;
         if (animeMatch) {
+          rec._resolvedAnimeId = String(animeMatch.id);
+          rec._resolvedSeasonIdx = sIdxMatch;
           try { await saveLocalEpisodeBlob(makeEpKey(animeMatch.id, sIdxMatch, rec.epNum || 1), f); } catch (_) {}
         }
         cloudEpisodes.unshift(rec);
@@ -7221,6 +7789,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       renderCloudTab();
       renderCatalogGrid();
       renderTrendingAndPopular();
+      renderWeeklyTab();
+      renderMyListTab();
       if (currentDetailId) {
         const curA = findAnimeByIdOrTitle(currentDetailId);
         if (curA) renderDetailBody(curA);
@@ -7245,7 +7815,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       e.target.value = "";
     });
 
-    window.addEventListener("resize", () => requestAnimationFrame(updateDockedCategoryBarVisibility), { passive: true });
+    window.addEventListener("resize", () => { requestAnimationFrame(updateDockedCategoryBarVisibility); syncNativeMiniDockOffset(); }, { passive: true });
+    if (window.BitAnimeAndroid) { setTimeout(syncNativeMiniDockOffset, 300); }
     window.addEventListener("keydown", (e) => { if (e.key === "Escape") handleAndroidBack(); });
   }
 

@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application'
 }
 
+def telegramApiIdEnv = (System.getenv("TELEGRAM_API_ID") ?: "0").trim()
+def telegramApiIdLiteral = (telegramApiIdEnv ==~ /[0-9]+/) ? telegramApiIdEnv : "0"
+def telegramApiHashEnv = System.getenv("TELEGRAM_API_HASH") ?: ""
+
 android {
     namespace "com.bitanime.pro"
     compileSdk 35
@@ -13,6 +17,8 @@ android {
         versionCode 254
         versionName "2.0"
         buildConfigField "String", "OTA_REPO", "\"${System.getenv('BITANIME_OTA_REPO') ?: ''}\""
+        buildConfigField "int", "TELEGRAM_API_ID", telegramApiIdLiteral
+        buildConfigField "String", "TELEGRAM_API_HASH", groovy.json.JsonOutput.toJson(telegramApiHashEnv)
     }
 
     signingConfigs {
@@ -63,4 +69,5 @@ dependencies {
 
     // Google Sign-In + OAuth Token for Google Drive API v3
     implementation 'com.google.android.gms:play-services-auth:21.3.0'
+    implementation 'com.github.tdlibx:td:1.8.56'
 }

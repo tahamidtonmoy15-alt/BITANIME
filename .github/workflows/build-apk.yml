@@ -2289,7 +2289,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v175.9 (Build 255): On-device Fix Round 3 — gallery guaranteed to settle with Retry (P3), syncing unstick + episode rescue (P4), Bleach 2026 poster fixed to AniList 185874 with 10 finished episodes (P16-P18), poster tap opens the detail page directly (P12), detail page loads instantly with no stuck loading (P1/P7), orphaned Studio CSS wrapped so no raw CSS shows as page text, plus tap-guard fix and Build 255 normalization."
+              "BitAnime Pro v177.2 (Build 260): Adds Telegram TDLib phone/OTP/2-step login, persistent session, Saved Messages video library, video metadata and thumbnails, filename-based Season/Episode detection with editable mapping, Media3 playback/streaming, and offline downloads with progress. Existing Google Drive sync, app identity, and user data are preserved."
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -2363,4 +2363,4 @@ jobs:
               gh release create "$TAG" dist-ota/* --title "BitAnime Pro v${{ needs.build-apk.outputs.version_name }} (Build ${{ needs.build-apk.outputs.version_code }})" --generate-notes
             fi
           fi
-# BitAnime Pro v175.9 (Build 255) workflow verified
+# BitAnime Pro v177.2 (Build 260) workflow verified

@@ -4776,7 +4776,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
   // Telegram Saved Messages poster matching uses BitAnime's own loaded catalog.
   window.__BitAnimeTelegramResolveAnime = function (title, seasonNumber) {
-    const anime = findAnimeByIdOrTitle(null, String(title || "").trim());
+    const rawTitle=String(title||"").trim();
+    const anime=findCatalogAnimeForCloud(rawTitle)||findAnimeByIdOrTitle(null,rawTitle);
     if (!anime) return null;
     const wantedSeason = Math.max(1, Number(seasonNumber) || 1);
     const seasons = Array.isArray(anime.seasons) ? anime.seasons : [];
@@ -4785,7 +4786,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       (idx + 1 === wantedSeason && !(item && (item.seasonNumber || item.number || item.season)))
     );
     const poster = (season && season.poster) || getAnimePoster(anime);
-    return {id:String(anime.id||""),title:String(anime.title||title||""),poster:String(poster||""),matched:true};
+    return {id:String(anime.id||""),title:String(anime.title||rawTitle||""),poster:String(poster||""),matched:true};
   };
 
   window.__BitAnimeTelegramSuggestAnime = function (query) {

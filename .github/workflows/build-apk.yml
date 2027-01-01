@@ -2079,6 +2079,7 @@ jobs:
           test -s android/app/src/main/assets/public/telegram-ui.js
           test -s android/app/src/main/assets/public/telegram-ui.css
           grep -Fq "com.github.tdlibx:td:1.8.56" android/app/build.gradle
+          grep -Fq "maven { url 'https://jitpack.io' }" android/settings.gradle
           grep -Fq "TELEGRAM_API_ID" android/app/build.gradle
           node --check android/app/src/main/assets/public/telegram-ui.js
 

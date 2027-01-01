@@ -44,9 +44,11 @@ def patch_gradle():
             )
 
     if "com.github.tdlibx:td:1.8.56" not in text:
-        end = text.rfind("\n}")
-        need(end >= 0, "Could not locate dependencies block end in app/build.gradle")
-        text = text[:end] + "\n    implementation 'com.github.tdlibx:td:1.8.56'\n" + text[end:]
+        dependency_block = re.search(r"(?m)^dependencies\s*\{", text)
+        if dependency_block:
+            text = text[:dependency_block.end()] + "\n    implementation 'com.github.tdlibx:td:1.8.56'" + text[dependency_block.end():]
+        else:
+            text = text.rstrip() + "\n\ndependencies {\n    implementation 'com.github.tdlibx:td:1.8.56'\n}\n"
 
     if re.search(r"buildFeatures\s*\{[^}]*buildConfig\s+true", text, re.S) is None:
         # buildFeatures belongs inside android {}, not at project/dependencies scope.

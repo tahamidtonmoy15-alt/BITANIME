@@ -104,9 +104,13 @@ def patch_main_activity():
         if "        otaUpdater = new OtaUpdater();" in text:
             text = text.replace("        otaUpdater = new OtaUpdater();", init + "        otaUpdater = new OtaUpdater();", 1)
         else:
-            anchor = "        setContentView(root);"
-            need(anchor in text, "Could not locate MainActivity initialization point")
-            text = text.replace(anchor, anchor + "\n\n" + init, 1)
+            load_call = re.search(r"(?m)^\s*webView\.loadUrl\(", text)
+            if load_call:
+                text = text[:load_call.start()] + init + text[load_call.start():]
+            else:
+                on_create = re.search(r"(?s)(?:protected|public)\s+void\s+onCreate\s*\(\s*Bundle\s+\w+\s*\)\s*\{", text)
+                need(on_create is not None, "Could not locate MainActivity onCreate initialization point")
+                text = text[:on_create.end()] + "\n" + init + text[on_create.end():]
 
     bridge_methods = r"""
         @JavascriptInterface
@@ -164,9 +168,9 @@ def patch_main_activity():
         if match:
             text = text[:match.end()] + "\n" + bridge_methods + text[match.end():]
         else:
-            bridge_match = re.search(r"public\s+class\s+BitAnimeBridge\b[^{]*\{", text)
-            need(bridge_match is not None, "Could not locate BitAnimeBridge insertion point")
-            text = text[:bridge_match.end()] + "\n" + bridge_methods + text[bridge_match.end():]
+            annotation = text.find("@JavascriptInterface")
+            need(annotation >= 0, "Could not locate any @JavascriptInterface bridge method")
+            text = text[:annotation] + bridge_methods + "\n" + text[annotation:]
 
     if "telegramManager.shutdown()" not in text:
         if "        if (driveManager != null) driveManager.shutdown();" in text:

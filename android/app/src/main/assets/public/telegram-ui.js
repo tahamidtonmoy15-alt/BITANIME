@@ -100,6 +100,15 @@
       writeMessage(status.message || "Telegram is not available in this build.", true);
     }
   }
+  function resolveCatalogAnime(title, season) {
+    if (!title) return null;
+    try {
+      if (typeof window.__BitAnimeTelegramResolveAnime === "function") {
+        return window.__BitAnimeTelegramResolveAnime(title, season) || null;
+      }
+    } catch (_) {}
+    return null;
+  }
   function renderVideos() {
     const list = $("tgVideoList");
     const empty = $("tgEmpty");
@@ -118,9 +127,12 @@
       const season = map.season || detected.season || "";
       const episode = map.episode || detected.episode || "";
       const title = video.fileName || ("Telegram video " + id);
-      const thumbnail = video.thumbnailDataBase64
+      const libraryAnime = resolveCatalogAnime(animeTitle, season);
+      const libraryPoster = libraryAnime && /^https?:\/\//i.test(String(libraryAnime.poster || ""))
+        ? String(libraryAnime.poster) : (libraryAnime && /^data:image\//i.test(String(libraryAnime.poster || "")) ? String(libraryAnime.poster) : "");
+      const thumbnail = libraryPoster || (video.thumbnailDataBase64
         ? "data:image/jpeg;base64," + String(video.thumbnailDataBase64).replace(/[^A-Za-z0-9+/=]/g, "")
-        : "";
+        : "");
       const thumb = thumbnail
         ? '<img class="tg-thumb" alt="Video thumbnail" src="' + thumbnail + '">'
         : '<div class="tg-thumb" aria-label="Video thumbnail placeholder">▶</div>';
@@ -144,7 +156,8 @@
             '<button type="button" class="tg-map-save" data-tg-map="' + id + '">Save anime / season / episode mapping</button>' +
             '<span class="tg-map-state" id="tgMapState' + id + '">' +
               (map.animeTitle ? 'Mapped: ' + esc(map.animeTitle) + ' · S' + esc(map.season || 1) + ' E' + esc(map.episode || 1)
-              : (detected.season && detected.episode ? 'Auto-detected · S' + detected.season + ' E' + detected.episode + (detected.animeTitle ? ' · ' + esc(detected.animeTitle) : '') : 'Not mapped yet')) +
+              : (libraryAnime ? 'Matched to BitAnime library · ' + esc(libraryAnime.title)
+                : (detected.season && detected.episode ? 'Auto-detected · S' + detected.season + ' E' + detected.episode + (detected.animeTitle ? ' · ' + esc(detected.animeTitle) : '') : 'Not mapped yet'))) +
             '</span>' +
           '</div>' +
         '</div></article>';
@@ -255,10 +268,15 @@
         return;
       }
       const mappings = readMaps();
-      mappings[String(id)] = { animeTitle: title, season, episode, fileId: id, updatedAt: Date.now() };
+      const catalogMatch = resolveCatalogAnime(title, season);
+      mappings[String(id)] = {
+        animeTitle: title, season, episode, fileId: id,
+        animeId: catalogMatch ? catalogMatch.id : "",
+        updatedAt: Date.now()
+      };
       try { localStorage.setItem(MAP_KEY, JSON.stringify(mappings)); } catch (_) {}
-      $("tgMapState" + id).textContent = "Mapped: " + title + " · S" + season + " E" + episode;
-      writeMessage("Episode mapping saved on this device.", false);
+      renderVideos();
+      writeMessage(catalogMatch ? "Episode mapped to the BitAnime library." : "Episode mapping saved on this device.", false);
     }
   });
 

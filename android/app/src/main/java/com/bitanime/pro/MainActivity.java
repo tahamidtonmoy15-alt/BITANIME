@@ -914,7 +914,7 @@ public class MainActivity extends AppCompatActivity {
             int dot = displayName.lastIndexOf('.');
             if (dot >= 0 && dot < displayName.length() - 1) {
                 String ext = displayName.substring(dot).toLowerCase();
-                if (ext.matches("\\.(mp4|mkv|webm|mov|m4v|avi|flv|ts|m2ts|wmv|3gp|ogm)")) {
+                if (ext.matches("\.(mp4|mkv|webm|mov|m4v|avi|flv|ts|m2ts|wmv|3gp|ogm)")) {
                     return ext;
                 }
             }
@@ -1795,7 +1795,7 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public String telegramGetStatusJson() {
             return telegramManager != null ? telegramManager.getStatusJson()
-                : "{\\"connected\\":false,\\"authState\\":\\"unavailable\\",\\"message\\":\\"Telegram is unavailable.\\"}";
+                : "{\"connected\":false,\"authState\":\"unavailable\",\"message\":\"Telegram is unavailable.\"}";
         }
 
         @JavascriptInterface

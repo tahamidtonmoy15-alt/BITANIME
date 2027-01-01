@@ -95,6 +95,7 @@ public class MainActivity extends AppCompatActivity {
     private BitAnimeHybridPlayer hybridPlayer = null;
     private BitAnimeOtaUpdater otaUpdater = null;
     private BitAnimeDriveManager driveManager = null;
+    private BitAnimeTelegramManager telegramManager = null;
     private boolean isImmersiveFs = false;
     private ConnectivityManager connectivityManager = null;
     private ConnectivityManager.NetworkCallback networkCallback = null;
@@ -454,12 +455,34 @@ public class MainActivity extends AppCompatActivity {
                 ));
             }
         });
+        telegramManager = new BitAnimeTelegramManager(this, new BitAnimeTelegramManager.Callbacks() {
+            @Override
+            public void onTelegramStatusChanged(@NonNull JSONObject status) {
+                runOnUiThread(() -> evalJs(
+                    "if(window.__onBitAnimeTelegramStatus){window.__onBitAnimeTelegramStatus(" + status.toString() + ");}"
+                ));
+            }
+            @Override
+            public void onTelegramQrLink(@NonNull String link) {
+                runOnUiThread(() -> evalJs(
+                    "if(window.__onBitAnimeTelegramQrLink){window.__onBitAnimeTelegramQrLink(" + JSONObject.quote(link) + ");}"
+                ));
+            }
+            @Override
+            public void onTelegramSynced(@NonNull JSONObject payload) {
+                runOnUiThread(() -> evalJs(
+                    "if(window.__onBitAnimeTelegramSynced){window.__onBitAnimeTelegramSynced(" + payload.toString() + ");}"
+                ));
+            }
+        });
         BitAnimeNativeBridge nativeBridge = new BitAnimeNativeBridge();
         webView.addJavascriptInterface(nativeBridge, "BitAnimeAndroid");
         webView.addJavascriptInterface(nativeBridge, "BitAnimeDrive");
+        webView.addJavascriptInterface(nativeBridge, "BitAnimeTelegram");
 
         final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
             .setDomain("bitanime.pro")
+            .addPathHandler("/_tg_posters/", new WebViewAssetLoader.InternalStoragePathHandler(this, BitAnimeTelegramManager.getPosterCacheDir(this)))
             .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this))
             .build();
 
@@ -715,7 +738,7 @@ public class MainActivity extends AppCompatActivity {
             if (connectivityManager == null) return;
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
-                public void onAvailable(@NonNull Network network) { notifyWebNetworkState(); if (driveManager != null) driveManager.onNetworkRestored(); }
+                public void onAvailable(@NonNull Network network) { notifyWebNetworkState(); if (driveManager != null) driveManager.onNetworkRestored(); if (telegramManager != null) telegramManager.onNetworkRestored(); }
                 @Override
                 public void onLost(@NonNull Network network) { notifyWebNetworkState(); }
                 @Override
@@ -736,6 +759,7 @@ public class MainActivity extends AppCompatActivity {
         if (hybridPlayer != null) hybridPlayer.onActivityResume();
         if (otaUpdater != null) otaUpdater.onHostActivityResumed(this);
         if (driveManager != null) driveManager.onHostActivityResumed();
+        if (telegramManager != null) telegramManager.onHostActivityResumed();
         try {
             android.view.Window _bw = getWindow();
             if (_bw != null) {
@@ -832,6 +856,10 @@ public class MainActivity extends AppCompatActivity {
         if (driveManager != null) {
             driveManager.shutdown();
             driveManager = null;
+        }
+        if (telegramManager != null) {
+            telegramManager.detachHostCallbacks();
+            telegramManager = null;
         }
         if (otaUpdater != null) {
             otaUpdater.shutdown();
@@ -1759,7 +1787,44 @@ public class MainActivity extends AppCompatActivity {
             return true;
         }
 
+        @JavascriptInterface
+        public String telegramGetStatusJson() {
+            return telegramManager != null
+                ? telegramManager.getStatusJson()
+                : "{\"connected\":false,\"username\":\"\",\"displayName\":\"\",\"photoUrl\":\"\",\"savedCount\":0,\"lastSyncedAt\":0,\"syncState\":\"idle\"}";
+        }
 
+        @JavascriptInterface
+        public boolean telegramStartQrLogin() {
+            return telegramManager != null && telegramManager.startQrLogin();
+        }
+
+        @JavascriptInterface
+        public boolean telegramSubmit2faPassword(String pw) {
+            return telegramManager != null && telegramManager.submit2faPassword(pw);
+        }
+
+        @JavascriptInterface
+        public boolean telegramLogout() {
+            return telegramManager != null && telegramManager.logout();
+        }
+
+        @JavascriptInterface
+        public boolean telegramSyncSavedMessages() {
+            return telegramManager != null && telegramManager.syncSavedMessages();
+        }
+
+        @JavascriptInterface
+        public String telegramGetSavedItemsJson() {
+            return telegramManager != null ? telegramManager.getSavedItemsJson() : "[]";
+        }
+
+        @JavascriptInterface
+        public String telegramGetSyncStateJson() {
+            return telegramManager != null
+                ? telegramManager.getSyncStateJson()
+                : "{\"checkpoint\":0,\"totalSeen\":0,\"newCount\":0,\"unsortedCount\":0,\"floodWaitUntil\":0}";
+        }
 
     }
 }

@@ -329,6 +329,13 @@ public final class BitAnimeTelegramManager {
         return matches[0];
     }
 
+    /** Returns only an explicit app-owned offline save, never a TDLib streaming cache file. */
+    public java.io.File getOfflineCopyFile(int fileId) {
+        if (fileId <= 0) return null;
+        java.io.File file = findOfflineCopy(fileId);
+        return file != null && file.isFile() && file.length() > 0L ? file : null;
+    }
+
     public void downloadVideo(int fileId, String title) {
         if (fileId <= 0 || !fileCache.containsKey(fileId)) {
             reportError("This Telegram video is no longer available. Refresh the list.");

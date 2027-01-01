@@ -17,8 +17,16 @@ on:
       - 'BitAnime_Pro_v15*_GitHub_APK_Complete*.zip'
       - 'android/**'
       - '.github/workflows/build-apk.yml'
+      - 'tools/**'
     tags:
       - 'v*'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'BitAnime_Pro_v15*_GitHub_APK_Complete*.zip'
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
+      - 'tools/**'
 
 permissions:
   contents: read
@@ -1264,6 +1272,9 @@ jobs:
           exec(compile(_src9, "bitanime_v175_9_patch.py", "exec"), {"__name__": "__main__"})
           PY
 
+          # Re-apply Phase 1 after the pinned ZIP and compressed source patches.
+          python3 tools/apply_telegram_phase1.py
+
           test -s android/app/build.gradle
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
           grep -Fq 'v1523MasterZeroLagCss' android/app/src/main/assets/public/index.html
@@ -2095,6 +2106,8 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: |
           set -euo pipefail
           mkdir -p dist-apks dist-ota

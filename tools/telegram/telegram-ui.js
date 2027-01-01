@@ -1,0 +1,250 @@
+
+<script id="bitanime-telegram-phase1-js">
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const bridge = () => window.BitAnimeAndroid || window.BitAnimeDrive || null;
+  const MAP_KEY = "bitanime_telegram_episode_map_v1";
+  let videos = [];
+  let authPhase = "phone";
+
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+  }
+  function bytes(value) {
+    const n = Number(value || 0);
+    if (!n) return "Size pending";
+    const units = ["B", "KB", "MB", "GB"];
+    let v = n, i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return (i ? v.toFixed(1) : String(Math.round(v))) + " " + units[i];
+  }
+  function duration(seconds) {
+    const n = Math.max(0, Number(seconds || 0));
+    if (!n) return "Video";
+    const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
+    return h ? h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0")
+      : m + ":" + String(s).padStart(2, "0");
+  }
+  function readMaps() {
+    try {
+      const data = JSON.parse(localStorage.getItem(MAP_KEY) || "{}");
+      return data && typeof data === "object" ? data : {};
+    } catch (_) { return {}; }
+  }
+  function writeMessage(message, isError) {
+    const node = $("tgMessage");
+    if (!node) return;
+    node.textContent = message || "";
+    node.style.color = isError ? "#ff80ab" : "#b7adb3";
+  }
+  function showModal(show) {
+    const modal = $("tgAuthModal");
+    if (!modal) return;
+    modal.classList.toggle("is-open", !!show);
+    modal.setAttribute("aria-hidden", show ? "false" : "true");
+    if (show) {
+      const input = authPhase === "code" ? $("tgCodeInput")
+        : authPhase === "password" ? $("tgPasswordInput") : $("tgPhoneInput");
+      if (input) setTimeout(() => input.focus(), 60);
+    }
+  }
+  function showAuthPhase(phase, message) {
+    authPhase = phase || "phone";
+    ["phone", "code", "password"].forEach((name) => {
+      const step = $("tg" + name.charAt(0).toUpperCase() + name.slice(1) + "Step");
+      if (step) step.classList.toggle("hidden", authPhase !== name);
+    });
+    const labels = { phone: "Continue", code: "Verify code", password: "Verify password" };
+    $("tgAuthSubmit").textContent = labels[authPhase] || "Continue";
+    $("tgAuthError").textContent = message || "";
+    if (authPhase === "password") {
+      $("tgPasswordHint").textContent = "";
+    }
+    showModal(true);
+  }
+  function applyStatus(status) {
+    if (!status) return;
+    const state = status.authState || "unknown";
+    $("tgStatusText").textContent = status.message || (status.connected ? "Connected" : "Not connected");
+    const ready = !!status.connected || state === "ready";
+    $("tgConnectBtn").textContent = ready ? "Telegram connected" : "Connect Telegram";
+    $("tgLogoutBtn").classList.toggle("hidden", !ready);
+    if (ready) {
+      showModal(false);
+    } else if (["phone", "code", "password"].includes(state)) {
+      const modalOpen = $("tgAuthModal").classList.contains("is-open");
+      if (modalOpen) showAuthPhase(state, status.message || "");
+      else authPhase = state;
+      if (state === "password" && status.passwordHint) {
+        $("tgPasswordHint").textContent = "Password hint: " + status.passwordHint;
+      }
+    } else if (state === "config_missing" || state === "unavailable" || state === "storage_error") {
+      writeMessage(status.message || "Telegram is not available in this build.", true);
+    }
+  }
+  function renderVideos() {
+    const list = $("tgVideoList");
+    const empty = $("tgEmpty");
+    if (!list || !empty) return;
+    const mappings = readMaps();
+    empty.classList.toggle("hidden", videos.length > 0);
+    if (!videos.length) {
+      list.innerHTML = "";
+      return;
+    }
+    list.innerHTML = videos.map((video) => {
+      const id = Number(video.fileId || 0);
+      const map = mappings[String(id)] || {};
+      const title = video.fileName || ("Telegram video " + id);
+      const thumbnail = video.thumbnailDataBase64
+        ? "data:image/jpeg;base64," + String(video.thumbnailDataBase64).replace(/[^A-Za-z0-9+/=]/g, "")
+        : "";
+      const thumb = thumbnail
+        ? '<img class="tg-thumb" alt="Video thumbnail" src="' + thumbnail + '">'
+        : '<div class="tg-thumb" aria-label="Video thumbnail placeholder">▶</div>';
+      return '<article class="tg-video-row" data-tg-row="' + id + '">' +
+        thumb +
+        '<div class="tg-video-main">' +
+          '<div class="tg-video-name">' + esc(title) + '</div>' +
+          '<div class="tg-video-meta">' + duration(video.duration) + ' · ' + bytes(video.size) + '</div>' +
+          (video.caption ? '<div class="tg-video-caption">' + esc(video.caption) + '</div>' : '') +
+          '<div class="tg-row-actions">' +
+            '<button type="button" data-tg-play="' + id + '">Play</button>' +
+            '<button type="button" data-tg-download="' + id + '">Download offline</button>' +
+          '</div>' +
+          '<div class="tg-progress"><span id="tgProgressBar' + id + '"></span></div>' +
+          '<div class="tg-progress-text" id="tgProgressText' + id + '">' +
+            (video.downloaded ? 'Available locally in Telegram cache' : 'Not downloaded') + '</div>' +
+          '<div class="tg-map">' +
+            '<input type="text" data-tg-title="' + id + '" aria-label="Anime title for mapping" placeholder="Anime title" value="' + esc(map.animeTitle || '') + '">' +
+            '<input type="number" min="1" max="99" data-tg-season="' + id + '" aria-label="Season number" placeholder="Season" value="' + esc(map.season || '') + '">' +
+            '<input type="number" min="1" max="9999" data-tg-episode="' + id + '" aria-label="Episode number" placeholder="Episode" value="' + esc(map.episode || '') + '">' +
+            '<button type="button" class="tg-map-save" data-tg-map="' + id + '">Save anime / season / episode mapping</button>' +
+            '<span class="tg-map-state" id="tgMapState' + id + '">' +
+              (map.animeTitle ? 'Mapped: ' + esc(map.animeTitle) + ' · S' + esc(map.season || 1) + ' E' + esc(map.episode || 1) : 'Not mapped yet') +
+            '</span>' +
+          '</div>' +
+        '</div></article>';
+    }).join("");
+  }
+  function fetchVideos() {
+    const b = bridge();
+    if (!b || typeof b.telegramFetchSavedMessagesVideos !== "function") {
+      writeMessage("Telegram integration is not available in this APK. Install a build with TDLib enabled.", true);
+      return;
+    }
+    writeMessage("Loading Saved Messages videos…", false);
+    b.telegramFetchSavedMessagesVideos();
+  }
+
+  window.__onBitAnimeTelegramStatus = applyStatus;
+  window.__onBitAnimeTelegramVideos = function (result) {
+    videos = Array.isArray(result && result.videos) ? result.videos : [];
+    renderVideos();
+    writeMessage(videos.length ? videos.length + " video(s) found in Saved Messages." : "No video files found in Saved Messages.", false);
+  };
+  window.__onBitAnimeTelegramProgress = function (progress) {
+    const id = Number(progress && progress.fileId);
+    if (!id) return;
+    const pct = Math.max(0, Math.min(100, Number(progress.percent || 0)));
+    const bar = $("tgProgressBar" + id);
+    const label = $("tgProgressText" + id);
+    if (bar) bar.style.width = pct + "%";
+    if (label) label.textContent = (progress.complete ? "Download complete · " : "Downloading · ") +
+      pct + "% (" + bytes(progress.downloadedBytes) + " / " + bytes(progress.totalBytes) + ")";
+  };
+  window.__onBitAnimeTelegramDownloadComplete = function (result) {
+    const id = Number(result && result.fileId);
+    if (!id) return;
+    const bar = $("tgProgressBar" + id);
+    const label = $("tgProgressText" + id);
+    if (bar) bar.style.width = "100%";
+    if (label) label.textContent = "Saved offline · " + bytes(result.size);
+    writeMessage("Saved offline: " + (result.title || "Telegram video"), false);
+  };
+  window.__onBitAnimeTelegramError = function (message) {
+    writeMessage(String(message || "Telegram request failed."), true);
+    $("tgAuthError").textContent = String(message || "Telegram request failed.");
+  };
+
+  $("tgConnectBtn").addEventListener("click", function () {
+    const b = bridge();
+    let status = {};
+    try { status = JSON.parse(b && b.telegramGetStatusJson ? b.telegramGetStatusJson() : "{}"); } catch (_) {}
+    applyStatus(status);
+    if (status.connected || status.authState === "ready") fetchVideos();
+    else showAuthPhase(["phone", "code", "password"].includes(status.authState) ? status.authState : "phone", "");
+  });
+  $("tgRefreshBtn").addEventListener("click", fetchVideos);
+  $("tgModalClose").addEventListener("click", () => showModal(false));
+  $("tgAuthModal").addEventListener("click", (event) => {
+    if (event.target && event.target.dataset && event.target.dataset.tgClose) showModal(false);
+  });
+  $("tgAuthSubmit").addEventListener("click", function () {
+    const b = bridge();
+    if (!b) return;
+    $("tgAuthError").textContent = "";
+    if (authPhase === "phone") {
+      const phone = $("tgPhoneInput").value.trim();
+      if (!phone) { $("tgAuthError").textContent = "Enter your phone number."; return; }
+      b.telegramSetAuthenticationPhoneNumber(phone);
+    } else if (authPhase === "code") {
+      const code = $("tgCodeInput").value.trim();
+      if (!code) { $("tgAuthError").textContent = "Enter the Telegram verification code."; return; }
+      b.telegramCheckAuthenticationCode(code);
+    } else if (authPhase === "password") {
+      const password = $("tgPasswordInput").value;
+      if (!password) { $("tgAuthError").textContent = "Enter your two-step verification password."; return; }
+      b.telegramCheckAuthenticationPassword(password);
+      $("tgPasswordInput").value = "";
+    }
+  });
+  $("tgLogoutBtn").addEventListener("click", function () {
+    const b = bridge();
+    if (b && b.telegramLogout) b.telegramLogout();
+    videos = [];
+    renderVideos();
+    showModal(false);
+  });
+  $("tgVideoList").addEventListener("click", function (event) {
+    const play = event.target.closest("[data-tg-play]");
+    const download = event.target.closest("[data-tg-download]");
+    const mapButton = event.target.closest("[data-tg-map]");
+    const b = bridge();
+    if (play) {
+      const id = Number(play.dataset.tgPlay);
+      const video = videos.find((item) => Number(item.fileId) === id);
+      if (b && video) b.telegramPlayVideo(id, video.fileName || "Telegram video", 0);
+    } else if (download) {
+      const id = Number(download.dataset.tgDownload);
+      const video = videos.find((item) => Number(item.fileId) === id);
+      if (b && video) {
+        writeMessage("Starting offline download…", false);
+        b.telegramDownloadVideo(id, video.fileName || "Telegram video");
+      }
+    } else if (mapButton) {
+      const id = Number(mapButton.dataset.tgMap);
+      const title = $("tgVideoList").querySelector('[data-tg-title="' + id + '"]').value.trim();
+      const season = Number($("tgVideoList").querySelector('[data-tg-season="' + id + '"]').value || 1);
+      const episode = Number($("tgVideoList").querySelector('[data-tg-episode="' + id + '"]').value || 1);
+      if (!title || season < 1 || episode < 1) {
+        $("tgMapState" + id).textContent = "Enter an anime title, season, and episode.";
+        return;
+      }
+      const mappings = readMaps();
+      mappings[String(id)] = { animeTitle: title, season, episode, fileId: id, updatedAt: Date.now() };
+      try { localStorage.setItem(MAP_KEY, JSON.stringify(mappings)); } catch (_) {}
+      $("tgMapState" + id).textContent = "Mapped: " + title + " · S" + season + " E" + episode;
+      writeMessage("Episode mapping saved on this device.", false);
+    }
+  });
+
+  try {
+    const b = bridge();
+    if (b && b.telegramGetStatusJson) applyStatus(JSON.parse(b.telegramGetStatusJson()));
+  } catch (_) {}
+})();
+</script>

@@ -39,9 +39,18 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
+    private void emitTelegramJson(String functionName, JSONObject payload) {
+        String json = payload != null ? payload.toString() : "{}";
+        String script = "window." + functionName + " && window." + functionName + "(" + json + ");";
+        runOnUiThread(() -> {
+            if (webView != null) webView.evaluateJavascript(script, null);
+        });
+    }
+
     private WebView webView;
     private BitAnimeHybridPlayer hybridPlayer;
     private BitAnimeDriveManager driveManager;
+    private BitAnimeTelegramManager telegramManager;
     private OtaUpdater otaUpdater;
 
     private String pendingUploadTitle = "Anime";
@@ -133,6 +142,17 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> hybridPlayer.playMediaWithHeaders(url, headers, title, resumeMs));
             }
         });
+
+        telegramManager = new BitAnimeTelegramManager(this, new BitAnimeTelegramManager.Callbacks() {
+            @Override public void onStatus(JSONObject status) { emitTelegramJson("__onBitAnimeTelegramStatus", status); }
+            @Override public void onVideos(JSONObject result) { emitTelegramJson("__onBitAnimeTelegramVideos", result); }
+            @Override public void onProgress(JSONObject progress) { emitTelegramJson("__onBitAnimeTelegramProgress", progress); }
+            @Override public void onDownloadComplete(JSONObject result) { emitTelegramJson("__onBitAnimeTelegramDownloadComplete", result); }
+            @Override public void onError(String message) {
+                evalJs("window.__onBitAnimeTelegramError && window.__onBitAnimeTelegramError(" + JSONObject.quote(message == null ? "Telegram error" : message) + ");");
+            }
+        });
+        telegramManager.start();
 
         otaUpdater = new OtaUpdater();
 
@@ -258,6 +278,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         if (hybridPlayer != null) hybridPlayer.closePlayer();
         if (driveManager != null) driveManager.shutdown();
+        if (telegramManager != null) telegramManager.shutdown();
         super.onDestroy();
     }
 
@@ -276,6 +297,78 @@ public class MainActivity extends AppCompatActivity {
         public String driveGetStatusJson() {
             return driveManager != null ? driveManager.buildStatusJson().toString() : "{\"connected\":false}";
         }
+
+        @JavascriptInterface
+        public String telegramGetStatusJson() {
+            if (telegramManager != null) return telegramManager.getStatusJson();
+            JSONObject unavailable = new JSONObject();
+            try {
+                unavailable.put("connected", false);
+                unavailable.put("authState", "unavailable");
+            } catch (Exception ignored) {}
+            return unavailable.toString();
+        }
+
+        @JavascriptInterface
+        public void telegramSetAuthenticationPhoneNumber(String phone) {
+            if (telegramManager != null) telegramManager.setAuthenticationPhoneNumber(phone);
+        }
+
+        @JavascriptInterface
+        public void telegramCheckAuthenticationCode(String code) {
+            if (telegramManager != null) telegramManager.checkAuthenticationCode(code);
+        }
+
+        @JavascriptInterface
+        public void telegramCheckAuthenticationPassword(String password) {
+            if (telegramManager != null) telegramManager.checkAuthenticationPassword(password);
+        }
+
+        @JavascriptInterface
+        public void telegramLogout() {
+            if (telegramManager != null) telegramManager.logout();
+        }
+
+        @JavascriptInterface
+        public void telegramFetchSavedMessagesVideos() {
+            if (telegramManager != null) telegramManager.fetchSavedMessagesVideos();
+        }
+
+        @JavascriptInterface
+        public boolean telegramPlayVideo(int fileId, String title, long resumeMs) {
+            if (telegramManager == null || hybridPlayer == null) return false;
+            final String streamUrl = telegramManager.getStreamUrl(fileId);
+            if (streamUrl == null) return false;
+            final String playTitle = title == null ? "Telegram Saved Message" : title;
+            runOnUiThread(() -> {
+                if (hybridPlayer == null) return;
+                try {
+                    java.lang.reflect.Method playerMethod;
+                    try {
+                        playerMethod = hybridPlayer.getClass().getMethod("playMedia",
+                                String.class, String.class, long.class, String.class, boolean.class);
+                        playerMethod.invoke(hybridPlayer, streamUrl, playTitle, resumeMs, null, false);
+                    } catch (NoSuchMethodException legacyPlayer) {
+                        playerMethod = hybridPlayer.getClass().getMethod("playMedia",
+                                String.class, String.class, long.class);
+                        playerMethod.invoke(hybridPlayer, streamUrl, playTitle, resumeMs);
+                    }
+                } catch (Exception ignored) {
+                    runOnUiThread(() -> {
+                        if (webView != null) webView.evaluateJavascript(
+                                "window.__onBitAnimeTelegramError && window.__onBitAnimeTelegramError('The native player could not start this Telegram video.');",
+                                null);
+                    });
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public void telegramDownloadVideo(int fileId, String title) {
+            if (telegramManager != null) telegramManager.downloadVideo(fileId, title);
+        }
+
 
         @JavascriptInterface
         public void driveSignIn() {

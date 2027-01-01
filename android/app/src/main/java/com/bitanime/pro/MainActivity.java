@@ -456,24 +456,19 @@ public class MainActivity extends AppCompatActivity {
             }
         });
         telegramManager = new BitAnimeTelegramManager(this, new BitAnimeTelegramManager.Callbacks() {
-            @Override
-            public void onStatus(JSONObject status) {
+            @Override public void onStatus(JSONObject status) {
                 runOnUiThread(() -> evalJs("window.__onBitAnimeTelegramStatus && window.__onBitAnimeTelegramStatus(" + status.toString() + ");"));
             }
-            @Override
-            public void onVideos(JSONObject result) {
+            @Override public void onVideos(JSONObject result) {
                 runOnUiThread(() -> evalJs("window.__onBitAnimeTelegramVideos && window.__onBitAnimeTelegramVideos(" + result.toString() + ");"));
             }
-            @Override
-            public void onProgress(JSONObject progress) {
+            @Override public void onProgress(JSONObject progress) {
                 runOnUiThread(() -> evalJs("window.__onBitAnimeTelegramProgress && window.__onBitAnimeTelegramProgress(" + progress.toString() + ");"));
             }
-            @Override
-            public void onDownloadComplete(JSONObject result) {
+            @Override public void onDownloadComplete(JSONObject result) {
                 runOnUiThread(() -> evalJs("window.__onBitAnimeTelegramDownloadComplete && window.__onBitAnimeTelegramDownloadComplete(" + result.toString() + ");"));
             }
-            @Override
-            public void onError(String message) {
+            @Override public void onError(String message) {
                 runOnUiThread(() -> evalJs("window.__onBitAnimeTelegramError && window.__onBitAnimeTelegramError(" +
                     JSONObject.quote(message == null ? "Telegram request failed." : message) + ");"));
             }
@@ -914,7 +909,7 @@ public class MainActivity extends AppCompatActivity {
             int dot = displayName.lastIndexOf('.');
             if (dot >= 0 && dot < displayName.length() - 1) {
                 String ext = displayName.substring(dot).toLowerCase();
-                if (ext.matches("\.(mp4|mkv|webm|mov|m4v|avi|flv|ts|m2ts|wmv|3gp|ogm)")) {
+                if (ext.matches("\\.(mp4|mkv|webm|mov|m4v|avi|flv|ts|m2ts|wmv|3gp|ogm)")) {
                     return ext;
                 }
             }
@@ -1794,8 +1789,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String telegramGetStatusJson() {
-            return telegramManager != null ? telegramManager.getStatusJson()
-                : "{\"connected\":false,\"authState\":\"unavailable\",\"message\":\"Telegram is unavailable.\"}";
+            return telegramManager != null ? telegramManager.getStatusJson() : "{}";
         }
 
         @JavascriptInterface

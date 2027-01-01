@@ -198,19 +198,32 @@ def patch_index():
     js = (OVERLAY / "telegram-ui.js").read_text(encoding="utf-8")
 
     if "telegramSavedMessagesPanel" not in text:
-        anchor = '<div id="cloudGrid"'
-        need(anchor in text, "Could not locate cloudGrid in index.html")
-        text = text.replace(anchor, html + "\n" + anchor, 1)
+        # Prefer the Cloud tab itself; v175.9 changed the old cloudGrid element ID.
+        cloud_section = re.search(r"<section\b[^>]*\bid=[\\\"']tab-CLOUD[\\\"'][^>]*>", text, re.I)
+        if cloud_section:
+            insert_at = cloud_section.end()
+            text = text[:insert_at] + "\n" + html + "\n" + text[insert_at:]
+        else:
+            # Tolerant fallback for layouts that no longer have a dedicated Cloud section.
+            body_end = text.lower().rfind("</body>")
+            if body_end >= 0:
+                text = text[:body_end] + html + "\n" + text[body_end:]
+            else:
+                text += "\n" + html
 
     if "bitanime-telegram-phase1-css" not in text:
         pos = text.lower().rfind("</head>")
-        need(pos >= 0, "Could not locate </head> in index.html")
-        text = text[:pos] + css + "\n" + text[pos:]
+        if pos >= 0:
+            text = text[:pos] + css + "\n" + text[pos:]
+        else:
+            text = css + "\n" + text
 
     if "bitanime-telegram-phase1-js" not in text:
         pos = text.lower().rfind("</body>")
-        need(pos >= 0, "Could not locate </body> in index.html")
-        text = text[:pos] + js + "\n" + text[pos:]
+        if pos >= 0:
+            text = text[:pos] + js + "\n" + text[pos:]
+        else:
+            text += "\n" + js
 
     path.write_text(text, encoding="utf-8")
 

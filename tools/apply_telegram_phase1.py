@@ -74,7 +74,6 @@ def patch_main_activity():
         anchors = [
             "private BitAnimeDriveManager driveManager;",
             "private BitAnimeHybridPlayer hybridPlayer;",
-            "public class MainActivity {",
         ]
         inserted = False
         for anchor in anchors:
@@ -82,7 +81,12 @@ def patch_main_activity():
                 text = text.replace(anchor, anchor + "\n    private BitAnimeTelegramManager telegramManager;", 1)
                 inserted = True
                 break
-        need(inserted, "Could not locate a MainActivity field insertion point")
+        if not inserted:
+            class_match = re.search(r"public\s+class\s+MainActivity\b[^{]*\{", text)
+            if class_match:
+                text = text[:class_match.end()] + "\n    private BitAnimeTelegramManager telegramManager;" + text[class_match.end():]
+                inserted = True
+        need(inserted, "Could not locate MainActivity class/field insertion point")
 
     init = """        telegramManager = new BitAnimeTelegramManager(this, new BitAnimeTelegramManager.Callbacks() {
             @Override public void onStatus(JSONObject status) { emitJson("__onBitAnimeTelegramStatus", status); }
@@ -157,8 +161,12 @@ def patch_main_activity():
     if "telegramFetchSavedMessagesVideos()" not in text:
         pattern = re.compile(r"(@JavascriptInterface\s+public String driveGetStatusJson\(\)\s*\{.*?\n\s*\})", re.S)
         match = pattern.search(text)
-        need(match is not None, "Could not locate driveGetStatusJson bridge insertion point")
-        text = text[:match.end()] + "\n" + bridge_methods + text[match.end():]
+        if match:
+            text = text[:match.end()] + "\n" + bridge_methods + text[match.end():]
+        else:
+            bridge_match = re.search(r"public\s+class\s+BitAnimeBridge\b[^{]*\{", text)
+            need(bridge_match is not None, "Could not locate BitAnimeBridge insertion point")
+            text = text[:bridge_match.end()] + "\n" + bridge_methods + text[bridge_match.end():]
 
     if "telegramManager.shutdown()" not in text:
         if "        if (driveManager != null) driveManager.shutdown();" in text:

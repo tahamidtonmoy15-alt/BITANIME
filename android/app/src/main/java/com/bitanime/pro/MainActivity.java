@@ -337,11 +337,29 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public boolean telegramPlayVideo(int fileId, String title, long resumeMs) {
             if (telegramManager == null || hybridPlayer == null) return false;
-            String streamUrl = telegramManager.getStreamUrl(fileId);
+            final String streamUrl = telegramManager.getStreamUrl(fileId);
             if (streamUrl == null) return false;
             final String playTitle = title == null ? "Telegram Saved Message" : title;
             runOnUiThread(() -> {
-                if (hybridPlayer != null) hybridPlayer.playMedia(streamUrl, playTitle, resumeMs);
+                if (hybridPlayer == null) return;
+                try {
+                    java.lang.reflect.Method playerMethod;
+                    try {
+                        playerMethod = hybridPlayer.getClass().getMethod("playMedia",
+                                String.class, String.class, long.class, String.class, boolean.class);
+                        playerMethod.invoke(hybridPlayer, streamUrl, playTitle, resumeMs, null, false);
+                    } catch (NoSuchMethodException legacyPlayer) {
+                        playerMethod = hybridPlayer.getClass().getMethod("playMedia",
+                                String.class, String.class, long.class);
+                        playerMethod.invoke(hybridPlayer, streamUrl, playTitle, resumeMs);
+                    }
+                } catch (Exception ignored) {
+                    runOnUiThread(() -> {
+                        if (webView != null) webView.evaluateJavascript(
+                                "window.__onBitAnimeTelegramError && window.__onBitAnimeTelegramError('The native player could not start this Telegram video.');",
+                                null);
+                    });
+                }
             });
             return true;
         }

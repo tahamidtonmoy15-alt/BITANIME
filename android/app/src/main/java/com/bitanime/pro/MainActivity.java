@@ -1841,6 +1841,28 @@ public class MainActivity extends AppCompatActivity {
             if (telegramManager != null) telegramManager.downloadVideo(fileId, title);
         }
 
+        @JavascriptInterface
+        public void telegramReleaseStream(int fileId) {
+            if (telegramManager != null) telegramManager.releaseStream(fileId);
+        }
+
+        @JavascriptInterface
+        public boolean telegramDeleteSavedMessage(long messageId, int fileId) {
+            if (telegramManager == null) return false;
+            telegramManager.deleteSavedMessage(messageId, fileId);
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean telegramDeleteOfflineCopy(int fileId) {
+            return telegramManager != null && telegramManager.deleteOfflineCopy(fileId);
+        }
+
+        @JavascriptInterface
+        public int telegramClearOfflineCopies() {
+            return telegramManager != null ? telegramManager.clearOfflineCopies() : 0;
+        }
+
 
     }
 }

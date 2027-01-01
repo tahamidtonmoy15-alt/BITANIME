@@ -46,6 +46,7 @@ import java.util.LinkedHashMap;
 import java.util.Hashtable;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -73,12 +74,15 @@ public final class BitAnimeTelegramManager {
     private static final int HISTORY_PAGE_SIZE = 100;
     private static final int HISTORY_MAX_MESSAGES = 500;
     private static final int STREAM_BUFFER_SIZE = 64 * 1024;
+    private static final long STREAM_CHUNK_BYTES = 1024L * 1024L;
 
     private final Context appContext;
     private final Callbacks callbacks;
     private final Object fileUpdateLock = new Object();
     private final Map<Integer, TdApi.File> fileCache = new ConcurrentHashMap<>();
     private final Map<Integer, String> activeDownloads = new ConcurrentHashMap<>();
+    private final Map<Integer, Long> pendingStreamOffsets = new ConcurrentHashMap<>();
+    private final Set<Integer> streamingFiles = ConcurrentHashMap.newKeySet();
     private final ExecutorService ioPool = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "BitAnime-Telegram-IO");
         t.setDaemon(true);
@@ -224,12 +228,104 @@ public final class BitAnimeTelegramManager {
         if (fileId <= 0 || !fileCache.containsKey(fileId) || !"ready".equals(authState)) return null;
         try {
             ensureStreamServer();
-            requestDownload(fileId, "Telegram stream");
+            // Playback no longer makes an unbounded DownloadFile request. The Range server fetches chunks only.
+            streamingFiles.add(fileId);
             return "http://127.0.0.1:" + streamPort + "/video/" + fileId;
         } catch (Exception error) {
             reportError("Could not start Telegram streaming: " + safeMessage(error));
             return null;
         }
+    }
+
+    public void releaseStream(int fileId) {
+        if (fileId <= 0 || !streamingFiles.remove(fileId)) return;
+        pendingStreamOffsets.remove(fileId);
+        Client c = client;
+        if (c == null || activeDownloads.containsKey(fileId)) return;
+        c.send(new TdApi.CancelDownloadFile(fileId, false), cancelResult -> {
+            c.send(new TdApi.DeleteFile(fileId), deleteResult -> {
+                if (deleteResult instanceof TdApi.Error) return;
+                c.send(new TdApi.GetFile(fileId), refreshResult -> {
+                    if (refreshResult instanceof TdApi.File) fileCache.put(fileId, (TdApi.File) refreshResult);
+                    synchronized (fileUpdateLock) { fileUpdateLock.notifyAll(); }
+                });
+            });
+        });
+    }
+
+    public void deleteSavedMessage(long messageId, int fileId) {
+        Client c = client;
+        if (c == null || !"ready".equals(authState) || messageId <= 0L) {
+            reportError("Telegram Saved Messages is not ready. Refresh and try again.");
+            return;
+        }
+        ensureSavedMessagesChat(chatId -> {
+            if (chatId <= 0L) {
+                reportError("Could not open Telegram Saved Messages.");
+                return;
+            }
+            c.send(new TdApi.DeleteMessages(chatId, new long[]{messageId}, true), result -> {
+                if (result instanceof TdApi.Error) {
+                    handleTdError((TdApi.Error) result);
+                    return;
+                }
+                if (fileId > 0) {
+                    activeDownloads.remove(fileId);
+                    streamingFiles.remove(fileId);
+                    pendingStreamOffsets.remove(fileId);
+                    boolean removedOfflineCopy = deleteOfflineCopy(fileId);
+                    if (!removedOfflineCopy) c.send(new TdApi.DeleteFile(fileId), ignored -> {});
+                    fileCache.remove(fileId);
+                }
+                fetchSavedMessagesVideos();
+            });
+        });
+    }
+
+    public boolean deleteOfflineCopy(int fileId) {
+        if (fileId <= 0) return false;
+        java.io.File file = findOfflineCopy(fileId);
+        if (file == null || !file.exists()) return false;
+        boolean deleted = file.delete();
+        if (deleted) {
+            Client c = client;
+            if (c != null && !streamingFiles.contains(fileId) && !activeDownloads.containsKey(fileId)) {
+                c.send(new TdApi.DeleteFile(fileId), ignored -> {});
+            }
+        }
+        return deleted;
+    }
+
+    public int clearOfflineCopies() {
+        java.io.File folder = getOfflineFolder();
+        java.io.File[] localFiles = folder.listFiles();
+        int removed = 0;
+        if (localFiles != null) {
+            for (java.io.File file : localFiles) {
+                if (file.isFile() && file.delete()) removed++;
+            }
+        }
+        Client c = client;
+        if (c != null) {
+            for (Integer fileId : new ArrayList<>(fileCache.keySet())) {
+                if (fileId != null && !activeDownloads.containsKey(fileId) && !streamingFiles.contains(fileId)) {
+                    c.send(new TdApi.DeleteFile(fileId), ignored -> {});
+                }
+            }
+        }
+        return removed;
+    }
+
+    private java.io.File getOfflineFolder() {
+        return new java.io.File(appContext.getFilesDir(), "telegram-downloads");
+    }
+
+    private java.io.File findOfflineCopy(int fileId) {
+        java.io.File folder = getOfflineFolder();
+        java.io.File[] matches = folder.listFiles((dir, name) -> name.startsWith(fileId + "-"));
+        if (matches == null || matches.length == 0) return null;
+        java.util.Arrays.sort(matches, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return matches[0];
     }
 
     public void downloadVideo(int fileId, String title) {
@@ -243,6 +339,9 @@ public final class BitAnimeTelegramManager {
     public void shutdown() {
         if (!closed.compareAndSet(false, true)) return;
         ServerSocket server = streamServer;
+        for (Integer fileId : new ArrayList<>(streamingFiles)) {
+            if (fileId != null) releaseStream(fileId);
+        }
         if (server != null) {
             try { server.close(); } catch (Exception ignored) {}
         }
@@ -492,7 +591,10 @@ public final class BitAnimeTelegramManager {
             out.put("caption", caption == null ? "" : caption);
             out.put("thumbnailFileId", thumbnail != null && thumbnail.file != null ? thumbnail.file.id : 0);
             out.put("thumbnailDataBase64", minithumbnail);
-            out.put("downloaded", mediaFile.local != null && mediaFile.local.isDownloadingCompleted);
+            out.put("messageDate", Math.max(0, message.date));
+            java.io.File offlineCopy = findOfflineCopy(mediaFile.id);
+            out.put("offlinePath", offlineCopy != null && offlineCopy.isFile() ? offlineCopy.getAbsolutePath() : "");
+            out.put("downloaded", offlineCopy != null && offlineCopy.isFile());
         } catch (Exception ignored) {}
         return out;
     }
@@ -557,6 +659,7 @@ public final class BitAnimeTelegramManager {
     private void handleFileUpdate(TdApi.File file) {
         if (file == null) return;
         fileCache.put(file.id, file);
+        if (file.local == null || !file.local.isDownloadingActive) pendingStreamOffsets.remove(file.id);
         synchronized (fileUpdateLock) {
             fileUpdateLock.notifyAll();
         }
@@ -617,6 +720,15 @@ public final class BitAnimeTelegramManager {
             result.put("size", target.length());
             result.put("percent", 100);
             if (callbacks != null) callbacks.onDownloadComplete(result);
+            // Keep the deliberate offline copy, not a second duplicate TDLib cache file.
+            Client c = client;
+            if (c != null) {
+                c.send(new TdApi.DeleteFile(fileId), ignored -> {
+                    c.send(new TdApi.GetFile(fileId), refreshed -> {
+                        if (refreshed instanceof TdApi.File) fileCache.put(fileId, (TdApi.File) refreshed);
+                    });
+                });
+            }
         } catch (Exception error) {
             if (target.exists()) target.delete();
             reportError("Could not save the Telegram video offline: " + safeMessage(error));
@@ -751,6 +863,32 @@ public final class BitAnimeTelegramManager {
         }
     }
 
+    private void requestStreamChunk(int fileId, long requestedOffset, long fileSize) {
+        Client c = client;
+        if (c == null || closed.get() || !streamingFiles.contains(fileId)) return;
+        TdApi.File current = fileCache.get(fileId);
+        TdApi.LocalFile local = current == null ? null : current.local;
+        if (local != null && (local.isDownloadingCompleted || local.isDownloadingActive)) return;
+
+        long offset = Math.max(0L, (requestedOffset / STREAM_CHUNK_BYTES) * STREAM_CHUNK_BYTES);
+        if (fileSize > 0L) offset = Math.min(offset, Math.max(0L, fileSize - 1L));
+        long limit = fileSize > 0L ? Math.max(1L, Math.min(STREAM_CHUNK_BYTES, fileSize - offset)) : STREAM_CHUNK_BYTES;
+        if (pendingStreamOffsets.putIfAbsent(fileId, offset) != null) return;
+
+        c.send(new TdApi.DownloadFile(fileId, 32, offset, limit, false), result -> {
+            if (result instanceof TdApi.Error) {
+                pendingStreamOffsets.remove(fileId);
+                handleTdError((TdApi.Error) result);
+            } else if (result instanceof TdApi.File) {
+                TdApi.File downloaded = (TdApi.File) result;
+                fileCache.put(fileId, downloaded);
+                if (downloaded.local == null || !downloaded.local.isDownloadingActive) pendingStreamOffsets.remove(fileId);
+                handleFileUpdate(downloaded);
+            }
+            synchronized (fileUpdateLock) { fileUpdateLock.notifyAll(); }
+        });
+    }
+
     private void handleStreamRequest(Socket socket) {
         try (Socket s = socket) {
             s.setSoTimeout(30000);
@@ -771,72 +909,59 @@ public final class BitAnimeTelegramManager {
                 if (colon > 0) headers.put(line.substring(0, colon).trim().toLowerCase(Locale.US),
                         line.substring(colon + 1).trim());
             }
-
             String[] pathParts = target.split("/");
             int fileId;
             try { fileId = Integer.parseInt(pathParts[pathParts.length - 1]); }
             catch (Exception ignored) { writeHttpError(s, 404, "Not Found"); return; }
-
             TdApi.File initial = fileCache.get(fileId);
             if (initial == null) { writeHttpError(s, 404, "Not Found"); return; }
             long size = Math.max(initial.size, initial.expectedSize);
             if (size <= 0L) { writeHttpError(s, 503, "File size is not available"); return; }
 
-            long start = 0L;
-            long end = size - 1L;
+            long start = 0L, end = size - 1L;
             boolean partial = false;
             String range = headers.get("range");
             if (range != null && range.startsWith("bytes=")) {
                 try {
                     String spec = range.substring(6).split(",", 2)[0].trim();
                     String[] bounds = spec.split("-", 2);
-                    start = Long.parseLong(bounds[0].trim());
-                    if (bounds.length > 1 && !bounds[1].trim().isEmpty()) {
-                        end = Math.min(size - 1L, Long.parseLong(bounds[1].trim()));
+                    if (bounds.length == 2 && bounds[0].trim().isEmpty()) {
+                        long suffix = Long.parseLong(bounds[1].trim());
+                        start = Math.max(0L, size - Math.max(1L, suffix));
+                    } else {
+                        start = Long.parseLong(bounds[0].trim());
+                        if (bounds.length > 1 && !bounds[1].trim().isEmpty()) end = Math.min(size - 1L, Long.parseLong(bounds[1].trim()));
                     }
-                    if (start < 0L || start >= size || end < start) {
-                        writeHttpError(s, 416, "Range Not Satisfiable");
-                        return;
-                    }
+                    if (start < 0L || start >= size || end < start) { writeHttpError(s, 416, "Range Not Satisfiable"); return; }
                     partial = true;
-                } catch (Exception error) {
-                    writeHttpError(s, 416, "Range Not Satisfiable");
-                    return;
-                }
+                } catch (Exception error) { writeHttpError(s, 416, "Range Not Satisfiable"); return; }
             }
 
             long contentLength = end - start + 1L;
             BufferedOutputStream output = new BufferedOutputStream(s.getOutputStream(), STREAM_BUFFER_SIZE);
             StringBuilder response = new StringBuilder();
             response.append(partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
-            response.append("Content-Type: video/mp4\r\n");
-            response.append("Accept-Ranges: bytes\r\n");
+            response.append("Content-Type: video/mp4\r\nAccept-Ranges: bytes\r\n");
             response.append("Content-Length: ").append(contentLength).append("\r\n");
             if (partial) response.append("Content-Range: bytes ").append(start).append("-").append(end).append("/").append(size).append("\r\n");
-            response.append("Cache-Control: no-store\r\n");
-            response.append("Connection: close\r\n\r\n");
+            response.append("Cache-Control: no-store\r\nConnection: close\r\n\r\n");
             output.write(response.toString().getBytes(StandardCharsets.US_ASCII));
             output.flush();
-            if ("HEAD".equalsIgnoreCase(method)) return;
-            if (!"GET".equalsIgnoreCase(method)) return;
+            if ("HEAD".equalsIgnoreCase(method) || !"GET".equalsIgnoreCase(method)) return;
 
             long position = start;
             byte[] buffer = new byte[STREAM_BUFFER_SIZE];
-            long waitUntil = System.currentTimeMillis() + 90000L;
-            while (position <= end && !closed.get()) {
+            long waitUntil = System.currentTimeMillis() + 180000L;
+            while (position <= end && !closed.get() && streamingFiles.contains(fileId)) {
                 TdApi.File latest = fileCache.get(fileId);
                 TdApi.LocalFile local = latest == null ? null : latest.local;
+                long availableStart = 0L, availableEnd = 0L;
+                boolean complete = local != null && local.isDownloadingCompleted;
+                boolean active = local != null && local.isDownloadingActive;
                 if (local != null && local.path != null && !local.path.isEmpty()) {
-                    long availableStart = Math.max(0L, local.downloadOffset);
-                    long availableEnd = local.isDownloadingCompleted
-                            ? size
-                            : Math.max(availableStart, availableStart + Math.max(0L, local.downloadedPrefixSize));
-
-                    if (position < availableStart) {
-                        writeHttpError(s, 503, "Requested bytes are not available in the current partial download");
-                        return;
-                    }
-                    if (position < availableEnd) {
+                    availableStart = complete ? 0L : Math.max(0L, local.downloadOffset);
+                    availableEnd = complete ? size : Math.max(availableStart, availableStart + Math.max(0L, local.downloadedPrefixSize));
+                    if (position >= availableStart && position < availableEnd) {
                         int wanted = (int) Math.min(buffer.length, Math.min(end - position + 1L, availableEnd - position));
                         int read;
                         try (RandomAccessFile random = new RandomAccessFile(local.path, "r")) {
@@ -844,27 +969,21 @@ public final class BitAnimeTelegramManager {
                             read = random.read(buffer, 0, wanted);
                         }
                         if (read > 0) {
-                            output.write(buffer, 0, read);
-                            output.flush();
-                            position += read;
-                            waitUntil = System.currentTimeMillis() + 90000L;
+                            output.write(buffer, 0, read); output.flush();
+                            position += read; waitUntil = System.currentTimeMillis() + 180000L;
                             continue;
                         }
-                    } else if (local.isDownloadingCompleted) {
-                        break;
                     }
                 }
-
+                if (!active && !complete) requestStreamChunk(fileId, position, size);
                 if (System.currentTimeMillis() > waitUntil) break;
                 synchronized (fileUpdateLock) {
-                    try { fileUpdateLock.wait(500L); } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
+                    try { fileUpdateLock.wait(300L); }
+                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); break; }
                 }
             }
         } catch (Exception ignored) {
-            // Client disconnects are normal when ExoPlayer seeks or closes playback.
+            // Range seeks and player disconnects are normal.
         }
     }
 

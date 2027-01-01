@@ -53,3 +53,23 @@
 #tgQrStep p{font-size:11px;line-height:1.55;color:#c7bfc4;text-align:center;margin:2px 0}
 #tgQrStatus{font-weight:750;color:#ffd0df!important}
 @media(max-width:420px){.tg-qr-frame{min-height:190px}.tg-qr-frame img{width:min(100%,250px)}}
+
+#telegramSavedMessagesPanel .tg-clear-local{border-color:#5a4530;color:#f5cf9a;background:#19140e}
+#telegramSavedMessagesPanel .tg-video-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#telegramSavedMessagesPanel .tg-poster-card{min-width:0;overflow:hidden;border:1px solid #2c2730;border-radius:12px;background:#101014}
+#telegramSavedMessagesPanel .tg-poster-cover{display:grid;grid-template-rows:auto auto;gap:6px;width:100%;padding:8px;background:transparent;border:0;color:#fff;text-align:left}
+#telegramSavedMessagesPanel .tg-poster-image{position:relative;display:block;aspect-ratio:2/3;width:100%;overflow:hidden;border-radius:8px;background:#211c25}
+#telegramSavedMessagesPanel .tg-poster-cover-img{display:block;width:100%;height:100%;object-fit:cover}
+#telegramSavedMessagesPanel .tg-poster-placeholder{display:grid;place-items:center;width:100%;height:100%;color:#ff80ab;font-size:28px}
+#telegramSavedMessagesPanel .tg-poster-title{font-size:12px;font-weight:850;line-height:1.3;min-height:30px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#telegramSavedMessagesPanel .tg-poster-count{font-size:10px;color:#b9aeb7}
+#telegramSavedMessagesPanel .tg-poster-episodes{padding:0 8px 8px;max-height:440px;overflow:auto}
+#telegramSavedMessagesPanel .tg-cloud-episode{padding:9px 0;border-top:1px solid #2b242d}
+#telegramSavedMessagesPanel .tg-cloud-episode-title{font-size:11px;line-height:1.35;font-weight:800;overflow-wrap:anywhere}
+#telegramSavedMessagesPanel .tg-cloud-episode-meta{margin-top:3px;font-size:9px;color:#a9a1a6}
+#telegramSavedMessagesPanel .tg-cloud-episode .tg-row-actions{gap:5px}
+#telegramSavedMessagesPanel .tg-cloud-episode .tg-row-actions button{min-height:30px;padding:0 7px;font-size:9px}
+#telegramSavedMessagesPanel .tg-cloud-episode .tg-map{grid-template-columns:minmax(0,1fr) 48px 48px}
+#telegramSavedMessagesPanel .tg-cloud-episode .tg-map input{font-size:10px}
+#telegramSavedMessagesPanel .tg-cloud-episode .tg-map-state{font-size:9px}
+@media(max-width:420px){#telegramSavedMessagesPanel .tg-video-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#telegramSavedMessagesPanel .tg-poster-cover{padding:6px}#telegramSavedMessagesPanel .tg-cloud-episode .tg-row-actions button{padding:0 5px;font-size:8px}}

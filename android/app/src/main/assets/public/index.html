@@ -12,8 +12,8 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./telegram-ui.css" />
-  <title>BitAnime.pro v177.3 — Premium Anime Library · Build 261</title>
-  <meta name="description" content="BitAnime.pro v177.3 (Build 261) — Telegram QR login, Saved Messages video library, anime catalog matching, Google Drive Cloud Sync, and Media3 playback." />
+  <title>BitAnime.pro v177.4 — Premium Anime Library · Build 262</title>
+  <meta name="description" content="BitAnime.pro v177.4 (Build 262) — Telegram QR login, Saved Messages cloud posters, streamed episodes, optional offline downloads, and Google Drive Cloud Sync." />
   <link rel="preconnect" href="https://graphql.anilist.co" />
   <link rel="preconnect" href="https://api.ani.zip" />
   <link rel="preconnect" href="https://api.jikan.moe" />
@@ -2071,6 +2071,7 @@ body.detail-open .y2-chrome-shelf {
       <button type="button" class="tg-btn tg-primary" id="tgConnectBtn">Connect Telegram</button>
       <button type="button" class="tg-btn" id="tgQrCodeBtn">QR Code</button>
       <button type="button" class="tg-btn" id="tgRefreshBtn">Refresh</button>
+      <button type="button" class="tg-btn tg-clear-local" id="tgClearLocalBtn">Clear local copies</button>
     </div>
   </div>
   <div class="tg-message" id="tgMessage" role="status" aria-live="polite"></div>
@@ -3279,6 +3280,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   let cloudCfg = safeJson(CLOUD_CFG_KEY, { connected: false, accountEmail: "", accountName: "", accountPhoto: "", rootFolder: "BITANIME CLOUD" });
   let cloudEpisodes = safeJson(CLOUD_EPISODES_KEY, []);
   if (!Array.isArray(cloudEpisodes)) cloudEpisodes = [];
+  // Telegram Saved Messages share the runtime cloud-episode index, but not Drive quota or upload state.
+  let telegramCloudEpisodes = [];
   let driveQuotaState = { limit: 0, usage: 0, bitanimeUsed: 0 };
   // FIX19 (V10): the last COMPLETE quota (limit > 0) ever received. While a sync
   // is running and the fresh quota has not arrived yet, the storage bar renders
@@ -4781,12 +4784,56 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       (idx + 1 === wantedSeason && !(item && (item.seasonNumber || item.number || item.season)))
     );
     const poster = (season && season.poster) || getAnimePoster(anime);
-    return {
-      id: String(anime.id || ""),
-      title: String(anime.title || title || ""),
-      poster: String(poster || ""),
-      matched: true
-    };
+    return {id:String(anime.id||""),title:String(anime.title||title||""),poster:String(poster||""),matched:true};
+  };
+
+  window.__BitAnimeTelegramSyncCloud = function(items) {
+    let mappings={};try{mappings=JSON.parse(localStorage.getItem("bitanime_telegram_episode_map_v1")||"{}")||{};}catch(_){}
+    const next=[];
+    (Array.isArray(items)?items:[]).forEach((video)=>{
+      const fileId=Number(video&&video.fileId||0),messageId=Number(video&&video.messageId||0),chatId=Number(video&&video.chatId||0);
+      if(!fileId||!messageId)return;
+      const manual=mappings[String(fileId)]||{};
+      const parsed=parseCloudVideoFilename(String(video.fileName||video.caption||""),Math.max(1,Number(manual.season)||1));
+      const animeTitle=String(manual.animeTitle||parsed.animeTitle||"").trim();
+      const seasonNum=Math.max(1,Number(manual.season)||Number(parsed.seasonNum)||1);
+      const epNum=Math.max(0,Number(manual.episode)||(parsed.hasEpNumber?Number(parsed.epNum):0));
+      if(!animeTitle||epNum<=0)return;
+      const matched=(manual.animeId&&findAnimeByIdOrTitle(manual.animeId))||findCatalogAnimeForCloud(animeTitle);
+      next.push({
+        id:"local_cld_telegram_"+chatId+"_"+messageId,driveFileId:"",isTelegram:true,
+        telegramFileId:fileId,telegramMessageId:messageId,telegramChatId:chatId,
+        fileName:String(video.fileName||("Telegram video "+fileId)),animeTitle:matched?matched.title:animeTitle,
+        seasonNum,partNum:Math.max(0,Number(parsed.partNum)||0),epNum,
+        isMovie:Boolean(parsed.isMovie),isSpecial:Boolean(parsed.isSpecial),
+        seasonHint:String(video.fileName||("Season "+seasonNum)),size:Number(video.size||0),
+        mimeType:String(video.mimeType||"video/mp4"),duration:Number(video.duration||0),
+        offlinePath:String(video.offlinePath||""),streamUrl:"",
+        uploadedAt:Number(video.messageDate||0)>0?Number(video.messageDate)*1000:Date.now(),
+        overrideSeasonIdx:null,overrideEpNum:0,overridePosterUrl:""
+      });
+    });
+    telegramCloudEpisodes=next;
+    rebuildCloudCatalogIndex();
+    if(typeof renderCatalogGrid==="function")renderCatalogGrid();
+    if(typeof renderTrendingAndPopular==="function")renderTrendingAndPopular();
+    if(typeof renderWeeklyTab==="function")renderWeeklyTab();
+    if(typeof renderMyListTab==="function")renderMyListTab();
+    if(typeof renderCategoryBars==="function")renderCategoryBars();
+    if(typeof renderCloudTab==="function")renderCloudTab();
+    if(currentDetailId){const currentAnime=findAnimeByIdOrTitle(currentDetailId);if(currentAnime)renderDetailBody(currentAnime);}
+    return telegramCloudEpisodes.length;
+  };
+
+  window.__BitAnimeTelegramOpenEpisode = function(fileId,title,seasonNumber,episodeNumber) {
+    const anime=findCatalogAnimeForCloud(String(title||""));
+    if(!anime)return false;
+    const probe={animeTitle:anime.title,seasonNum:Math.max(1,Number(seasonNumber)||1),fileName:""};
+    const seasonIdx=resolveSeasonIdxForCloud(anime,probe,true);
+    anime.activeSeasonIndex=seasonIdx;
+    openDetail(anime);
+    playEpisode(anime,seasonIdx,Math.max(1,Number(episodeNumber)||1));
+    return true;
   };
 
   function hasRealPoster(anime) {
@@ -5033,7 +5080,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const rawFn = String(rec.fileName || rec.name || "");
     const fn = rawFn.toLowerCase();
     if (fn && (fn.endsWith(".json") || fn.includes("bitanime_user_sync") || fn.includes("bitanime_cloud_manifest"))) return false;
-    if (isCloudRecordTombstoned(rec, "")) return false;
+    if (!rec.isTelegram && isCloudRecordTombstoned(rec, "")) return false;
     return Boolean(rec.driveFileId || rec.id || rec.fileId || rec.streamUrl || rec.fileName || rec.name);
   }
 
@@ -5052,6 +5099,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   }
 
   function repairCloudEpisodeRecord(raw, idx = 0) {
+    const isTelegram = Boolean(raw && (raw.isTelegram || raw.source === "telegram"));
     const fname = raw.fileName || raw.name || `Episode ${(idx || 0) + 1}.mp4`;
     const p = parseCloudVideoFilename(fname, Number(raw.seasonNum) || 1);
     const folderRaw = String(raw.folderName || raw.parentName || "").trim();
@@ -5091,14 +5139,18 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       }
     } catch (_) {}
 
-    const driveFileId = String(raw.driveFileId || raw.fileId || "").trim() || (!String(raw.id || "").startsWith("local_cld_") && !String(raw.id || "").startsWith("cld_") ? String(raw.id || "").trim() : "");
+    const driveFileId = isTelegram ? "" : (String(raw.driveFileId || raw.fileId || "").trim() || (!String(raw.id || "").startsWith("local_cld_") && !String(raw.id || "").startsWith("cld_") ? String(raw.id || "").trim() : ""));
     const effectiveEp = Math.max(1, overrideEpNum || eNum);
     const sTag = isMovie ? "Movie" : (pNum > 0 ? `Season ${String(sNum).padStart(2, "0")} Part ${pNum}` : `Season ${String(sNum).padStart(2, "0")}`);
     const epTag = isMovie ? (effectiveEp > 1 ? `Movie E${String(effectiveEp).padStart(2, "0")}` : "Movie") : `S${String(sNum).padStart(2, "0")}E${String(effectiveEp).padStart(2, "0")}`;
 
     return {
       id: driveFileId || raw.id || `cld_${idx}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      driveFileId, fileName: fname, animeTitle: title || "Cloud Anime",
+      driveFileId, isTelegram, telegramFileId: Number(raw.telegramFileId || 0),
+      telegramMessageId: Number(raw.telegramMessageId || 0), telegramChatId: Number(raw.telegramChatId || 0),
+      offlinePath: String(raw.offlinePath || ""), mimeType: String(raw.mimeType || "video/mp4"),
+      duration: Number(raw.duration || 0),
+      fileName: fname, animeTitle: title || "Cloud Anime",
       seasonNum: sNum, partNum: pNum, epNum: effectiveEp, isMovie, isSpecial,
       seasonHint: String(raw.seasonHint || p.seasonHint || fname),
       sTag, epTag, size: Number(raw.size || raw.fileSize || 0),
@@ -5390,8 +5442,24 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     cloudSeasonEpisodesMap = new Map();
     cloudAnimeSummaryMap = new Map();
 
-    for (let i = 0; i < cloudEpisodes.length; i++) {
-      const ep = cloudEpisodes[i];
+    // Preserve Drive-only storage state; combine Telegram and Drive for Home/Weekly/My List/Search episode mapping.
+    const _combinedCloudEntries = telegramCloudEpisodes.concat(cloudEpisodes).filter(isValidCloudVideoRecord);
+    const _uniqueCloudSlots = new Map();
+    _combinedCloudEntries.forEach((ep) => {
+      if (!ep || !isValidCloudVideoRecord(ep)) return;
+      const anime = ensureAnimeForCloudTitle(ep);
+      if (!anime) return;
+      const seasonIdx = resolveSeasonIdxForCloud(anime, ep, true);
+      const episodeNum = Math.max(1, Number(ep.overrideEpNum || ep.epNum) || 1);
+      const slotKey = `${anime.id}_s${seasonIdx}_ep${episodeNum}`;
+      const previous = _uniqueCloudSlots.get(slotKey);
+      if (!previous || (ep.isTelegram && !previous.isTelegram) ||
+          (Boolean(ep.isTelegram) === Boolean(previous.isTelegram) && Number(ep.uploadedAt || 0) > Number(previous.uploadedAt || 0))) {
+        _uniqueCloudSlots.set(slotKey, ep);
+      }
+    });
+
+    for (const ep of _uniqueCloudSlots.values()) {
       if (!ep || !isValidCloudVideoRecord(ep)) continue;
       const anime = ensureAnimeForCloudTitle(ep);
       if (!anime) continue;
@@ -5419,7 +5487,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   // K10: Single source of truth for a season's Cloud episodes (Map<epNum, rec>)
   function getSeasonCloudEpisodeMap(anime, sIdx) {
     if (!anime) return new Map();
-    if (cloudCatalogMap.size === 0 && cloudEpisodes.length > 0) rebuildCloudCatalogIndex();
+    if (cloudCatalogMap.size === 0 && (cloudEpisodes.length > 0 || telegramCloudEpisodes.length > 0)) rebuildCloudCatalogIndex();
     const targetSIdx = Math.max(0, Number(sIdx) || 0);
     return cloudSeasonEpisodesMap.get(`${anime.id}_s${targetSIdx}`) || new Map();
   }
@@ -9416,7 +9484,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const cCnt = seasonCloudMap.size;
     if (notice) {
       if (cCnt > 0) {
-        notice.textContent = `☁ ${cCnt} Google Drive episode${cCnt === 1 ? "" : "s"} ready in ${season.name}`;
+        notice.textContent = `☁ ${cCnt} Cloud episode${cCnt === 1 ? "" : "s"} ready in ${season.name}`;
         notice.classList.remove("is-hidden");
       } else {
         notice.classList.add("is-hidden");
@@ -9677,7 +9745,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   // (The old code tried exactly ONE inline URL, then went native — so any file whose single URL was
   // missing/unusable always played outside the sheet.)
   function buildInlineCloudCandidates(cloudRec) {
-    if (!cloudRec) return [];
+    if (!cloudRec || cloudRec.isTelegram) return [];
     const out = [];
     const push = (u) => { const v = String(u || "").trim(); if (v && !out.includes(v)) out.push(v); };
     const blobU = sessionBlobUrls.get(cloudRec.id);
@@ -9763,6 +9831,13 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   function launchNativeDriveCloudPlay(cloudRec, label, resumeMs, seasonPoster) {
     if (!cloudRec) return false;
     syncNativeInlinePoster(seasonPoster);
+    if (cloudRec.isTelegram) {
+      const telegramBridge = window.BitAnimeAndroid || window.BitAnimeDrive;
+      if (!telegramBridge || typeof telegramBridge.telegramPlayVideo !== "function") return false;
+      try {
+        return telegramBridge.telegramPlayVideo(Number(cloudRec.telegramFileId || 0), String(label || cloudRec.animeTitle || "Telegram episode"), Math.max(0, Number(resumeMs) || 0)) !== false;
+      } catch (_) { return false; }
+    }
     const b = getDriveBridge();
     if (b && cloudRec.driveFileId) {
       try {
@@ -9908,6 +9983,11 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const key = makeEpKey(anime.id, sIdx, epNum);
     const cloudRec = findCloudEpisodeFor(anime, sIdx, epNum);
     const dlRec = downloadsList.find((d) => d.key === key || (String(d.animeId) === String(anime.id) && Number(d.seasonIdx) === sIdx && Number(d.epNum) === epNum));
+    const previousTelegram = currentPlaying && currentPlaying.cloudRec && currentPlaying.cloudRec.isTelegram ? Number(currentPlaying.cloudRec.telegramFileId || 0) : 0;
+    const nextTelegram = cloudRec && cloudRec.isTelegram ? Number(cloudRec.telegramFileId || 0) : 0;
+    if (previousTelegram && previousTelegram !== nextTelegram && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.telegramReleaseStream === "function") {
+      try { window.BitAnimeAndroid.telegramReleaseStream(previousTelegram); } catch (_) {}
+    }
     currentPlaying = { animeId: String(anime.id), seasonIdx: sIdx, epNum, key, cloudRec: cloudRec || null };
 
     const wrap = $("playerWrapper");
@@ -10047,7 +10127,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
         let __candIdx = 0;
         const tryNextCandidate = () => {
           if (__candIdx >= candidates.length) {
-            if (!goNativeCloud()) showToast("Cloud playback requires active Google Drive sign-in");
+            if (!goNativeCloud()) showToast(cloudRec.isTelegram ? "Telegram stream could not start. Refresh Saved Messages and try again." : "Cloud playback requires active Google Drive sign-in");
             return;
           }
           const url = candidates[__candIdx++];
@@ -10322,6 +10402,10 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
   function stopPlayer(hideWrapper) {
     clearTimeout(controlsAutoHideTimer);
+    const telegramFileId = currentPlaying && currentPlaying.cloudRec && currentPlaying.cloudRec.isTelegram ? Number(currentPlaying.cloudRec.telegramFileId || 0) : 0;
+    if (telegramFileId && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.telegramReleaseStream === "function") {
+      try { window.BitAnimeAndroid.telegramReleaseStream(telegramFileId); } catch (_) {}
+    }
     if (nativePlayerActive && window.BitAnimeAndroid && typeof window.BitAnimeAndroid.nativeClosePlayer === "function") {
       try { window.BitAnimeAndroid.nativeClosePlayer(); } catch (_) {}
     }
@@ -11689,13 +11773,24 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     _pendingCloudDeleteCtx = { rec, anime, sIdx, epNum };
     const sName = (anime && anime.seasons && anime.seasons[sIdx] && anime.seasons[sIdx].name) || `Season ${sIdx + 1}`;
     if ($("cemConfirmTitle")) $("cemConfirmTitle").textContent = `Delete Episode ${epNum}?`;
-    if ($("cemConfirmSub")) $("cemConfirmSub").textContent = `Permanently deletes Episode ${epNum} (${sName}) of ${anime ? anime.title : rec.animeTitle} from Google Drive. Only this single episode will be removed.`;
+    if ($("cemConfirmSub")) $("cemConfirmSub").textContent = rec.isTelegram
+      ? `Deletes Episode ${epNum} (${sName}) of ${anime ? anime.title : rec.animeTitle} from Telegram Saved Messages.`
+      : `Permanently deletes Episode ${epNum} (${sName}) of ${anime ? anime.title : rec.animeTitle} from Google Drive. Only this single episode will be removed.`;
     if ($("cemConfirmFileBox")) $("cemConfirmFileBox").textContent = `${rec.fileName || `Episode ${epNum}.mp4`}${rec.size > 0 ? ` · ${formatBytes(rec.size)}` : ""}`;
     openModalLayer($("cloudDeleteConfirmModal"));
   }
 
   async function executePermanentCloudDelete(rec, anime, sIdx, epNum) {
     if (!rec) return;
+    if (rec.isTelegram) {
+      const telegramBridge = window.BitAnimeAndroid || window.BitAnimeDrive;
+      const accepted = telegramBridge && typeof telegramBridge.telegramDeleteSavedMessage === "function"
+        ? telegramBridge.telegramDeleteSavedMessage(Number(rec.telegramMessageId || 0), Number(rec.telegramFileId || 0))
+        : false;
+      if (!accepted) showToast("Telegram deletion could not be started. Check the connection and refresh.");
+      else showToast("Deleting the episode from Telegram Saved Messages…");
+      return;
+    }
     const sName = (anime && anime.seasons && anime.seasons[sIdx] && anime.seasons[sIdx].name) || `Season ${sIdx + 1}`;
     const niceLabel = `${anime ? anime.title : rec.animeTitle} · ${sName} · EP ${epNum}`;
     const targetDriveId = String(rec.driveFileId || (!String(rec.id || "").startsWith("local_cld_") && !String(rec.id || "").startsWith("cld_") && !String(rec.id || "").startsWith("qdone_") ? rec.id : "") || "").trim();

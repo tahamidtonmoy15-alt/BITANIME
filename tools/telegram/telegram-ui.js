@@ -75,7 +75,9 @@
     if (ready) {
       showModal(false);
     } else if (["phone", "code", "password"].includes(state)) {
-      authPhase = state;
+      const modalOpen = $("tgAuthModal").classList.contains("is-open");
+      if (modalOpen) showAuthPhase(state, status.message || "");
+      else authPhase = state;
       if (state === "password" && status.passwordHint) {
         $("tgPasswordHint").textContent = "Password hint: " + status.passwordHint;
       }

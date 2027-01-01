@@ -48,10 +48,11 @@ def patch_gradle():
         need(end >= 0, "Could not locate dependencies block end in app/build.gradle")
         text = text[:end] + "\n    implementation 'com.github.tdlibx:td:1.8.56'\n" + text[end:]
 
-    if "buildFeatures" not in text:
-        text = text.replace("dependencies {", "buildFeatures { buildConfig true }\n\ndependencies {", 1)
-    elif re.search(r"buildFeatures\s*\{[^}]*buildConfig\s+true", text, re.S) is None:
-        text = re.sub(r"buildFeatures\s*\{", "buildFeatures {\n        buildConfig true", text, count=1)
+    if re.search(r"buildFeatures\s*\{[^}]*buildConfig\s+true", text, re.S) is None:
+        # buildFeatures belongs inside android {}, not at project/dependencies scope.
+        android_end = re.search(r"\n}\s*\n\s*dependencies\s*\{", text)
+        need(android_end is not None, "Could not find android block closing brace before dependencies in app/build.gradle")
+        text = text[:android_end.start()] + "\n    buildFeatures { buildConfig true }\n" + text[android_end.start():]
 
     path.write_text(text, encoding="utf-8")
 

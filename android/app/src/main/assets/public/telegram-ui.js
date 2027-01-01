@@ -62,33 +62,49 @@
     modal.setAttribute("aria-hidden", show ? "false" : "true");
     if (show) {
       const input = authPhase === "code" ? $("tgCodeInput")
-        : authPhase === "password" ? $("tgPasswordInput") : $("tgPhoneInput");
+        : authPhase === "password" ? $("tgPasswordInput")
+        : authPhase === "phone" ? $("tgPhoneInput") : null;
       if (input) setTimeout(() => input.focus(), 60);
+    } else {
+      const qrImage = $("tgQrImage");
+      if (qrImage) qrImage.removeAttribute("src");
     }
   }
   function showAuthPhase(phase, message) {
-    authPhase = phase || "phone";
-    ["phone", "code", "password"].forEach((name) => {
+    const allowed = ["phone", "code", "password", "qr"];
+    authPhase = allowed.includes(phase) ? phase : "phone";
+    ["phone", "code", "password", "qr"].forEach((name) => {
       const step = $("tg" + name.charAt(0).toUpperCase() + name.slice(1) + "Step");
       if (step) step.classList.toggle("hidden", authPhase !== name);
     });
-    const labels = { phone: "Continue", code: "Verify code", password: "Verify password" };
+    const labels = { phone: "Continue", code: "Verify code", password: "Verify password", qr: "Waiting for scan" };
     $("tgAuthSubmit").textContent = labels[authPhase] || "Continue";
+    $("tgAuthSubmit").classList.toggle("hidden", authPhase === "qr");
     $("tgAuthError").textContent = message || "";
-    if (authPhase === "password") {
-      $("tgPasswordHint").textContent = "";
-    }
+    if (authPhase === "password") $("tgPasswordHint").textContent = "";
+    if (authPhase === "qr") $("tgQrStatus").textContent = message || "Waiting for QR code…";
     showModal(true);
   }
   function applyStatus(status) {
     if (!status) return;
     const state = status.authState || "unknown";
+    const qrImage = $("tgQrImage");
+    if (state === "qr" && status.qrCodeDataUri) {
+      if (qrImage) qrImage.setAttribute("src", status.qrCodeDataUri);
+      $("tgQrStatus").textContent = status.message || "Scan this code with Telegram.";
+    } else if (state !== "qr" && qrImage) {
+      qrImage.removeAttribute("src");
+    }
     $("tgStatusText").textContent = status.message || (status.connected ? "Connected" : "Not connected");
     const ready = !!status.connected || state === "ready";
     $("tgConnectBtn").textContent = ready ? "Telegram connected" : "Connect Telegram";
     $("tgLogoutBtn").classList.toggle("hidden", !ready);
     if (ready) {
       showModal(false);
+    } else if (state === "qr") {
+      const modalOpen = $("tgAuthModal").classList.contains("is-open");
+      if (modalOpen) showAuthPhase("qr", status.message || "");
+      else authPhase = "qr";
     } else if (["phone", "code", "password"].includes(state)) {
       const modalOpen = $("tgAuthModal").classList.contains("is-open");
       if (modalOpen) showAuthPhase(state, status.message || "");
@@ -199,8 +215,10 @@
     writeMessage("Saved offline: " + (result.title || "Telegram video"), false);
   };
   window.__onBitAnimeTelegramError = function (message) {
-    writeMessage(String(message || "Telegram request failed."), true);
-    $("tgAuthError").textContent = String(message || "Telegram request failed.");
+    const text = String(message || "Telegram request failed.");
+    writeMessage(text, true);
+    $("tgAuthError").textContent = text;
+    if (authPhase === "qr") $("tgQrStatus").textContent = text;
   };
 
   $("tgConnectBtn").addEventListener("click", function () {
@@ -209,7 +227,34 @@
     try { status = JSON.parse(b && b.telegramGetStatusJson ? b.telegramGetStatusJson() : "{}"); } catch (_) {}
     applyStatus(status);
     if (status.connected || status.authState === "ready") fetchVideos();
-    else showAuthPhase(["phone", "code", "password"].includes(status.authState) ? status.authState : "phone", "");
+    else showAuthPhase(["phone", "code", "password", "qr"].includes(status.authState) ? status.authState : "phone", status.message || "");
+  });
+  $("tgQrCodeBtn").addEventListener("click", function () {
+    const b = bridge();
+    if (!b || typeof b.telegramRequestQrCodeAuthentication !== "function") {
+      writeMessage("QR login is not available in this APK.", true);
+      return;
+    }
+    let status = {};
+    try { status = JSON.parse(b.telegramGetStatusJson ? b.telegramGetStatusJson() : "{}"); } catch (_) {}
+    if (status.connected || status.authState === "ready") {
+      writeMessage("Telegram is already connected on this device.", false);
+      return;
+    }
+    if (status.authState === "qr" && status.qrCodeDataUri) {
+      applyStatus(status);
+      showAuthPhase("qr", status.message || "Scan this code with Telegram.");
+      return;
+    }
+    if (status.authState !== "phone") {
+      writeMessage("QR login is ready when Telegram reaches the new sign-in screen. Wait for the Telegram status to finish loading, then tap QR Code again.", true);
+      return;
+    }
+    const qrImage = $("tgQrImage");
+    if (qrImage) qrImage.removeAttribute("src");
+    showAuthPhase("qr", "Creating a one-time Telegram login QR code…");
+    $("tgQrStatus").textContent = "Preparing your QR code on this device…";
+    b.telegramRequestQrCodeAuthentication();
   });
   $("tgRefreshBtn").addEventListener("click", fetchVideos);
   $("tgModalClose").addEventListener("click", () => showModal(false));

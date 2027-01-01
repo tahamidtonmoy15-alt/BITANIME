@@ -12,8 +12,8 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./telegram-ui.css" />
-  <title>BitAnime.pro v177.2 — Premium Anime Library · Build 260</title>
-  <meta name="description" content="BitAnime.pro v177.2 (Build 260) — Official anime library, Watch Orders, In-App Trailers, Weekly Schedule, MX Player, and Google Drive Cloud Sync." />
+  <title>BitAnime.pro v177.3 — Premium Anime Library · Build 261</title>
+  <meta name="description" content="BitAnime.pro v177.3 (Build 261) — Telegram QR login, Saved Messages video library, anime catalog matching, Google Drive Cloud Sync, and Media3 playback." />
   <link rel="preconnect" href="https://graphql.anilist.co" />
   <link rel="preconnect" href="https://api.ani.zip" />
   <link rel="preconnect" href="https://api.jikan.moe" />
@@ -2069,6 +2069,7 @@ body.detail-open .y2-chrome-shelf {
     </div>
     <div class="tg-actions">
       <button type="button" class="tg-btn tg-primary" id="tgConnectBtn">Connect Telegram</button>
+      <button type="button" class="tg-btn" id="tgQrCodeBtn">QR Code</button>
       <button type="button" class="tg-btn" id="tgRefreshBtn">Refresh</button>
     </div>
   </div>
@@ -2101,6 +2102,13 @@ body.detail-open .y2-chrome-shelf {
       <label for="tgPasswordInput">Two-step verification password</label>
       <input id="tgPasswordInput" type="password" autocomplete="current-password" placeholder="Telegram password">
       <p id="tgPasswordHint"></p>
+    </div>
+    <div class="tg-auth-step hidden" id="tgQrStep" aria-live="polite">
+      <div class="tg-qr-frame">
+        <img id="tgQrImage" alt="Telegram login QR code" />
+      </div>
+      <p id="tgQrStatus">Preparing a secure Telegram QR code…</p>
+      <p>On a device where Telegram is already signed in, open Settings → Devices → Link Desktop Device, then scan this code.</p>
     </div>
     <div class="tg-modal-error" id="tgAuthError" role="alert"></div>
     <button type="button" class="tg-btn tg-primary tg-submit" id="tgAuthSubmit">Continue</button>

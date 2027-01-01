@@ -1793,6 +1793,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void telegramRequestQrCodeAuthentication() {
+            if (telegramManager != null) telegramManager.requestQrCodeAuthentication();
+        }
+
+        @JavascriptInterface
         public void telegramSetAuthenticationPhoneNumber(String phone) {
             if (telegramManager != null) telegramManager.setAuthenticationPhoneNumber(phone);
         }

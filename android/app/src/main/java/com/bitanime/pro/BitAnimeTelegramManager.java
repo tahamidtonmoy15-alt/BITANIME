@@ -1,6 +1,8 @@
 package com.bitanime.pro;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
@@ -12,12 +14,20 @@ import org.drinkless.tdlib.TdApi;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.WriterException;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
+
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.BufferedOutputStream;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -33,6 +43,7 @@ import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Hashtable;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -80,6 +91,8 @@ public final class BitAnimeTelegramManager {
     private volatile String authState = "initializing";
     private volatile String statusMessage = "Starting Telegram…";
     private volatile String passwordHint = "";
+    // QR login links are short-lived secrets; never persist or log them.
+    private volatile String qrCodeDataUri = "";
     private volatile boolean parametersSent = false;
     private volatile long currentUserId = 0L;
     private volatile long savedMessagesChatId = 0L;
@@ -122,6 +135,7 @@ public final class BitAnimeTelegramManager {
             out.put("authState", authState);
             out.put("message", statusMessage);
             out.put("passwordHint", passwordHint);
+            out.put("qrCodeDataUri", qrCodeDataUri);
         } catch (Exception ignored) {}
         return out.toString();
     }
@@ -133,6 +147,27 @@ public final class BitAnimeTelegramManager {
             return;
         }
         send(new TdApi.SetAuthenticationPhoneNumber(value, null), "Phone number submitted.");
+    }
+
+    public void requestQrCodeAuthentication() {
+        Client c = client;
+        if (c == null) {
+            reportError("Telegram is not initialized. Wait until Telegram finishes connecting, then retry QR Code.");
+            return;
+        }
+        if (!"phone".equals(authState)) {
+            reportError("QR login can only start from a fresh Telegram sign-in screen. Finish or sign out of the current login flow, then retry.");
+            return;
+        }
+        qrCodeDataUri = "";
+        setStatus("qr_pending", false, "Preparing a secure Telegram QR code…");
+        c.send(new TdApi.RequestQrCodeAuthentication(new long[0]), result -> {
+            if (result instanceof TdApi.Error) {
+                qrCodeDataUri = "";
+                setStatus("phone", false, "QR login could not be started. You can use phone-number login instead.");
+                handleTdError((TdApi.Error) result);
+            }
+        });
     }
 
     public void checkAuthenticationCode(String code) {
@@ -264,6 +299,18 @@ public final class BitAnimeTelegramManager {
             setStatus("phone", false, "Enter your Telegram phone number.");
         } else if (state instanceof TdApi.AuthorizationStateWaitCode) {
             setStatus("code", false, "Enter the verification code sent by Telegram.");
+        } else if (state instanceof TdApi.AuthorizationStateWaitOtherDeviceConfirmation) {
+            String loginLink = ((TdApi.AuthorizationStateWaitOtherDeviceConfirmation) state).link;
+            try {
+                qrCodeDataUri = buildQrCodeDataUri(loginLink);
+                setStatus("qr", false,
+                        "Open Telegram on a device already signed in, then scan this QR code from Settings → Devices → Link Desktop Device.");
+            } catch (Exception error) {
+                qrCodeDataUri = "";
+                setStatus("phone", false,
+                        "Telegram provided a QR login code, but this device could not render it. Use phone-number login instead.");
+                reportError("Could not render the Telegram QR code: " + safeMessage(error));
+            }
         } else if (state instanceof TdApi.AuthorizationStateWaitPassword) {
             passwordHint = ((TdApi.AuthorizationStateWaitPassword) state).passwordHint;
             setStatus("password", false, "Enter your Telegram two-step verification password.");
@@ -624,9 +671,42 @@ public final class BitAnimeTelegramManager {
         return generator.generateKey();
     }
 
+    private String buildQrCodeDataUri(String loginLink) throws WriterException {
+        if (loginLink == null || !loginLink.startsWith("tg://login")) {
+            throw new IllegalArgumentException("Telegram returned an invalid QR login link.");
+        }
+        Hashtable<EncodeHintType, Object> hints = new Hashtable<>();
+        hints.put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M);
+        hints.put(EncodeHintType.MARGIN, 4);
+        hints.put(EncodeHintType.CHARACTER_SET, "UTF-8");
+        BitMatrix matrix = new QRCodeWriter().encode(
+                loginLink, BarcodeFormat.QR_CODE, 480, 480, hints);
+        int width = matrix.getWidth();
+        int height = matrix.getHeight();
+        int[] pixels = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            int offset = y * width;
+            for (int x = 0; x < width; x++) {
+                pixels[offset + x] = matrix.get(x, y) ? Color.BLACK : Color.WHITE;
+            }
+        }
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        try {
+            bitmap.setPixels(pixels, 0, width, 0, 0, width, height);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                throw new IllegalStateException("Could not encode the Telegram QR image.");
+            }
+            return "data:image/png;base64," + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP);
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
     private void setStatus(String state, boolean connected, String message) {
         authState = state == null ? "unknown" : state;
         statusMessage = message == null ? "" : message;
+        if (!"qr".equals(authState)) qrCodeDataUri = "";
         JSONObject status = new JSONObject();
         try {
             status.put("connected", connected);
@@ -634,6 +714,7 @@ public final class BitAnimeTelegramManager {
             status.put("authState", authState);
             status.put("message", statusMessage);
             status.put("passwordHint", passwordHint);
+            status.put("qrCodeDataUri", qrCodeDataUri);
         } catch (Exception ignored) {}
         if (callbacks != null) callbacks.onStatus(status);
     }

@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v177.2 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v177.3 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -2087,6 +2087,12 @@ jobs:
           assert r'ext.matches("\.(mp4' not in source, "Invalid Java regex escape remains in MainActivity."
           PY
           grep -Fq "TELEGRAM_API_ID" android/app/build.gradle
+          grep -Fq "new TdApi.RequestQrCodeAuthentication(new long[0])" android/app/src/main/java/com/bitanime/pro/BitAnimeTelegramManager.java
+          grep -Fq "AuthorizationStateWaitOtherDeviceConfirmation" android/app/src/main/java/com/bitanime/pro/BitAnimeTelegramManager.java
+          grep -Fq "telegramRequestQrCodeAuthentication" android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          grep -Fq "com.google.zxing:core:3.5.3" android/app/build.gradle
+          grep -Fq 'id="tgQrCodeBtn"' android/app/src/main/assets/public/index.html
+          grep -Fq 'id="tgQrImage"' android/app/src/main/assets/public/index.html
           node --check android/app/src/main/assets/public/telegram-ui.js
 
       - name: Verify JS syntax (node --check) on all inline script blocks
@@ -2289,7 +2295,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v177.2 (Build 260): Adds Telegram TDLib phone/OTP/2-step login, persistent session, Saved Messages video library, video metadata and thumbnails, filename-based Season/Episode detection with editable mapping, Media3 playback/streaming, and offline downloads with progress. Existing Google Drive sync, app identity, and user data are preserved."
+              "BitAnime Pro v177.3 (Build 261): Adds secure on-device Telegram QR login with scan confirmation, while retaining phone/OTP/2-step fallback, encrypted persistent sessions, Saved Messages video library, catalog poster matching, Media3 playback/streaming, and offline downloads. Existing Google Drive sync, app identity, signing key, and user data are preserved."
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -2363,4 +2369,4 @@ jobs:
               gh release create "$TAG" dist-ota/* --title "BitAnime Pro v${{ needs.build-apk.outputs.version_name }} (Build ${{ needs.build-apk.outputs.version_code }})" --generate-notes
             fi
           fi
-# BitAnime Pro v177.2 (Build 260) workflow verified
+# BitAnime Pro v177.3 (Build 261) workflow verified

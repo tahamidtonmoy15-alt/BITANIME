@@ -73,6 +73,22 @@ def patch_main_activity():
     path = ANDROID / "app/src/main/java/com/bitanime/pro/MainActivity.java"
     text = path.read_text(encoding="utf-8")
 
+
+    if "private void emitTelegramJson(" not in text:
+        class_match = re.search(r"public\s+class\s+MainActivity\b[^{]*\{", text)
+        need(class_match is not None, "Could not locate MainActivity class for Telegram callback helper")
+        callback_helper = """
+    private void emitTelegramJson(String functionName, JSONObject payload) {
+        String json = payload != null ? payload.toString() : "{}";
+        String script = "window." + functionName + " && window." + functionName + "(" + json + ");";
+        runOnUiThread(() -> {
+            if (webView != null) webView.evaluateJavascript(script, null);
+        });
+    }
+
+"""
+        text = text[:class_match.end()] + callback_helper + text[class_match.end():]
+
     if "private BitAnimeTelegramManager telegramManager;" not in text:
         anchors = [
             "private BitAnimeDriveManager driveManager;",
@@ -92,10 +108,10 @@ def patch_main_activity():
         need(inserted, "Could not locate MainActivity class/field insertion point")
 
     init = """        telegramManager = new BitAnimeTelegramManager(this, new BitAnimeTelegramManager.Callbacks() {
-            @Override public void onStatus(JSONObject status) { emitJson("__onBitAnimeTelegramStatus", status); }
-            @Override public void onVideos(JSONObject result) { emitJson("__onBitAnimeTelegramVideos", result); }
-            @Override public void onProgress(JSONObject progress) { emitJson("__onBitAnimeTelegramProgress", progress); }
-            @Override public void onDownloadComplete(JSONObject result) { emitJson("__onBitAnimeTelegramDownloadComplete", result); }
+            @Override public void onStatus(JSONObject status) { emitTelegramJson("__onBitAnimeTelegramStatus", status); }
+            @Override public void onVideos(JSONObject result) { emitTelegramJson("__onBitAnimeTelegramVideos", result); }
+            @Override public void onProgress(JSONObject progress) { emitTelegramJson("__onBitAnimeTelegramProgress", progress); }
+            @Override public void onDownloadComplete(JSONObject result) { emitTelegramJson("__onBitAnimeTelegramDownloadComplete", result); }
             @Override public void onError(String message) {
                 evalJs("window.__onBitAnimeTelegramError && window.__onBitAnimeTelegramError(" + JSONObject.quote(message == null ? "Telegram error" : message) + ");");
             }
@@ -156,8 +172,12 @@ def patch_main_activity():
         public boolean telegramPlayVideo(int fileId, String title, long resumeMs) {
             if (telegramManager == null || hybridPlayer == null) return false;
             String streamUrl = telegramManager.getStreamUrl(fileId);
-            return streamUrl != null && launchHybridPlayback(streamUrl, null,
-                    title == null ? "Telegram Saved Message" : title, resumeMs);
+            if (streamUrl == null) return false;
+            final String playTitle = title == null ? "Telegram Saved Message" : title;
+            runOnUiThread(() -> {
+                if (hybridPlayer != null) hybridPlayer.playMedia(streamUrl, playTitle, resumeMs);
+            });
+            return true;
         }
 
         @JavascriptInterface

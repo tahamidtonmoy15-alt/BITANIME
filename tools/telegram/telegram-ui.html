@@ -1,0 +1,48 @@
+
+<div class="tg-panel box" id="telegramSavedMessagesPanel">
+  <div class="tg-panel-head">
+    <div class="tg-title-wrap">
+      <div class="tg-title">Telegram Saved Messages</div>
+      <div class="tg-subtitle">Private video library · TDLib</div>
+      <div class="tg-status-line" id="tgStatusText" aria-live="polite">Checking Telegram connection…</div>
+    </div>
+    <div class="tg-actions">
+      <button type="button" class="tg-btn tg-primary" id="tgConnectBtn">Connect Telegram</button>
+      <button type="button" class="tg-btn" id="tgRefreshBtn">Refresh</button>
+    </div>
+  </div>
+  <div class="tg-message" id="tgMessage" role="status" aria-live="polite"></div>
+  <div class="tg-empty" id="tgEmpty">Connect your Telegram account to load videos saved in Saved Messages.</div>
+  <div class="tg-video-list" id="tgVideoList"></div>
+</div>
+
+<div class="tg-modal" id="tgAuthModal" aria-hidden="true">
+  <div class="tg-modal-backdrop" data-tg-close="1"></div>
+  <div class="tg-modal-card" role="dialog" aria-modal="true" aria-labelledby="tgModalTitle">
+    <div class="tg-modal-head">
+      <div>
+        <div class="tg-modal-title" id="tgModalTitle">Connect Telegram</div>
+        <div class="tg-modal-subtitle">Your login stays on this device.</div>
+      </div>
+      <button type="button" class="tg-close" id="tgModalClose" aria-label="Close">×</button>
+    </div>
+    <div class="tg-auth-step" id="tgPhoneStep">
+      <label for="tgPhoneInput">Phone number</label>
+      <input id="tgPhoneInput" type="tel" inputmode="tel" autocomplete="tel" placeholder="+8801XXXXXXXXX">
+      <p>Use the international format, including the country code.</p>
+    </div>
+    <div class="tg-auth-step hidden" id="tgCodeStep">
+      <label for="tgCodeInput">Telegram verification code</label>
+      <input id="tgCodeInput" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter code">
+      <p>Enter the code Telegram sends you.</p>
+    </div>
+    <div class="tg-auth-step hidden" id="tgPasswordStep">
+      <label for="tgPasswordInput">Two-step verification password</label>
+      <input id="tgPasswordInput" type="password" autocomplete="current-password" placeholder="Telegram password">
+      <p id="tgPasswordHint"></p>
+    </div>
+    <div class="tg-modal-error" id="tgAuthError" role="alert"></div>
+    <button type="button" class="tg-btn tg-primary tg-submit" id="tgAuthSubmit">Continue</button>
+    <button type="button" class="tg-logout hidden" id="tgLogoutBtn">Sign out of Telegram</button>
+  </div>
+</div>

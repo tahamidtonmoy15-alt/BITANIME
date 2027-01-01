@@ -33,24 +33,50 @@
     } catch (_) { return {}; }
   }
   function guessMapping(video) {
-    const sources=[String(video.fileName||""),String(video.caption||"")].filter(Boolean);
-    const parsed=sources.map((source)=>{
-      let match=source.match(/\bS(?:eason)?[\s._-]*0?(\d{1,2})[\s._-]*E(?:p(?:isode)?)?[\s._-]*0?(\d{1,3})\b/i);
-      if(!match)match=source.match(/\b0?(\d{1,2})x0?(\d{1,3})\b/i);
-      if(!match)return {};
-      const season=Number(match[1]||match[2]),episode=Number(match[2]||match[3]);
-      const animeTitle=source.slice(0,match.index).replace(/[\[\](){}]/g," ").replace(/[._-]+/g," ")
-        .replace(/\b(2160p|1080p|720p|480p|bluray|web.?dl|x264|x265|hevc|aac|mkv|mp4)\b/ig," ")
+    const parseSource=(source)=>{
+      source=String(source||"");
+      let match=source.match(/\bS(?:eason)?[\s._-]*0?(\d{1,2})[\s._-]*E(?:p(?:isode)?)?[\s._-]*0?(\d{1,4})\b/i);
+      let season=1,episode=0;
+      if(match){season=Number(match[1]||1);episode=Number(match[2]||0);}
+      else {
+        match=source.match(/\b0?(\d{1,2})x0?(\d{1,4})\b/i);
+        if(match){season=Number(match[1]||1);episode=Number(match[2]||0);}
+        else {
+          match=source.match(/\b(?:Episode|Ep\.?|EP|E)[\s._#-]*0?(\d{1,4})\b/i);
+          if(match){episode=Number(match[1]||0);}
+        }
+      }
+      if(!match||!episode)return {};
+      const animeTitle=source.slice(0,match.index)
+        .replace(/^\s*(?:\[[^\]]+\]\s*)+/,"")
+        .replace(/[\[\](){}]/g," ")
+        .replace(/[._-]+/g," ")
+        .replace(/\b(2160p|1080p|720p|480p|bluray|web.?dl|x264|x265|hevc|aac|mkv|mp4|multi audio|esub|hindi)\b/ig," ")
         .replace(/\s+/g," ").trim();
       return {animeTitle,season,episode};
-    });
+    };
+    const parsed=[String(video.fileName||""),String(video.caption||"")].filter(Boolean).map(parseSource);
     const withEpisode=parsed.find(item=>Number(item.episode)>0)||{};
     const withTitle=parsed.find(item=>String(item.animeTitle||"").trim())||{};
-    return {
-      animeTitle:String(withTitle.animeTitle||withEpisode.animeTitle||"").trim(),
-      season:Number(withEpisode.season||withTitle.season||1),
-      episode:Number(withEpisode.episode||withTitle.episode||0)
-    };
+    let animeTitle=String(withTitle.animeTitle||withEpisode.animeTitle||"").trim();
+    const season=Number(withEpisode.season||withTitle.season||1);
+    if(animeTitle){
+      const resolved=resolveCatalogAnime(animeTitle,season);
+      if(resolved)animeTitle=resolved.title;
+    }else{
+      const candidates=new Map();
+      videos.forEach((other)=>{
+        if(Number(other&&other.fileId||0)===Number(video&&video.fileId||0))return;
+        [String(other&&other.fileName||""),String(other&&other.caption||"")].filter(Boolean).forEach((source)=>{
+          const parsedOther=parseSource(source);
+          if(!parsedOther.animeTitle)return;
+          const resolved=resolveCatalogAnime(parsedOther.animeTitle,parsedOther.season);
+          if(resolved)candidates.set(String(resolved.id),resolved);
+        });
+      });
+      if(candidates.size===1)animeTitle=Array.from(candidates.values())[0].title;
+    }
+    return {animeTitle,season,episode:Number(withEpisode.episode||withTitle.episode||0)};
   }
   function writeMessage(message, isError) {
     const node = $("tgMessage");
@@ -100,6 +126,9 @@
     }
     $("tgStatusText").textContent = status.message || (status.connected ? "Connected" : "Not connected");
     const ready = !!status.connected || state === "ready";
+    if(document.body)document.body.dataset.telegramConnected=ready?"true":"false";
+    if(typeof window.__bitAnimeUpdateCloudHeader==="function")window.__bitAnimeUpdateCloudHeader();
+    if(!ready)didAutoFetch=false;
     $("tgConnectBtn").textContent = ready ? "Telegram connected" : "Connect Telegram";
     $("tgLogoutBtn").classList.toggle("hidden", !ready);
     if (ready) {
@@ -150,6 +179,8 @@
     const groups=new Map();
     videos.forEach((video)=>{
       const mapped=videoMapping(video);
+      const resolved=mapped.animeTitle?resolveCatalogAnime(mapped.animeTitle,mapped.season):null;
+      if(resolved)mapped.animeTitle=resolved.title;
       const key=mapped.animeTitle?mapped.animeTitle.toLocaleLowerCase().replace(/\s+/g," ").trim():"__unmapped_"+mapped.id;
       let group=groups.get(key);
       if(!group){group={title:mapped.animeTitle||"Needs episode mapping",episodes:[]};groups.set(key,group);}
@@ -157,6 +188,15 @@
     });
     let groupIndex=0;
     list.innerHTML=Array.from(groups.values()).map((group)=>{
+      group.episodes.sort((a,b)=>{
+        const seasonDelta=Number(a.mapped.season||1)-Number(b.mapped.season||1);
+        if(seasonDelta)return seasonDelta;
+        const aEp=Number(a.mapped.episode||0),bEp=Number(b.mapped.episode||0);
+        if(aEp&&bEp&&aEp!==bEp)return aEp-bEp;
+        if(aEp&&!bEp)return -1;
+        if(!aEp&&bEp)return 1;
+        return Number(a.video.messageDate||0)-Number(b.video.messageDate||0);
+      });
       const first=group.episodes[0];
       const libraryAnime=resolveCatalogAnime(group.title==="Needs episode mapping"?"":group.title,first.mapped.season);
       const poster=libraryAnime&&(/^https?:\/\//i.test(String(libraryAnime.poster||""))||/^data:image\//i.test(String(libraryAnime.poster||"")))?String(libraryAnime.poster):
@@ -319,7 +359,7 @@
         if(mapped.animeTitle&&mapped.episode>0&&typeof window.__BitAnimeTelegramOpenEpisode==="function"){
           try{opened=window.__BitAnimeTelegramOpenEpisode(id,mapped.animeTitle,mapped.season,mapped.episode)===true;}catch(_){}
         }
-        if(!opened&&b&&typeof b.telegramPlayVideo==="function")b.telegramPlayVideo(id,video.fileName||"Telegram video",0);
+        if(!opened)writeMessage("This episode is not linked to a BitAnime anime/season/episode yet. Save its mapping, then play it from the anime detail page.",true);
       }
     }else if(download){
       const id=Number(download.dataset.tgDownload),video=videos.find(item=>Number(item.fileId)===id);

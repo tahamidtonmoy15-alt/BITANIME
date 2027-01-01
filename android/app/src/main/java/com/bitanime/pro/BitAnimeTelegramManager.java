@@ -598,18 +598,29 @@ public final class BitAnimeTelegramManager {
             if (document == null || document.document == null) return null;
             String name = document.fileName == null ? "" : document.fileName;
             String mime = document.mimeType == null ? "" : document.mimeType.toLowerCase(Locale.US);
-            if (!mime.startsWith("video/") && !name.toLowerCase(Locale.US).matches(".*\\.(mp4|m4v|mkv|webm|mov|avi|3gp|ts)$")) {
+            TdApi.FormattedText documentCaption = ((TdApi.MessageDocument) message.content).caption;
+            String captionText = documentCaption == null ? "" : documentCaption.text;
+            String lowerName = name.toLowerCase(Locale.US);
+            long documentBytes = Math.max(document.document.size, document.document.expectedSize);
+            boolean knownVideoExtension = lowerName.matches("(?s).*\\.(mp4|m4v|mkv|webm|mov|avi|3gp|ts)$");
+            boolean explicitEpisodeTag =
+                    lowerName.matches("(?is).*\\bs\\s*0?\\d{1,2}[\\s._-]*e(?:p\\.?|pisode)?\\s*0?\\d{1,4}\\b.*")
+                    || lowerName.matches("(?is).*\\bseason[\\s._-]*0?\\d{1,2}[\\s._-]*(?:episode|ep\\.?|e)\\s*0?\\d{1,4}\\b.*")
+                    || captionText.toLowerCase(Locale.US).matches("(?is).*\\bs\\s*0?\\d{1,2}[\\s._-]*e(?:p\\.?|pisode)?\\s*0?\\d{1,4}\\b.*")
+                    || captionText.toLowerCase(Locale.US).matches("(?is).*\\bseason[\\s._-]*0?\\d{1,2}[\\s._-]*(?:episode|ep\\.?|e)\\s*0?\\d{1,4}\\b.*");
+            // Telegram's "Send as file" path may use application/octet-stream and omit the extension.
+            // Only accept that fallback when an explicit season/episode tag and a substantial video-sized payload both exist.
+            boolean taggedLargeVideo = explicitEpisodeTag && documentBytes >= 8L * 1024L * 1024L;
+            if (!mime.startsWith("video/") && !knownVideoExtension && !taggedLargeVideo) {
                 return null;
             }
             mediaFile = document.document;
             fileName = name;
-            mimeType = mime.isEmpty() ? "video/mp4" : mime;
+            mimeType = mime.isEmpty() || mime.equals("application/octet-stream") ? "video/mp4" : mime;
+            caption = captionText;
             thumbnail = document.thumbnail;
             if (document.minithumbnail != null && document.minithumbnail.data != null) {
                 minithumbnail = Base64.encodeToString(document.minithumbnail.data, Base64.NO_WRAP);
-            }
-            if (((TdApi.MessageDocument) message.content).caption != null) {
-                caption = ((TdApi.MessageDocument) message.content).caption.text;
             }
         } else {
             return null;

@@ -23,8 +23,8 @@ android {
         applicationId "com.bitanime.pro"
         minSdk 23
         targetSdk 35
-        versionCode 263
-        versionName "177.5"
+        versionCode 264
+        versionName "177.6"
         buildConfigField "int", "TELEGRAM_API_ID", telegramApiIdLiteral
         buildConfigField "String", "TELEGRAM_API_HASH", groovy.json.JsonOutput.toJson(telegramApiHashEnv)
 

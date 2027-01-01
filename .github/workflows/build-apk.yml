@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v177.5 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v177.6 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -2306,7 +2306,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v177.5 (Build 263): Improves Telegram catalog poster mapping with title suggestions, links mapped episodes to Home/Weekly/My List/Search detail playback, releases temporary Range-stream cache when playback ends and prunes stale playback cache, keeps episodes cloud-only unless Download to phone is chosen, adds explicit offline files to the app Downloads tab with playback and delete controls, and preserves Google Drive, QR login, package, signing key, Telegram session, and app data."
+              "BitAnime Pro v177.6 (Build 264): Fixes Telegram Saved Messages sent-as-file video detection (including large extensionless episode-tagged Documents), preserves leading [Sxx-Eyy] tags, safely infers title-less episodes only when one catalogue anime is unambiguous in the refresh batch, groups and sorts episodes by season/episode, routes mapped playback through the shared anime detail player, minimizes native playback when switching app tabs, and shows combined Telegram/Google Drive connection status. Google Drive, Telegram QR login/session, cloud-first streaming, explicit offline downloads, package, signing key, and app data compatibility are preserved."
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,

@@ -12,8 +12,8 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./telegram-ui.css" />
-  <title>BitAnime.pro v177.5 — Premium Anime Library · Build 263</title>
-  <meta name="description" content="BitAnime.pro v177.5 (Build 263) — Telegram catalog poster mapping, cloud-only playback, optional offline downloads, and Google Drive Cloud Sync." />
+  <title>BitAnime.pro v177.6 — Premium Anime Library · Build 264</title>
+  <meta name="description" content="BitAnime.pro v177.6 (Build 264) — Telegram catalog poster mapping, cloud-only playback, optional offline downloads, and Google Drive Cloud Sync." />
   <link rel="preconnect" href="https://graphql.anilist.co" />
   <link rel="preconnect" href="https://api.ani.zip" />
   <link rel="preconnect" href="https://api.jikan.moe" />
@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <style id="bitanimeDesignSystem">
-/* hallmark · v2.9.2 · BitAnime Obsidian Rose · v177.5 Build 263 */
+/* hallmark · v2.9.2 · BitAnime Obsidian Rose · v177.6 Build 264 */
 :root {
   --bg: #000000;
   --surface: #0D0E12;
@@ -1730,7 +1730,7 @@ body.detail-open .y2-chrome-shelf {
   <div id="bootSplash" aria-label="Loading BitAnime.pro">
     <div class="boot-mark">B</div>
     <div class="boot-title">BitAnime.pro</div>
-    <div class="boot-ver">v177.5 · Build 263</div>
+    <div class="boot-ver">v177.6 · Build 264</div>
   </div>
   <script>/* FIX13 P8: Returning from the system file picker recreates the activity — never flash the splash on that return. */try{var __pr=JSON.parse(localStorage.getItem("bitanime_picker_return")||"null");if(__pr&&Date.now()-Number(__pr.ts||0)<900000){var __sp=document.getElementById("bootSplash");if(__sp)__sp.style.display="none";}}catch(__e){}</script>
   <div id="toast" class="is-hidden" role="status" aria-live="polite"></div>
@@ -1981,7 +1981,7 @@ body.detail-open .y2-chrome-shelf {
               <span class="v156-ft-logo">B</span>
               <div style="min-width:0;">
                 <p style="font-size:14px;font-weight:700;color:var(--text);line-height:1.2;">BitAnime <span style="color:var(--accent-light);">Studio</span></p>
-                <p class="mono" style="font-size:10.5px;color:var(--text-2);">BitAnime.pro · v177.5 (Build 263)</p>
+                <p class="mono" style="font-size:10.5px;color:var(--text-2);">BitAnime.pro · v177.6 (Build 264)</p>
               </div>
             </div>
             <button type="button" class="icon-btn" id="footerBackTopBtn" aria-label="Back to top" style="width:36px;height:36px;">
@@ -2799,7 +2799,7 @@ body.detail-open .y2-chrome-shelf {
         <div class="panel-box" style="padding:12px 14px;gap:4px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-size:13px;font-weight:700;">BitAnime.pro</span>
-            <span class="mono" style="font-size:11px;color:var(--accent-light);">v177.5 · Build 263</span>
+            <span class="mono" style="font-size:11px;color:var(--accent-light);">v177.6 · Build 264</span>
           </div>
           <div style="font-size:11px;color:var(--muted);">com.bitanime.pro · Obsidian Rose #FF4081</div>
         </div>
@@ -2934,11 +2934,11 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   "use strict";
 
   // =========================================================================
-  // 1. VERSION LOCK & BOOT MIGRATION (v177.5 · Build 263 — Telegram cloud and offline handling)
+  // 1. VERSION LOCK & BOOT MIGRATION (v177.6 · Build 264 — Telegram cloud and offline handling)
   // =========================================================================
-  const APP_VER = "v177.5";
-  const APP_BUILD = "263";
-  const VERSION_NAME = "177.5";
+  const APP_VER = "v177.6";
+  const APP_BUILD = "264";
+  const VERSION_NAME = "177.6";
   const VERSION_CODE = 263;
   const SCHEMA_KEY = "bitanime_schema_v1771_b259_fix12";
   const ADDED_ORDER_KEY = "bitanime_v1771_added_order_v1";
@@ -4814,8 +4814,22 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
 
   window.__BitAnimeTelegramSyncCloud = function(items) {
     let mappings={};try{mappings=JSON.parse(localStorage.getItem("bitanime_telegram_episode_map_v1")||"{}")||{};}catch(_){}
+    const inputVideos=Array.isArray(items)?items:[];
+    const batchAnimeCandidates=new Map();
+    inputVideos.forEach((video)=>{
+      const fileId=Number(video&&video.fileId||0);
+      const manual=mappings[String(fileId)]||{};
+      const seasonDefault=Math.max(1,Number(manual.season)||1);
+      const fileParsed=parseCloudVideoFilename(String(video&&video.fileName||""),seasonDefault);
+      const captionParsed=parseCloudVideoFilename(String(video&&video.caption||""),seasonDefault);
+      const titleSource=(fileParsed&&String(fileParsed.animeTitle||"").trim())?fileParsed:captionParsed;
+      const rawTitle=String(manual.animeTitle||(titleSource&&titleSource.animeTitle)||"").trim();
+      const resolved=(manual.animeId&&findAnimeByIdOrTitle(manual.animeId))||(rawTitle?findCatalogAnimeForCloud(rawTitle):null);
+      if(resolved)batchAnimeCandidates.set(String(resolved.id),resolved);
+    });
+    const inferredBatchAnime=batchAnimeCandidates.size===1?Array.from(batchAnimeCandidates.values())[0]:null;
     const next=[];
-    (Array.isArray(items)?items:[]).forEach((video)=>{
+    inputVideos.forEach((video)=>{
       const fileId=Number(video&&video.fileId||0),messageId=Number(video&&video.messageId||0),chatId=Number(video&&video.chatId||0);
       if(!fileId||!messageId)return;
       const manual=mappings[String(fileId)]||{};
@@ -4824,12 +4838,16 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       const captionParsed=parseCloudVideoFilename(String(video.caption||""),seasonDefault);
       const episodeSource=(fileParsed&&fileParsed.hasEpNumber)?fileParsed:captionParsed;
       const titleSource=(fileParsed&&String(fileParsed.animeTitle||"").trim())?fileParsed:captionParsed;
-      const animeTitle=String(manual.animeTitle||(titleSource&&titleSource.animeTitle)||"").trim();
+      const rawAnimeTitle=String(manual.animeTitle||(titleSource&&titleSource.animeTitle)||"").trim();
       const parsed=episodeSource||fileParsed||captionParsed||{};
       const seasonNum=Math.max(1,Number(manual.season)||Number(parsed.seasonNum)||Number(titleSource&&titleSource.seasonNum)||1);
       const epNum=Math.max(0,Number(manual.episode)||(parsed.hasEpNumber?Number(parsed.epNum):0));
-      if(!animeTitle||epNum<=0)return;
-      const matched=(manual.animeId&&findAnimeByIdOrTitle(manual.animeId))||findCatalogAnimeForCloud(animeTitle);
+      if(epNum<=0)return;
+      const explicitMatch=(manual.animeId&&findAnimeByIdOrTitle(manual.animeId))||(rawAnimeTitle?findCatalogAnimeForCloud(rawAnimeTitle):null);
+      const inferredMatch=!explicitMatch&&inferredBatchAnime&&parsed.hasEpNumber?inferredBatchAnime:null;
+      const matched=explicitMatch||inferredMatch;
+      const animeTitle=matched?matched.title:rawAnimeTitle;
+      if(!animeTitle)return;
       next.push({
         id:"local_cld_telegram_"+chatId+"_"+messageId,driveFileId:"",isTelegram:true,
         telegramFileId:fileId,telegramMessageId:messageId,telegramChatId:chatId,
@@ -4893,13 +4911,17 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   };
 
   window.__BitAnimeTelegramOpenEpisode = function(fileId,title,seasonNumber,episodeNumber) {
-    const anime=findCatalogAnimeForCloud(String(title||""));
+    const rec=telegramCloudEpisodes.find((item)=>Number(item.telegramFileId||0)===Number(fileId||0))||null;
+    const anime=(rec&&(findAnimeByIdOrTitle(rec.animeId,rec.animeTitle)||findCatalogAnimeForCloud(rec.animeTitle)))||findCatalogAnimeForCloud(String(title||""));
     if(!anime)return false;
-    const probe={animeTitle:anime.title,seasonNum:Math.max(1,Number(seasonNumber)||1),fileName:""};
+    const resolvedSeason=Math.max(1,Number(rec&&rec.seasonNum)||Number(seasonNumber)||1);
+    const resolvedEpisode=Math.max(1,Number(rec&&rec.epNum)||Number(episodeNumber)||1);
+    const probe={animeTitle:anime.title,seasonNum:resolvedSeason,partNum:Number(rec&&rec.partNum)||0,epNum:resolvedEpisode,fileName:String(rec&&rec.fileName||"")};
     const seasonIdx=resolveSeasonIdxForCloud(anime,probe,true);
+    if(anime.seasons&&anime.seasons[seasonIdx]&&resolvedEpisode>anime.seasons[seasonIdx].episodeCount)anime.seasons[seasonIdx].episodeCount=resolvedEpisode;
     anime.activeSeasonIndex=seasonIdx;
     openDetail(anime);
-    playEpisode(anime,seasonIdx,Math.max(1,Number(episodeNumber)||1));
+    Promise.resolve(playEpisode(anime,seasonIdx,resolvedEpisode)).catch((error)=>showToast("Could not start Telegram episode: "+String(error&&error.message||error)));
     return true;
   };
 
@@ -4992,7 +5014,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const cleanFile = String(rawName || "").trim() || "Episode.mp4";
     const noExt = cleanFile.replace(/\.[a-z0-9]{2,5}$/i, "");
     const base = noExt
-      .replace(/^(\s*\[[^\]]+\]\s*)+/, "")
+      .replace(/^(\s*\[(?!\s*(?:S\s*0?\d{1,2}(?:[\s._-]*(?:P|Part|Cour)\s*0?\d{1,2})?[\s._-]*E(?:p\.?|pisode)?\s*0?\d{1,4}|Season\s*0?\d{1,2}[\s._-]*(?:Episode|Ep\.?|E)\s*0?\d{1,4}|(?:EP|E)\s*0?\d{1,4})\b)[^\]]+\]\s*)+/i, "")
       .replace(/\s*[\[\(](?:1080p|720p|480p|360p|2160p|4K|UHD|HD|FHD|HEVC|H\.?265|H\.?264|x265|x264|AV1|10bit|8bit|WEB-?DL|WEBRip|BluRay|BDRip|Hindi|Dual\s*Audio|Multi\s*Audio|Sub|Dub|Uncensored|AAC|FLAC|NF|CR)[^\]\)]*[\]\)]/gi, " ")
       .replace(/\b(?:1080p|720p|480p|360p|2160p|4K|HEVC|H\.?265|H\.?264|x265|x264|10bit|WEB-?DL|WEBRip|BluRay|BDRip|Dual\s*Audio|Hindi\s*Dub|Multi\s*Sub|Uncensored)\b/gi, " ")
       .replace(/[_]+/g, " ")
@@ -11517,12 +11539,21 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   }
 
   // F11: Cloud Tab — Profile Picture + Account Name on top, 5 buttons REMOVED, premium storage bar + visible upload queue!
-  function renderCloudTab() {
+    function updateCloudConnectionMeta() {
+    const status=[];
+    if(document.body&&document.body.dataset.telegramConnected==="true")status.push("Telegram");
+    if(Boolean(cloudCfg.connected))status.push("Google Drive");
+    const node=$("cloudStatusMeta");
+    if(node)node.textContent=status.length?status.join(" + ")+" connected":"Not connected";
+  }
+  window.__bitAnimeUpdateCloudHeader=updateCloudConnectionMeta;
+
+function renderCloudTab() {
     const isConn = Boolean(cloudCfg.connected);
     const displayName = isConn ? deriveDisplayName(cloudCfg.accountEmail, cloudCfg.accountName) : "Google Drive";
     const initials = (displayName || "G").split(/\s+/).map((w) => w.charAt(0)).join("").slice(0, 2).toUpperCase();
 
-    $("cloudStatusMeta").textContent = isConn ? "Connected" : "Not connected";
+    updateCloudConnectionMeta();
     $("cloudAccountName").textContent = displayName;
     $("cloudAccountEmailSub").textContent = isConn ? (cloudCfg.accountEmail || "Connected · Auto-Sync Active") : "Tap below to connect your Google Drive";
     $("cloudConnectBtn").classList.toggle("is-hidden", isConn);
@@ -12427,7 +12458,13 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   // 19. NAVIGATION, SETTINGS PREFS & ALL EVENT WIRING
   // =========================================================================
   function switchTab(tab) {
-    if (currentDetailId && !$("detailModal").classList.contains("is-hidden")) closeDetail();
+    const nativeBridge=window.BitAnimeAndroid||window.BitAnimeDrive;
+    const keepPlayingAsMini=tab!==activeTab&&nativePlayerActive&&nativeBridge&&typeof nativeBridge.nativeMinimizePlayer==="function";
+    if(keepPlayingAsMini){
+      try{nativeBridge.nativeMinimizePlayer();}catch(_){}
+    }else if(currentDetailId&&!$("detailModal").classList.contains("is-hidden")){
+      closeDetail();
+    }
     activeTab = tab;
     document.querySelectorAll("[data-tab-view]").forEach((sec) => {
       sec.classList.toggle("is-hidden", sec.getAttribute("data-tab-view") !== tab);

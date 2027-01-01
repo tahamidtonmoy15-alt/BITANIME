@@ -669,6 +669,56 @@ nav.bottom-nav .nav-btn.active {
   overflow-wrap: anywhere;
 }
 </style>
+
+<style id="bitanime-telegram-phase1-css">
+#telegramSavedMessagesPanel{background:#080808;border:1px solid #242024;color:#f6f3f5;margin:12px 0;padding:14px;border-radius:14px}
+#telegramSavedMessagesPanel .tg-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#telegramSavedMessagesPanel .tg-title{font-size:15px;font-weight:850;letter-spacing:.1px}
+#telegramSavedMessagesPanel .tg-subtitle{font-size:11px;color:#a9a1a6;margin-top:3px}
+#telegramSavedMessagesPanel .tg-status-line{font-size:12px;color:#ff80ab;margin-top:7px}
+#telegramSavedMessagesPanel .tg-actions{display:flex;gap:7px;flex-wrap:wrap}
+#telegramSavedMessagesPanel .tg-btn{min-height:40px;padding:0 13px;border-radius:9px;border:1px solid #44303a;background:#151114;color:#fff;font-size:12px;font-weight:750;cursor:pointer}
+#telegramSavedMessagesPanel .tg-primary{background:#c2185b;border-color:#ff4081;color:#fff}
+#telegramSavedMessagesPanel .tg-btn:active{transform:scale(.98)}
+#telegramSavedMessagesPanel .tg-message{font-size:12px;color:#ff80ab;margin-top:10px;min-height:0}
+#telegramSavedMessagesPanel .tg-message:empty{display:none}
+#telegramSavedMessagesPanel .tg-empty{padding:20px 8px;text-align:center;color:#8e878c;font-size:12px}
+#telegramSavedMessagesPanel .tg-video-list{display:grid;gap:9px}
+#telegramSavedMessagesPanel .tg-video-row{display:grid;grid-template-columns:68px minmax(0,1fr);gap:10px;padding:10px;background:#101010;border:1px solid #242024;border-radius:11px}
+#telegramSavedMessagesPanel .tg-thumb{width:68px;height:82px;object-fit:cover;background:#1a1518;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#ff80ab;font-size:20px}
+#telegramSavedMessagesPanel .tg-video-main{min-width:0}
+#telegramSavedMessagesPanel .tg-video-name{font-size:12px;font-weight:800;line-height:1.35;overflow-wrap:anywhere;color:#fff}
+#telegramSavedMessagesPanel .tg-video-meta{font-size:10px;color:#a9a1a6;margin-top:4px}
+#telegramSavedMessagesPanel .tg-video-caption{font-size:10px;color:#c7bfc4;margin-top:5px;overflow-wrap:anywhere}
+#telegramSavedMessagesPanel .tg-row-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#telegramSavedMessagesPanel .tg-row-actions button{min-height:34px;padding:0 11px;border-radius:8px;border:1px solid #4b2938;background:#1b1117;color:#ff80ab;font-size:11px;font-weight:800}
+#telegramSavedMessagesPanel .tg-row-actions button:first-child{background:#c2185b;border-color:#ff4081;color:#fff}
+#telegramSavedMessagesPanel .tg-progress{height:4px;background:#30232a;border-radius:8px;overflow:hidden;margin-top:8px}
+#telegramSavedMessagesPanel .tg-progress span{display:block;height:100%;width:0;background:#ff4081;transition:width .15s linear}
+#telegramSavedMessagesPanel .tg-progress-text{font-size:10px;color:#ff80ab;margin-top:3px}
+#telegramSavedMessagesPanel .tg-map{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:6px;margin-top:9px}
+#telegramSavedMessagesPanel .tg-map input{width:100%;min-width:0;height:34px;padding:0 8px;background:#080808;color:#fff;border:1px solid #30252b;border-radius:7px;font-size:11px}
+#telegramSavedMessagesPanel .tg-map-save{grid-column:1/-1;min-height:32px;border:1px solid #583044;background:#1b1117;color:#ff80ab;border-radius:7px;font-weight:750;font-size:11px}
+#telegramSavedMessagesPanel .tg-map-state{grid-column:1/-1;font-size:10px;color:#ff80ab}
+.tg-modal{display:none;position:fixed;inset:0;z-index:10020;align-items:center;justify-content:center;padding:18px}
+.tg-modal.is-open{display:flex}
+.tg-modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.82)}
+.tg-modal-card{position:relative;width:min(100%,390px);padding:18px;background:#0b0b0d;border:1px solid #543040;border-radius:16px;box-shadow:0 20px 70px rgba(0,0,0,.65);color:#fff}
+.tg-modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}
+.tg-modal-title{font-size:17px;font-weight:850}
+.tg-modal-subtitle{font-size:11px;color:#a9a1a6;margin-top:4px}
+.tg-close{width:34px;height:34px;border:1px solid #403039;border-radius:9px;background:#151114;color:#ff80ab;font-size:24px;line-height:1}
+.tg-auth-step{display:grid;gap:7px;margin-top:12px}
+.tg-auth-step label{font-size:12px;font-weight:750;color:#ffd0df}
+.tg-auth-step input{height:45px;width:100%;box-sizing:border-box;background:#050505;border:1px solid #513344;border-radius:9px;padding:0 12px;color:#fff;font-size:14px}
+.tg-auth-step input:focus{outline:2px solid #ff4081;outline-offset:1px}
+.tg-auth-step p{font-size:10px;line-height:1.5;color:#a9a1a6;margin:0}
+.tg-modal-error{color:#ff80ab;font-size:11px;margin-top:10px;min-height:0}
+.tg-submit{width:100%;height:44px;margin-top:15px}
+.tg-logout{width:100%;margin-top:10px;background:transparent;border:0;color:#ff80ab;min-height:36px}
+@media(max-width:420px){#telegramSavedMessagesPanel .tg-panel-head{align-items:flex-start}#telegramSavedMessagesPanel .tg-map{grid-template-columns:minmax(0,1fr) 54px 54px}}
+</style>
+
 </head>
 <body>
   <header class="topbar">
@@ -803,7 +853,56 @@ nav.bottom-nav .nav-btn.active {
         </div>
         <div id="cloudQuotaTxt" style="margin-top:8px;font-size:11.5px;color:var(--accent-light);"></div>
       </div>
-      <div id="cloudGrid" class="grid-3"></div>
+      
+<div class="tg-panel box" id="telegramSavedMessagesPanel">
+  <div class="tg-panel-head">
+    <div class="tg-title-wrap">
+      <div class="tg-title">Telegram Saved Messages</div>
+      <div class="tg-subtitle">Private video library · TDLib</div>
+      <div class="tg-status-line" id="tgStatusText" aria-live="polite">Checking Telegram connection…</div>
+    </div>
+    <div class="tg-actions">
+      <button type="button" class="tg-btn tg-primary" id="tgConnectBtn">Connect Telegram</button>
+      <button type="button" class="tg-btn" id="tgRefreshBtn">Refresh</button>
+    </div>
+  </div>
+  <div class="tg-message" id="tgMessage" role="status" aria-live="polite"></div>
+  <div class="tg-empty" id="tgEmpty">Connect your Telegram account to load videos saved in Saved Messages.</div>
+  <div class="tg-video-list" id="tgVideoList"></div>
+</div>
+
+<div class="tg-modal" id="tgAuthModal" aria-hidden="true">
+  <div class="tg-modal-backdrop" data-tg-close="1"></div>
+  <div class="tg-modal-card" role="dialog" aria-modal="true" aria-labelledby="tgModalTitle">
+    <div class="tg-modal-head">
+      <div>
+        <div class="tg-modal-title" id="tgModalTitle">Connect Telegram</div>
+        <div class="tg-modal-subtitle">Your login stays on this device.</div>
+      </div>
+      <button type="button" class="tg-close" id="tgModalClose" aria-label="Close">×</button>
+    </div>
+    <div class="tg-auth-step" id="tgPhoneStep">
+      <label for="tgPhoneInput">Phone number</label>
+      <input id="tgPhoneInput" type="tel" inputmode="tel" autocomplete="tel" placeholder="+8801XXXXXXXXX">
+      <p>Use the international format, including the country code.</p>
+    </div>
+    <div class="tg-auth-step hidden" id="tgCodeStep">
+      <label for="tgCodeInput">Telegram verification code</label>
+      <input id="tgCodeInput" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter code">
+      <p>Enter the code Telegram sends you.</p>
+    </div>
+    <div class="tg-auth-step hidden" id="tgPasswordStep">
+      <label for="tgPasswordInput">Two-step verification password</label>
+      <input id="tgPasswordInput" type="password" autocomplete="current-password" placeholder="Telegram password">
+      <p id="tgPasswordHint"></p>
+    </div>
+    <div class="tg-modal-error" id="tgAuthError" role="alert"></div>
+    <button type="button" class="tg-btn tg-primary tg-submit" id="tgAuthSubmit">Continue</button>
+    <button type="button" class="tg-logout hidden" id="tgLogoutBtn">Sign out of Telegram</button>
+  </div>
+</div>
+
+<div id="cloudGrid" class="grid-3"></div>
       <div id="listCloudControls" class="list-cloud-controls">
         <button type="button" id="listScanDriveBtn" class="btn-secondary">Scan Drive</button>
         <button type="button" id="listRescanDriveBtn" class="btn-secondary">Rescan</button>
@@ -5481,5 +5580,254 @@ function listUpdateCloudBadge(count) {
     } catch (_) {}
   })();
   </script>
+
+<script id="bitanime-telegram-phase1-js">
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const bridge = () => window.BitAnimeAndroid || window.BitAnimeDrive || null;
+  const MAP_KEY = "bitanime_telegram_episode_map_v1";
+  let videos = [];
+  let authPhase = "phone";
+
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+  }
+  function bytes(value) {
+    const n = Number(value || 0);
+    if (!n) return "Size pending";
+    const units = ["B", "KB", "MB", "GB"];
+    let v = n, i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return (i ? v.toFixed(1) : String(Math.round(v))) + " " + units[i];
+  }
+  function duration(seconds) {
+    const n = Math.max(0, Number(seconds || 0));
+    if (!n) return "Video";
+    const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
+    return h ? h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0")
+      : m + ":" + String(s).padStart(2, "0");
+  }
+  function readMaps() {
+    try {
+      const data = JSON.parse(localStorage.getItem(MAP_KEY) || "{}");
+      return data && typeof data === "object" ? data : {};
+    } catch (_) { return {}; }
+  }
+  function writeMessage(message, isError) {
+    const node = $("tgMessage");
+    if (!node) return;
+    node.textContent = message || "";
+    node.style.color = isError ? "#ff80ab" : "#b7adb3";
+  }
+  function showModal(show) {
+    const modal = $("tgAuthModal");
+    if (!modal) return;
+    modal.classList.toggle("is-open", !!show);
+    modal.setAttribute("aria-hidden", show ? "false" : "true");
+    if (show) {
+      const input = authPhase === "code" ? $("tgCodeInput")
+        : authPhase === "password" ? $("tgPasswordInput") : $("tgPhoneInput");
+      if (input) setTimeout(() => input.focus(), 60);
+    }
+  }
+  function showAuthPhase(phase, message) {
+    authPhase = phase || "phone";
+    ["phone", "code", "password"].forEach((name) => {
+      const step = $("tg" + name.charAt(0).toUpperCase() + name.slice(1) + "Step");
+      if (step) step.classList.toggle("hidden", authPhase !== name);
+    });
+    const labels = { phone: "Continue", code: "Verify code", password: "Verify password" };
+    $("tgAuthSubmit").textContent = labels[authPhase] || "Continue";
+    $("tgAuthError").textContent = message || "";
+    if (authPhase === "password") {
+      $("tgPasswordHint").textContent = "";
+    }
+    showModal(true);
+  }
+  function applyStatus(status) {
+    if (!status) return;
+    const state = status.authState || "unknown";
+    $("tgStatusText").textContent = status.message || (status.connected ? "Connected" : "Not connected");
+    const ready = !!status.connected || state === "ready";
+    $("tgConnectBtn").textContent = ready ? "Telegram connected" : "Connect Telegram";
+    $("tgLogoutBtn").classList.toggle("hidden", !ready);
+    if (ready) {
+      showModal(false);
+    } else if (["phone", "code", "password"].includes(state)) {
+      authPhase = state;
+      if (state === "password" && status.passwordHint) {
+        $("tgPasswordHint").textContent = "Password hint: " + status.passwordHint;
+      }
+    } else if (state === "config_missing" || state === "unavailable" || state === "storage_error") {
+      writeMessage(status.message || "Telegram is not available in this build.", true);
+    }
+  }
+  function renderVideos() {
+    const list = $("tgVideoList");
+    const empty = $("tgEmpty");
+    if (!list || !empty) return;
+    const mappings = readMaps();
+    empty.classList.toggle("hidden", videos.length > 0);
+    if (!videos.length) {
+      list.innerHTML = "";
+      return;
+    }
+    list.innerHTML = videos.map((video) => {
+      const id = Number(video.fileId || 0);
+      const map = mappings[String(id)] || {};
+      const title = video.fileName || ("Telegram video " + id);
+      const thumbnail = video.thumbnailDataBase64
+        ? "data:image/jpeg;base64," + String(video.thumbnailDataBase64).replace(/[^A-Za-z0-9+/=]/g, "")
+        : "";
+      const thumb = thumbnail
+        ? '<img class="tg-thumb" alt="Video thumbnail" src="' + thumbnail + '">'
+        : '<div class="tg-thumb" aria-label="Video thumbnail placeholder">▶</div>';
+      return '<article class="tg-video-row" data-tg-row="' + id + '">' +
+        thumb +
+        '<div class="tg-video-main">' +
+          '<div class="tg-video-name">' + esc(title) + '</div>' +
+          '<div class="tg-video-meta">' + duration(video.duration) + ' · ' + bytes(video.size) + '</div>' +
+          (video.caption ? '<div class="tg-video-caption">' + esc(video.caption) + '</div>' : '') +
+          '<div class="tg-row-actions">' +
+            '<button type="button" data-tg-play="' + id + '">Play</button>' +
+            '<button type="button" data-tg-download="' + id + '">Download offline</button>' +
+          '</div>' +
+          '<div class="tg-progress"><span id="tgProgressBar' + id + '"></span></div>' +
+          '<div class="tg-progress-text" id="tgProgressText' + id + '">' +
+            (video.downloaded ? 'Available locally in Telegram cache' : 'Not downloaded') + '</div>' +
+          '<div class="tg-map">' +
+            '<input type="text" data-tg-title="' + id + '" aria-label="Anime title for mapping" placeholder="Anime title" value="' + esc(map.animeTitle || '') + '">' +
+            '<input type="number" min="1" max="99" data-tg-season="' + id + '" aria-label="Season number" placeholder="Season" value="' + esc(map.season || '') + '">' +
+            '<input type="number" min="1" max="9999" data-tg-episode="' + id + '" aria-label="Episode number" placeholder="Episode" value="' + esc(map.episode || '') + '">' +
+            '<button type="button" class="tg-map-save" data-tg-map="' + id + '">Save anime / season / episode mapping</button>' +
+            '<span class="tg-map-state" id="tgMapState' + id + '">' +
+              (map.animeTitle ? 'Mapped: ' + esc(map.animeTitle) + ' · S' + esc(map.season || 1) + ' E' + esc(map.episode || 1) : 'Not mapped yet') +
+            '</span>' +
+          '</div>' +
+        '</div></article>';
+    }).join("");
+  }
+  function fetchVideos() {
+    const b = bridge();
+    if (!b || typeof b.telegramFetchSavedMessagesVideos !== "function") {
+      writeMessage("Telegram integration is not available in this APK. Install a build with TDLib enabled.", true);
+      return;
+    }
+    writeMessage("Loading Saved Messages videos…", false);
+    b.telegramFetchSavedMessagesVideos();
+  }
+
+  window.__onBitAnimeTelegramStatus = applyStatus;
+  window.__onBitAnimeTelegramVideos = function (result) {
+    videos = Array.isArray(result && result.videos) ? result.videos : [];
+    renderVideos();
+    writeMessage(videos.length ? videos.length + " video(s) found in Saved Messages." : "No video files found in Saved Messages.", false);
+  };
+  window.__onBitAnimeTelegramProgress = function (progress) {
+    const id = Number(progress && progress.fileId);
+    if (!id) return;
+    const pct = Math.max(0, Math.min(100, Number(progress.percent || 0)));
+    const bar = $("tgProgressBar" + id);
+    const label = $("tgProgressText" + id);
+    if (bar) bar.style.width = pct + "%";
+    if (label) label.textContent = (progress.complete ? "Download complete · " : "Downloading · ") +
+      pct + "% (" + bytes(progress.downloadedBytes) + " / " + bytes(progress.totalBytes) + ")";
+  };
+  window.__onBitAnimeTelegramDownloadComplete = function (result) {
+    const id = Number(result && result.fileId);
+    if (!id) return;
+    const bar = $("tgProgressBar" + id);
+    const label = $("tgProgressText" + id);
+    if (bar) bar.style.width = "100%";
+    if (label) label.textContent = "Saved offline · " + bytes(result.size);
+    writeMessage("Saved offline: " + (result.title || "Telegram video"), false);
+  };
+  window.__onBitAnimeTelegramError = function (message) {
+    writeMessage(String(message || "Telegram request failed."), true);
+    $("tgAuthError").textContent = String(message || "Telegram request failed.");
+  };
+
+  $("tgConnectBtn").addEventListener("click", function () {
+    const b = bridge();
+    let status = {};
+    try { status = JSON.parse(b && b.telegramGetStatusJson ? b.telegramGetStatusJson() : "{}"); } catch (_) {}
+    applyStatus(status);
+    if (status.connected || status.authState === "ready") fetchVideos();
+    else showAuthPhase(["phone", "code", "password"].includes(status.authState) ? status.authState : "phone", "");
+  });
+  $("tgRefreshBtn").addEventListener("click", fetchVideos);
+  $("tgModalClose").addEventListener("click", () => showModal(false));
+  $("tgAuthModal").addEventListener("click", (event) => {
+    if (event.target && event.target.dataset && event.target.dataset.tgClose) showModal(false);
+  });
+  $("tgAuthSubmit").addEventListener("click", function () {
+    const b = bridge();
+    if (!b) return;
+    $("tgAuthError").textContent = "";
+    if (authPhase === "phone") {
+      const phone = $("tgPhoneInput").value.trim();
+      if (!phone) { $("tgAuthError").textContent = "Enter your phone number."; return; }
+      b.telegramSetAuthenticationPhoneNumber(phone);
+    } else if (authPhase === "code") {
+      const code = $("tgCodeInput").value.trim();
+      if (!code) { $("tgAuthError").textContent = "Enter the Telegram verification code."; return; }
+      b.telegramCheckAuthenticationCode(code);
+    } else if (authPhase === "password") {
+      const password = $("tgPasswordInput").value;
+      if (!password) { $("tgAuthError").textContent = "Enter your two-step verification password."; return; }
+      b.telegramCheckAuthenticationPassword(password);
+      $("tgPasswordInput").value = "";
+    }
+  });
+  $("tgLogoutBtn").addEventListener("click", function () {
+    const b = bridge();
+    if (b && b.telegramLogout) b.telegramLogout();
+    videos = [];
+    renderVideos();
+    showModal(false);
+  });
+  $("tgVideoList").addEventListener("click", function (event) {
+    const play = event.target.closest("[data-tg-play]");
+    const download = event.target.closest("[data-tg-download]");
+    const mapButton = event.target.closest("[data-tg-map]");
+    const b = bridge();
+    if (play) {
+      const id = Number(play.dataset.tgPlay);
+      const video = videos.find((item) => Number(item.fileId) === id);
+      if (b && video) b.telegramPlayVideo(id, video.fileName || "Telegram video", 0);
+    } else if (download) {
+      const id = Number(download.dataset.tgDownload);
+      const video = videos.find((item) => Number(item.fileId) === id);
+      if (b && video) {
+        writeMessage("Starting offline download…", false);
+        b.telegramDownloadVideo(id, video.fileName || "Telegram video");
+      }
+    } else if (mapButton) {
+      const id = Number(mapButton.dataset.tgMap);
+      const title = $("tgVideoList").querySelector('[data-tg-title="' + id + '"]').value.trim();
+      const season = Number($("tgVideoList").querySelector('[data-tg-season="' + id + '"]').value || 1);
+      const episode = Number($("tgVideoList").querySelector('[data-tg-episode="' + id + '"]').value || 1);
+      if (!title || season < 1 || episode < 1) {
+        $("tgMapState" + id).textContent = "Enter an anime title, season, and episode.";
+        return;
+      }
+      const mappings = readMaps();
+      mappings[String(id)] = { animeTitle: title, season, episode, fileId: id, updatedAt: Date.now() };
+      try { localStorage.setItem(MAP_KEY, JSON.stringify(mappings)); } catch (_) {}
+      $("tgMapState" + id).textContent = "Mapped: " + title + " · S" + season + " E" + episode;
+      writeMessage("Episode mapping saved on this device.", false);
+    }
+  });
+
+  try {
+    const b = bridge();
+    if (b && b.telegramGetStatusJson) applyStatus(JSON.parse(b.telegramGetStatusJson()));
+  } catch (_) {}
+})();
+</script>
+
 </body>
 </html>

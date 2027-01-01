@@ -48,7 +48,7 @@
       }
       if(!match||!episode)return {};
       const animeTitle=source.slice(0,match.index)
-        .replace(/^\s*(?:\[[^\]]+\]\s*)+/,"")
+        .replace(/^\s*\[(?!\s*S\s*0?\d{1,2}[\s._-]*E(?:p\.?|pisode)?\s*0?\d{1,4}\b)([^\[\]]*)(?:\])?/i,"$1 ")
         .replace(/[\[\](){}]/g," ")
         .replace(/[._-]+/g," ")
         .replace(/\b(2160p|1080p|720p|480p|bluray|web.?dl|x264|x265|hevc|aac|mkv|mp4|multi audio|esub|hindi)\b/ig," ")

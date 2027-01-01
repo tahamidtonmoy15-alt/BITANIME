@@ -5015,7 +5015,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const cleanFile = String(rawName || "").trim() || "Episode.mp4";
     const noExt = cleanFile.replace(/\.[a-z0-9]{2,5}$/i, "");
     const base = noExt
-      .replace(/^(\s*\[(?!\s*(?:S\s*0?\d{1,2}(?:[\s._-]*(?:P|Part|Cour)\s*0?\d{1,2})?[\s._-]*E(?:p\.?|pisode)?\s*0?\d{1,4}|Season\s*0?\d{1,2}[\s._-]*(?:Episode|Ep\.?|E)\s*0?\d{1,4}|(?:EP|E)\s*0?\d{1,4})\b)[^\]]+\]\s*)+/i, "")
+      .replace(/^\s*\[(?!\s*(?:S\s*0?\d{1,2}[\s._-]*E(?:p\.?|pisode)?\s*0?\d{1,4}|Season\s*0?\d{1,2}[\s._-]*(?:Episode|Ep\.?|E)\s*0?\d{1,4}|(?:EP|E)\s*0?\d{1,4})\b)([^\[\]]*)(?:\])?/i, "$1 ")
       .replace(/\s*[\[\(](?:1080p|720p|480p|360p|2160p|4K|UHD|HD|FHD|HEVC|H\.?265|H\.?264|x265|x264|AV1|10bit|8bit|WEB-?DL|WEBRip|BluRay|BDRip|Hindi|Dual\s*Audio|Multi\s*Audio|Sub|Dub|Uncensored|AAC|FLAC|NF|CR)[^\]\)]*[\]\)]/gi, " ")
       .replace(/\b(?:1080p|720p|480p|360p|2160p|4K|HEVC|H\.?265|H\.?264|x265|x264|10bit|WEB-?DL|WEBRip|BluRay|BDRip|Dual\s*Audio|Hindi\s*Dub|Multi\s*Sub|Uncensored)\b/gi, " ")
       .replace(/[_]+/g, " ")

@@ -11,6 +11,10 @@ def releaseKeyPassword = (System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTO
 def releaseSigningConfigured = releaseKeyStoreFile.isFile() &&
         [releaseStorePassword, releaseKeyAlias, releaseKeyPassword].every { it != null && !it.trim().isEmpty() }
 
+def telegramApiIdEnv = (System.getenv("TELEGRAM_API_ID") ?: "0").trim()
+def telegramApiIdLiteral = (telegramApiIdEnv ==~ /[0-9]+/) ? telegramApiIdEnv : "0"
+def telegramApiHashEnv = System.getenv("TELEGRAM_API_HASH") ?: ""
+
 android {
     namespace "com.bitanime.pro"
     compileSdk 35
@@ -19,8 +23,10 @@ android {
         applicationId "com.bitanime.pro"
         minSdk 23
         targetSdk 35
-        versionCode 259
-        versionName "177.1"
+        versionCode 260
+        versionName "177.2"
+        buildConfigField "int", "TELEGRAM_API_ID", telegramApiIdLiteral
+        buildConfigField "String", "TELEGRAM_API_HASH", groovy.json.JsonOutput.toJson(telegramApiHashEnv)
 
         // Derive public GitHub Releases OTA endpoint from CI/environment (never hardcoded or guessed)
         def otaRepo = (System.getenv("BITANIME_OTA_REPO") ?: System.getenv("GITHUB_REPOSITORY") ?: "").trim()
@@ -66,9 +72,11 @@ android {
             pickFirsts += ["lib/**/libc++_shared.so"]
         }
     }
+    buildFeatures { buildConfig true }
 }
 
 dependencies {
+    implementation 'com.github.tdlibx:td:1.8.56'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.core:core:1.15.0'
     implementation 'androidx.activity:activity:1.9.2'

@@ -4795,7 +4795,16 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       const title = String(anime.title || "");
       const alias = String(anime.alias || "");
       const nt = normT(title), na = normT(alias);
-      const score = !q ? 1 : (nt === q ? 100 : (na === q ? 95 : (nt.startsWith(q) ? 80 : (na.startsWith(q) ? 75 : (nt.includes(q) ? 55 : (na.includes(q) ? 50 : 0)))));
+      let score = 1;
+      if (q) {
+        if (nt === q) score = 100;
+        else if (na === q) score = 95;
+        else if (nt.startsWith(q)) score = 80;
+        else if (na.startsWith(q)) score = 75;
+        else if (nt.includes(q)) score = 55;
+        else if (na.includes(q)) score = 50;
+        else score = 0;
+      }
       return {anime,score};
     }).filter((item) => item.score > 0)
       .sort((a,b) => b.score - a.score || String(a.anime.title || "").localeCompare(String(b.anime.title || "")))

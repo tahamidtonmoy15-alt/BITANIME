@@ -33,21 +33,24 @@
     } catch (_) { return {}; }
   }
   function guessMapping(video) {
-    const sources = [String(video.fileName || ""), String(video.caption || "")];
-    for (const source of sources) {
-      let match = source.match(/\bS(?:eason)?[\s._-]*0?(\d{1,2})[\s._-]*E(?:p(?:isode)?)?[\s._-]*0?(\d{1,3})\b/i);
-      if (!match) match = source.match(/\b0?(\d{1,2})x0?(\d{1,3})\b/i);
-      if (!match) continue;
-      const season = Number(match[1] || match[2]);
-      const episode = Number(match[2] || match[3]);
-      const animeTitle = source.slice(0, match.index)
-        .replace(/[\[\](){}]/g, " ")
-        .replace(/[._-]+/g, " ")
-        .replace(/\b(2160p|1080p|720p|480p|bluray|web.?dl|x264|x265|hevc|aac|mkv|mp4)\b/ig, " ")
-        .replace(/\s+/g, " ").trim();
-      return { animeTitle, season, episode };
-    }
-    return {};
+    const sources=[String(video.fileName||""),String(video.caption||"")].filter(Boolean);
+    const parsed=sources.map((source)=>{
+      let match=source.match(/\bS(?:eason)?[\s._-]*0?(\d{1,2})[\s._-]*E(?:p(?:isode)?)?[\s._-]*0?(\d{1,3})\b/i);
+      if(!match)match=source.match(/\b0?(\d{1,2})x0?(\d{1,3})\b/i);
+      if(!match)return {};
+      const season=Number(match[1]||match[2]),episode=Number(match[2]||match[3]);
+      const animeTitle=source.slice(0,match.index).replace(/[\[\](){}]/g," ").replace(/[._-]+/g," ")
+        .replace(/\b(2160p|1080p|720p|480p|bluray|web.?dl|x264|x265|hevc|aac|mkv|mp4)\b/ig," ")
+        .replace(/\s+/g," ").trim();
+      return {animeTitle,season,episode};
+    });
+    const withEpisode=parsed.find(item=>Number(item.episode)>0)||{};
+    const withTitle=parsed.find(item=>String(item.animeTitle||"").trim())||{};
+    return {
+      animeTitle:String(withTitle.animeTitle||withEpisode.animeTitle||"").trim(),
+      season:Number(withEpisode.season||withTitle.season||1),
+      episode:Number(withEpisode.episode||withTitle.episode||0)
+    };
   }
   function writeMessage(message, isError) {
     const node = $("tgMessage");
@@ -131,6 +134,14 @@
       season:Math.max(1,Number(map.season)||Number(detected.season)||1),
       episode:Math.max(0,Number(map.episode)||Number(detected.episode)||0)};
   }
+
+  function refreshAnimeSuggestions(query) {
+    const list=$("tgAnimeSuggestions");
+    if(!list||typeof window.__BitAnimeTelegramSuggestAnime!=="function")return;
+    let results=[];
+    try{results=window.__BitAnimeTelegramSuggestAnime(String(query||""))||[];}catch(_){}
+    list.innerHTML=(Array.isArray(results)?results:[]).map(item=>'<option value="'+esc(item.title||"")+'"></option>').join("");
+  }
   function renderVideos() {
     const list=$("tgVideoList"),empty=$("tgEmpty");
     if(!list||!empty)return;
@@ -155,15 +166,15 @@
       const rows=group.episodes.map(({video,mapped})=>{
         const id=mapped.id,name=String(video.fileName||("Telegram video "+id));
         const epLabel=mapped.episode?"S"+String(mapped.season).padStart(2,"0")+" · EP "+String(mapped.episode).padStart(2,"0"):"Episode not mapped";
-        const offline=Boolean(video.offlinePath),mapLabel=mapped.animeTitle?"Mapped to "+mapped.animeTitle+" · "+epLabel:"Not mapped yet";
+        const offline=Boolean(video.offlinePath),mapLabel=mapped.animeTitle?"Mapped to "+mapped.animeTitle+" · "+epLabel:"Choose a BitAnime catalog title to show its original poster";
         return '<article class="tg-cloud-episode" data-tg-row="'+id+'"><div class="tg-cloud-episode-title">'+esc(name)+'</div>'+
           '<div class="tg-cloud-episode-meta">'+esc(epLabel)+' · '+duration(video.duration)+' · '+bytes(video.size)+'</div>'+
           '<div class="tg-row-actions"><button type="button" data-tg-play="'+id+'">Play in BitAnime</button>'+
-          (offline?'<button type="button" data-tg-offline-delete="'+id+'">Delete local copy</button>':'<button type="button" data-tg-download="'+id+'">Download offline</button>')+
+          (offline?'<button type="button" data-tg-offline-delete="'+id+'">Delete local copy</button>':'<button type="button" data-tg-download="'+id+'">Download to phone</button>')+
           '<button type="button" data-tg-delete="'+id+'">Delete from Telegram</button></div>'+
           '<div class="tg-progress"><span id="tgProgressBar'+id+'"></span></div>'+
           '<div class="tg-progress-text" id="tgProgressText'+id+'">'+(offline?'Saved offline on this phone · '+bytes(video.size):'Cloud only · streams when played')+'</div>'+
-          '<div class="tg-map"><input type="text" data-tg-title="'+id+'" aria-label="Anime title for mapping" placeholder="Anime title" value="'+esc(mapped.animeTitle)+'">'+
+          '<div class="tg-map"><input type="text" list="tgAnimeSuggestions" data-tg-title="'+id+'" aria-label="Anime title for mapping" placeholder="Choose BitAnime catalog title" autocomplete="off" value="'+esc(mapped.animeTitle)+'">'+
           '<input type="number" min="1" max="99" data-tg-season="'+id+'" aria-label="Season number" placeholder="Season" value="'+esc(mapped.season)+'">'+
           '<input type="number" min="1" max="9999" data-tg-episode="'+id+'" aria-label="Episode number" placeholder="Episode" value="'+(mapped.episode||"")+'">'+
           '<button type="button" class="tg-map-save" data-tg-map="'+id+'">Save anime / season / episode mapping</button>'+
@@ -203,7 +214,7 @@
     const bar = $("tgProgressBar" + id);
     const label = $("tgProgressText" + id);
     if (bar) bar.style.width = pct + "%";
-    if (label) label.textContent = (progress.complete ? "Download complete · " : "Downloading · ") +
+    if (label) label.textContent = (progress.complete ? "Download complete · " : "Downloading to phone · ") +
       pct + "% (" + bytes(progress.downloadedBytes) + " / " + bytes(progress.totalBytes) + ")";
   };
   window.__onBitAnimeTelegramDownloadComplete=function(result){
@@ -287,6 +298,10 @@
     renderVideos();
     showModal(false);
   });
+  $("tgVideoList").addEventListener("input",function(event){
+    const input=event.target.closest("[data-tg-title]");
+    if(input)refreshAnimeSuggestions(input.value);
+  });
   $("tgVideoList").addEventListener("click",function(event){
     const groupToggle=event.target.closest("[data-tg-group-toggle]");
     if(groupToggle){
@@ -308,7 +323,11 @@
       }
     }else if(download){
       const id=Number(download.dataset.tgDownload),video=videos.find(item=>Number(item.fileId)===id);
-      if(b&&video){writeMessage("Downloading an offline copy to this device…",false);b.telegramDownloadVideo(id,video.fileName||"Telegram video");}
+      if(b&&video){
+        if(!confirm("Download this full episode to this phone for offline viewing? This uses app storage. Cancel keeps it cloud-only."))return;
+        writeMessage("Downloading an offline copy to this device…",false);
+        b.telegramDownloadVideo(id,video.fileName||"Telegram video");
+      }
     }else if(deleteSaved){
       const id=Number(deleteSaved.dataset.tgDelete),video=videos.find(item=>Number(item.fileId)===id);
       if(!video||!b||typeof b.telegramDeleteSavedMessage!=="function")return;
@@ -329,7 +348,12 @@
       const episode=Number($("tgVideoList").querySelector('[data-tg-episode="'+id+'"]').value||0);
       if(!title||season<1||episode<1){$("tgMapState"+id).textContent="Enter an anime title, season, and episode.";return;}
       const mappings=readMaps(),catalogMatch=resolveCatalogAnime(title,season);
-      mappings[String(id)]={animeTitle:title,season,episode,fileId:id,animeId:catalogMatch?catalogMatch.id:"",updatedAt:Date.now()};
+      if(!catalogMatch){
+        $("tgMapState"+id).textContent="Choose an exact BitAnime catalog title from the suggestions.";
+        refreshAnimeSuggestions(title);
+        return;
+      }
+      mappings[String(id)]={animeTitle:catalogMatch.title,season,episode,fileId:id,animeId:catalogMatch.id,updatedAt:Date.now()};
       try{localStorage.setItem(MAP_KEY,JSON.stringify(mappings));}catch(_){}
       if(typeof window.__BitAnimeTelegramSyncCloud==="function"){try{window.__BitAnimeTelegramSyncCloud(videos);}catch(_){}}
       renderVideos();
@@ -346,6 +370,7 @@
     writeMessage("Removed "+removed+" offline file(s) from this phone. Saved Messages remain in Telegram cloud.",false);
   });
 
+  refreshAnimeSuggestions("");
   try {
     const b = bridge();
     if (b && b.telegramGetStatusJson) applyStatus(JSON.parse(b.telegramGetStatusJson()));

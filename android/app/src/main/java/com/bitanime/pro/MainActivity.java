@@ -96,6 +96,7 @@ public class MainActivity extends AppCompatActivity {
     private BitAnimeOtaUpdater otaUpdater = null;
     private BitAnimeDriveManager driveManager = null;
     private BitAnimeTelegramManager telegramManager = null;
+    private volatile int activeTelegramStreamFileId = 0;
     private boolean isImmersiveFs = false;
     private ConnectivityManager connectivityManager = null;
     private ConnectivityManager.NetworkCallback networkCallback = null;
@@ -333,9 +334,10 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onPlayerClosed(long posMs, long durMs) {
-                runOnUiThread(() -> evalJs(
-                    "if(window.__bitAnimeNativeVlcReturned){window.__bitAnimeNativeVlcReturned(" + posMs + "," + durMs + ");}"
-                ));
+                runOnUiThread(() -> {
+                    releaseActiveTelegramStream();
+                    evalJs("if(window.__bitAnimeNativeVlcReturned){window.__bitAnimeNativeVlcReturned(" + posMs + "," + durMs + ");}");
+                });
             }
         });
     }
@@ -851,6 +853,7 @@ public class MainActivity extends AppCompatActivity {
                 connectivityManager.unregisterNetworkCallback(networkCallback);
             }
         } catch (Exception ignored) {}
+        releaseActiveTelegramStream();
         if (driveManager != null) {
             driveManager.shutdown();
             driveManager = null;
@@ -1045,8 +1048,18 @@ public class MainActivity extends AppCompatActivity {
         return new File(dir, safe);
     }
 
+    private void releaseActiveTelegramStream() {
+        final int fileId = activeTelegramStreamFileId;
+        activeTelegramStreamFileId = 0;
+        BitAnimeTelegramManager manager = telegramManager;
+        if (fileId > 0 && manager != null) {
+            try { manager.releaseStream(fileId); } catch (Exception ignored) {}
+        }
+    }
+
     private boolean launchHybridPlayback(String sourcePathOrUri, String title, long resumeMs, String decoderMode, boolean fullscreen) {
         if (hybridPlayer == null || sourcePathOrUri == null || sourcePathOrUri.trim().isEmpty()) return false;
+        releaseActiveTelegramStream();
         runOnUiThread(() -> hybridPlayer.playMedia(sourcePathOrUri, title, resumeMs, decoderMode, fullscreen));
         return true;
     }
@@ -1824,13 +1837,32 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public boolean telegramPlayVideo(int fileId, String title, long resumeMs) {
-            if (telegramManager == null || hybridPlayer == null) return false;
+            if (telegramManager == null || hybridPlayer == null || fileId <= 0) return false;
+            releaseActiveTelegramStream();
             final String streamUrl = telegramManager.getStreamUrl(fileId);
             if (streamUrl == null || streamUrl.trim().isEmpty()) return false;
             final String safeTitle = title == null || title.trim().isEmpty() ? "Telegram video" : title;
             runOnUiThread(() -> {
                 if (hybridPlayer != null) {
                     hybridPlayer.playMedia(streamUrl, safeTitle, Math.max(0L, resumeMs), "auto", false);
+                    activeTelegramStreamFileId = fileId;
+                } else if (telegramManager != null) {
+                    telegramManager.releaseStream(fileId);
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean telegramPlayOfflineVideo(int fileId, String title, long resumeMs) {
+            if (telegramManager == null || hybridPlayer == null || fileId <= 0) return false;
+            java.io.File offline = telegramManager.getOfflineCopyFile(fileId);
+            if (offline == null || !offline.isFile() || offline.length() <= 0L) return false;
+            releaseActiveTelegramStream();
+            final String safeTitle = title == null || title.trim().isEmpty() ? "Telegram offline video" : title;
+            runOnUiThread(() -> {
+                if (hybridPlayer != null) {
+                    hybridPlayer.playMedia(offline.getAbsolutePath(), safeTitle, Math.max(0L, resumeMs), "auto", false);
                 }
             });
             return true;
@@ -1843,6 +1875,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void telegramReleaseStream(int fileId) {
+            if (activeTelegramStreamFileId == fileId) activeTelegramStreamFileId = 0;
             if (telegramManager != null) telegramManager.releaseStream(fileId);
         }
 

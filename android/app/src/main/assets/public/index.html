@@ -12,8 +12,8 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./telegram-ui.css" />
-  <title>BitAnime.pro v177.4 — Premium Anime Library · Build 262</title>
-  <meta name="description" content="BitAnime.pro v177.4 (Build 262) — Telegram QR login, Saved Messages cloud posters, streamed episodes, optional offline downloads, and Google Drive Cloud Sync." />
+  <title>BitAnime.pro v177.5 — Premium Anime Library · Build 263</title>
+  <meta name="description" content="BitAnime.pro v177.5 (Build 263) — Telegram catalog poster mapping, cloud-only playback, optional offline downloads, and Google Drive Cloud Sync." />
   <link rel="preconnect" href="https://graphql.anilist.co" />
   <link rel="preconnect" href="https://api.ani.zip" />
   <link rel="preconnect" href="https://api.jikan.moe" />
@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <style id="bitanimeDesignSystem">
-/* hallmark · v2.9.2 · BitAnime Obsidian Rose · v177.2 Build 260 (REBUILD FIX 24) */
+/* hallmark · v2.9.2 · BitAnime Obsidian Rose · v177.5 Build 263 */
 :root {
   --bg: #000000;
   --surface: #0D0E12;
@@ -1730,7 +1730,7 @@ body.detail-open .y2-chrome-shelf {
   <div id="bootSplash" aria-label="Loading BitAnime.pro">
     <div class="boot-mark">B</div>
     <div class="boot-title">BitAnime.pro</div>
-    <div class="boot-ver">v177.2 · Build 260</div>
+    <div class="boot-ver">v177.5 · Build 263</div>
   </div>
   <script>/* FIX13 P8: Returning from the system file picker recreates the activity — never flash the splash on that return. */try{var __pr=JSON.parse(localStorage.getItem("bitanime_picker_return")||"null");if(__pr&&Date.now()-Number(__pr.ts||0)<900000){var __sp=document.getElementById("bootSplash");if(__sp)__sp.style.display="none";}}catch(__e){}</script>
   <div id="toast" class="is-hidden" role="status" aria-live="polite"></div>
@@ -1981,7 +1981,7 @@ body.detail-open .y2-chrome-shelf {
               <span class="v156-ft-logo">B</span>
               <div style="min-width:0;">
                 <p style="font-size:14px;font-weight:700;color:var(--text);line-height:1.2;">BitAnime <span style="color:var(--accent-light);">Studio</span></p>
-                <p class="mono" style="font-size:10.5px;color:var(--text-2);">BitAnime.pro · v177.2 (Build 260)</p>
+                <p class="mono" style="font-size:10.5px;color:var(--text-2);">BitAnime.pro · v177.5 (Build 263)</p>
               </div>
             </div>
             <button type="button" class="icon-btn" id="footerBackTopBtn" aria-label="Back to top" style="width:36px;height:36px;">
@@ -2077,6 +2077,7 @@ body.detail-open .y2-chrome-shelf {
   <div class="tg-message" id="tgMessage" role="status" aria-live="polite"></div>
   <div class="tg-empty" id="tgEmpty">Connect your Telegram account to load videos saved in Saved Messages.</div>
   <div class="tg-video-list" id="tgVideoList"></div>
+  <datalist id="tgAnimeSuggestions"></datalist>
 </div>
 
 <div class="tg-modal" id="tgAuthModal" aria-hidden="true">
@@ -2798,7 +2799,7 @@ body.detail-open .y2-chrome-shelf {
         <div class="panel-box" style="padding:12px 14px;gap:4px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-size:13px;font-weight:700;">BitAnime.pro</span>
-            <span class="mono" style="font-size:11px;color:var(--accent-light);">v177.2 · Build 260</span>
+            <span class="mono" style="font-size:11px;color:var(--accent-light);">v177.5 · Build 263</span>
           </div>
           <div style="font-size:11px;color:var(--muted);">com.bitanime.pro · Obsidian Rose #FF4081</div>
         </div>
@@ -2933,12 +2934,12 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   "use strict";
 
   // =========================================================================
-  // 1. VERSION LOCK & BOOT MIGRATION (v177.2 · Build 260 — REBUILD FIX 2)
+  // 1. VERSION LOCK & BOOT MIGRATION (v177.5 · Build 263 — Telegram cloud and offline handling)
   // =========================================================================
-  const APP_VER = "v177.2";
-  const APP_BUILD = "260";
-  const VERSION_NAME = "177.2";
-  const VERSION_CODE = 260;
+  const APP_VER = "v177.5";
+  const APP_BUILD = "263";
+  const VERSION_NAME = "177.5";
+  const VERSION_CODE = 263;
   const SCHEMA_KEY = "bitanime_schema_v1771_b259_fix12";
   const ADDED_ORDER_KEY = "bitanime_v1771_added_order_v1";
   const CLOUD_DELETED_IDS_KEY = "bitanime_v1771_cloud_deleted_ids_v1";
@@ -4787,6 +4788,21 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     return {id:String(anime.id||""),title:String(anime.title||title||""),poster:String(poster||""),matched:true};
   };
 
+  window.__BitAnimeTelegramSuggestAnime = function (query) {
+    const q = normT(String(query || ""));
+    const pool = Array.isArray(animeList) ? animeList.filter(Boolean) : [];
+    return pool.map((anime) => {
+      const title = String(anime.title || "");
+      const alias = String(anime.alias || "");
+      const nt = normT(title), na = normT(alias);
+      const score = !q ? 1 : (nt === q ? 100 : (na === q ? 95 : (nt.startsWith(q) ? 80 : (na.startsWith(q) ? 75 : (nt.includes(q) ? 55 : (na.includes(q) ? 50 : 0)))));
+      return {anime,score};
+    }).filter((item) => item.score > 0)
+      .sort((a,b) => b.score - a.score || String(a.anime.title || "").localeCompare(String(b.anime.title || "")))
+      .slice(0,24)
+      .map((item) => ({id:String(item.anime.id || ""),title:String(item.anime.title || "")}));
+  };
+
   window.__BitAnimeTelegramSyncCloud = function(items) {
     let mappings={};try{mappings=JSON.parse(localStorage.getItem("bitanime_telegram_episode_map_v1")||"{}")||{};}catch(_){}
     const next=[];
@@ -4794,15 +4810,21 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       const fileId=Number(video&&video.fileId||0),messageId=Number(video&&video.messageId||0),chatId=Number(video&&video.chatId||0);
       if(!fileId||!messageId)return;
       const manual=mappings[String(fileId)]||{};
-      const parsed=parseCloudVideoFilename(String(video.fileName||video.caption||""),Math.max(1,Number(manual.season)||1));
-      const animeTitle=String(manual.animeTitle||parsed.animeTitle||"").trim();
-      const seasonNum=Math.max(1,Number(manual.season)||Number(parsed.seasonNum)||1);
+      const seasonDefault=Math.max(1,Number(manual.season)||1);
+      const fileParsed=parseCloudVideoFilename(String(video.fileName||""),seasonDefault);
+      const captionParsed=parseCloudVideoFilename(String(video.caption||""),seasonDefault);
+      const episodeSource=(fileParsed&&fileParsed.hasEpNumber)?fileParsed:captionParsed;
+      const titleSource=(fileParsed&&String(fileParsed.animeTitle||"").trim())?fileParsed:captionParsed;
+      const animeTitle=String(manual.animeTitle||(titleSource&&titleSource.animeTitle)||"").trim();
+      const parsed=episodeSource||fileParsed||captionParsed||{};
+      const seasonNum=Math.max(1,Number(manual.season)||Number(parsed.seasonNum)||Number(titleSource&&titleSource.seasonNum)||1);
       const epNum=Math.max(0,Number(manual.episode)||(parsed.hasEpNumber?Number(parsed.epNum):0));
       if(!animeTitle||epNum<=0)return;
       const matched=(manual.animeId&&findAnimeByIdOrTitle(manual.animeId))||findCatalogAnimeForCloud(animeTitle);
       next.push({
         id:"local_cld_telegram_"+chatId+"_"+messageId,driveFileId:"",isTelegram:true,
         telegramFileId:fileId,telegramMessageId:messageId,telegramChatId:chatId,
+        animeId:matched?String(matched.id||""):"",
         fileName:String(video.fileName||("Telegram video "+fileId)),animeTitle:matched?matched.title:animeTitle,
         seasonNum,partNum:Math.max(0,Number(parsed.partNum)||0),epNum,
         isMovie:Boolean(parsed.isMovie),isSpecial:Boolean(parsed.isSpecial),
@@ -4815,6 +4837,42 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     });
     telegramCloudEpisodes=next;
     rebuildCloudCatalogIndex();
+
+    const offlineByFileId=new Map(next.filter((rec)=>rec.offlinePath&&Number(rec.telegramFileId)>0)
+      .map((rec)=>[Number(rec.telegramFileId),rec]));
+    const previousTelegramDownloads=downloadsList.filter((item)=>Number(item&&item.telegramFileId||0)>0);
+    const nextDownloads=downloadsList.filter((item)=>!Number(item&&item.telegramFileId||0)||offlineByFileId.has(Number(item.telegramFileId)));
+    offlineByFileId.forEach((rec,fileId)=>{
+      const anime=findAnimeByIdOrTitle(rec.animeId,rec.animeTitle)||findCatalogAnimeForCloud(rec.animeTitle);
+      if(!anime)return;
+      const sIdx=resolveSeasonIdxForCloud(anime,rec,true);
+      const epNum=Math.max(1,Number(rec.epNum)||1);
+      const key=makeEpKey(anime.id,sIdx,epNum);
+      const existing=nextDownloads.find((item)=>Number(item&&item.telegramFileId||0)===fileId);
+      const existingOther=nextDownloads.find((item)=>!Number(item&&item.telegramFileId||0)&&item&&item.key===key);
+      if(!existing&&!existingOther){
+        nextDownloads.push({
+          key,animeId:String(anime.id),title:anime.title,seasonIdx:sIdx,
+          seasonName:(anime.seasons&&anime.seasons[sIdx]&&anime.seasons[sIdx].name)||("Season "+(sIdx+1)),
+          epNum,sizeMb:(Number(rec.size||0)/1048576).toFixed(1),sizeBytes:Number(rec.size||0),
+          fileName:rec.fileName,poster:getAnimePoster(anime),savedAt:Number(rec.uploadedAt||Date.now()),
+          localPath:rec.offlinePath,telegramFileId:fileId
+        });
+      } else if(existing) {
+        existing.key=key;existing.animeId=String(anime.id);existing.title=anime.title;
+        existing.seasonIdx=sIdx;existing.seasonName=(anime.seasons&&anime.seasons[sIdx]&&anime.seasons[sIdx].name)||("Season "+(sIdx+1));
+        existing.epNum=epNum;existing.sizeMb=(Number(rec.size||0)/1048576).toFixed(1);
+        existing.sizeBytes=Number(rec.size||0);existing.fileName=rec.fileName;existing.poster=getAnimePoster(anime);
+        existing.localPath=rec.offlinePath;existing.savedAt=Number(rec.uploadedAt||Date.now());
+      }
+    });
+    const before=JSON.stringify(previousTelegramDownloads);
+    const after=JSON.stringify(nextDownloads.filter((item)=>Number(item&&item.telegramFileId||0)>0));
+    if(before!==after){
+      downloadsList=nextDownloads;
+      saveState();
+      if(typeof renderDownloadsTab==="function")renderDownloadsTab();
+    }
     if(typeof renderCatalogGrid==="function")renderCatalogGrid();
     if(typeof renderTrendingAndPopular==="function")renderTrendingAndPopular();
     if(typeof renderWeeklyTab==="function")renderWeeklyTab();
@@ -5453,7 +5511,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       const episodeNum = Math.max(1, Number(ep.overrideEpNum || ep.epNum) || 1);
       const slotKey = `${anime.id}_s${seasonIdx}_ep${episodeNum}`;
       const previous = _uniqueCloudSlots.get(slotKey);
-      if (!previous || (ep.isTelegram && !previous.isTelegram) ||
+      if (!previous || (!ep.isTelegram && previous.isTelegram) ||
           (Boolean(ep.isTelegram) === Boolean(previous.isTelegram) && Number(ep.uploadedAt || 0) > Number(previous.uploadedAt || 0))) {
         _uniqueCloudSlots.set(slotKey, ep);
       }
@@ -9833,9 +9891,13 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     syncNativeInlinePoster(seasonPoster);
     if (cloudRec.isTelegram) {
       const telegramBridge = window.BitAnimeAndroid || window.BitAnimeDrive;
+      const fileId=Number(cloudRec.telegramFileId||0);
+      if(cloudRec.offlinePath&&telegramBridge&&typeof telegramBridge.telegramPlayOfflineVideo==="function"){
+        try{return telegramBridge.telegramPlayOfflineVideo(fileId,String(label||cloudRec.animeTitle||"Telegram offline episode"),Math.max(0,Number(resumeMs)||0))!==false;}catch(_){}
+      }
       if (!telegramBridge || typeof telegramBridge.telegramPlayVideo !== "function") return false;
       try {
-        return telegramBridge.telegramPlayVideo(Number(cloudRec.telegramFileId || 0), String(label || cloudRec.animeTitle || "Telegram episode"), Math.max(0, Number(resumeMs) || 0)) !== false;
+        return telegramBridge.telegramPlayVideo(fileId, String(label || cloudRec.animeTitle || "Telegram episode"), Math.max(0, Number(resumeMs) || 0)) !== false;
       } catch (_) { return false; }
     }
     const b = getDriveBridge();
@@ -10289,7 +10351,21 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if (!currentPlaying) return;
     const rec = currentPlaying.cloudRec;
     if (!rec) {
-      showToast("Upload or link a Google Drive episode first to download offline");
+      showToast("No cloud episode is linked to this episode.");
+      return;
+    }
+    if (rec.isTelegram) {
+      const telegramBridge=window.BitAnimeAndroid||window.BitAnimeDrive;
+      const fileId=Number(rec.telegramFileId||0);
+      if(!fileId||!telegramBridge||typeof telegramBridge.telegramDownloadVideo!=="function"){
+        showToast("Telegram offline download is unavailable. Refresh Saved Messages and try again.");
+        return;
+      }
+      const anime=findAnimeByIdOrTitle(currentPlaying.animeId);
+      const title=(anime?anime.title:rec.animeTitle||"Anime")+" S"+String(Number(rec.seasonNum||currentPlaying.seasonIdx+1)).padStart(2,"0")+"E"+String(currentPlaying.epNum).padStart(2,"0");
+      if(!confirm("Download this full episode to this phone for offline viewing? This uses app storage. Cancel keeps it cloud-only."))return;
+      try{telegramBridge.telegramDownloadVideo(fileId,title);showToast("Telegram offline download started…");}
+      catch(_){showToast("Telegram offline download could not be started.");}
       return;
     }
     const b = getDriveBridge();
@@ -11332,7 +11408,17 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const key = d.key;
     downloadsList = downloadsList.filter((x) => x && x.key !== key);
     try { await deleteLocalEpisodeBlob(key); } catch (_) {}
-    if (d.localPath) {
+    if (Number(d.telegramFileId || 0) > 0) {
+      const telegramBridge=window.BitAnimeAndroid||window.BitAnimeDrive;
+      if(!telegramBridge||typeof telegramBridge.telegramDeleteOfflineCopy!=="function"
+          ||telegramBridge.telegramDeleteOfflineCopy(Number(d.telegramFileId))===false){
+        showToast("Could not delete this Telegram offline copy.");
+        return;
+      }
+      const cloudRec=telegramCloudEpisodes.find((rec)=>Number(rec.telegramFileId)===Number(d.telegramFileId));
+      if(cloudRec)cloudRec.offlinePath="";
+      rebuildCloudCatalogIndex();
+    } else if (d.localPath) {
       const lp = String(d.localPath);
       try {
         if (window.BitAnimeAndroid && typeof window.BitAnimeAndroid.deleteNativeVaultVideo === "function") window.BitAnimeAndroid.deleteNativeVaultVideo(lp);
@@ -11490,7 +11576,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     const grid = $("cloudGroupsGrid");
     if (!grid) return;
     const cloudAnimeIds = Array.from(cloudAnimeSummaryMap.keys());
-    $("cloudGroupsMeta").textContent = `${cloudAnimeIds.length} title${cloudAnimeIds.length === 1 ? "" : "s"} · ${cloudEpisodes.length} ep`;
+    $("cloudGroupsMeta").textContent = `${cloudAnimeIds.length} title${cloudAnimeIds.length === 1 ? "" : "s"} · ${cloudCatalogMap.size} ep`;
 
     // FIX15 S4b/S4c: Say honestly when the totals moved because duplicates were cleaned up
     // (134 -> 132 ep, 30.41 -> 30.07 GB in Run #267) instead of leaving the user to guess.
@@ -11513,7 +11599,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       if (_cloudSyncInFlight && isConn) {
         grid.innerHTML = Array.from({ length: 4 }, () => `<div class="card"><div class="card-media"></div><div style="height:12px;width:72%;border-radius:6px;background:rgba(255,64,129,0.14);"></div></div>`).join("");
       } else {
-        grid.innerHTML = `<div class="panel-box" style="grid-column:1/-1;"><div style="font-size:13.5px;font-weight:600;">No cloud episodes synced yet</div><div style="font-size:12px;color:var(--text-2);">Tap <strong style="color:var(--accent-light);">Upload Videos</strong> above to upload episodes to your Google Drive vault. Uploaded titles appear here and across Home, Weekly, and My List.</div></div>`;
+        grid.innerHTML = `<div class="panel-box" style="grid-column:1/-1;"><div style="font-size:13.5px;font-weight:600;">No cloud episodes synced yet</div><div style="font-size:12px;color:var(--text-2);">Connect Google Drive or Telegram Saved Messages. Mapped Telegram episodes and Drive uploads appear here using the matching BitAnime catalog poster. Open a poster to view its saved episodes.</div></div>`;
       }
       return;
     }

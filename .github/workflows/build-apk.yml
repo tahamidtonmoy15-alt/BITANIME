@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v177.4 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v177.5 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -2095,6 +2095,12 @@ jobs:
           grep -Fq "telegramDeleteSavedMessage" android/app/src/main/java/com/bitanime/pro/MainActivity.java
           grep -Fq "__BitAnimeTelegramSyncCloud" android/app/src/main/assets/public/index.html
           grep -Fq "telegramCloudEpisodes" android/app/src/main/assets/public/index.html
+          grep -Fq "__BitAnimeTelegramSuggestAnime" android/app/src/main/assets/public/index.html
+          grep -Fq "pruneUnusedPlaybackCache" android/app/src/main/java/com/bitanime/pro/BitAnimeTelegramManager.java
+          grep -Fq "releaseActiveTelegramStream" android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          grep -Fq "telegramPlayOfflineVideo" android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          grep -Fq "telegramDeleteOfflineCopy" android/app/src/main/assets/public/index.html
+          grep -Fq "Download to phone" android/app/src/main/assets/public/telegram-ui.js
           grep -Fq 'id="tgQrCodeBtn"' android/app/src/main/assets/public/index.html
           grep -Fq 'id="tgQrImage"' android/app/src/main/assets/public/index.html
           grep -Fq 'id="tgClearLocalBtn"' android/app/src/main/assets/public/index.html
@@ -2300,7 +2306,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v177.4 (Build 262): Adds Telegram Saved Messages poster grouping and shared Home/Weekly/My List/Search episode indexing, partial Range-based cloud streaming without automatic full local copies, optional offline downloads, Saved Messages delete controls, offline-cache cleanup, and retains secure QR/phone login, encrypted sessions, Google Drive sync, app identity, signing key, and user data."
+              "BitAnime Pro v177.5 (Build 263): Improves Telegram catalog poster mapping with title suggestions, links mapped episodes to Home/Weekly/My List/Search detail playback, releases temporary Range-stream cache when playback ends and prunes stale playback cache, keeps episodes cloud-only unless Download to phone is chosen, adds explicit offline files to the app Downloads tab with playback and delete controls, and preserves Google Drive, QR login, package, signing key, Telegram session, and app data."
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,
@@ -2374,4 +2380,4 @@ jobs:
               gh release create "$TAG" dist-ota/* --title "BitAnime Pro v${{ needs.build-apk.outputs.version_name }} (Build ${{ needs.build-apk.outputs.version_code }})" --generate-notes
             fi
           fi
-# BitAnime Pro v177.4 (Build 262) workflow verified
+# BitAnime Pro v177.5 (Build 263) workflow verified

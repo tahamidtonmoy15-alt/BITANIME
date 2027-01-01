@@ -73,3 +73,5 @@
 #telegramSavedMessagesPanel .tg-cloud-episode .tg-map input{font-size:10px}
 #telegramSavedMessagesPanel .tg-cloud-episode .tg-map-state{font-size:9px}
 @media(max-width:420px){#telegramSavedMessagesPanel .tg-video-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#telegramSavedMessagesPanel .tg-poster-cover{padding:6px}#telegramSavedMessagesPanel .tg-cloud-episode .tg-row-actions button{padding:0 5px;font-size:8px}}
+
+#telegramSavedMessagesPanel .tg-map input[list]{width:100%;min-width:0}

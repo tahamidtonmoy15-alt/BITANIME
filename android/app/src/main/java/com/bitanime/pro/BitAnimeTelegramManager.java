@@ -83,6 +83,7 @@ public final class BitAnimeTelegramManager {
     private final Map<Integer, String> activeDownloads = new ConcurrentHashMap<>();
     private final Map<Integer, Long> pendingStreamOffsets = new ConcurrentHashMap<>();
     private final Set<Integer> streamingFiles = ConcurrentHashMap.newKeySet();
+    private final Set<Integer> pruningLocalFiles = ConcurrentHashMap.newKeySet();
     private final ExecutorService ioPool = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "BitAnime-Telegram-IO");
         t.setDaemon(true);
@@ -527,6 +528,39 @@ public final class BitAnimeTelegramManager {
         });
     }
 
+    /**
+     * Remove stale TDLib playback chunks left by older builds or interrupted streams.
+     * The Telegram message remains in Saved Messages and can be streamed again later.
+     * Never prune an active stream, deliberate offline download, or saved offline copy.
+     */
+    private void pruneUnusedPlaybackCache(TdApi.File file) {
+        if (file == null || file.id <= 0 || client == null
+                || streamingFiles.contains(file.id)
+                || activeDownloads.containsKey(file.id)
+                || findOfflineCopy(file.id) != null) return;
+        TdApi.LocalFile local = file.local;
+        if (local == null || local.isDownloadingActive
+                || (local.downloadedSize <= 0L && local.downloadedPrefixSize <= 0L && !local.isDownloadingCompleted)) return;
+        if (!pruningLocalFiles.add(file.id)) return;
+        Client c = client;
+        if (c == null) {
+            pruningLocalFiles.remove(file.id);
+            return;
+        }
+        final int fileId = file.id;
+        c.send(new TdApi.DeleteFile(fileId), deleteResult -> {
+            if (deleteResult instanceof TdApi.Error) {
+                pruningLocalFiles.remove(fileId);
+                return;
+            }
+            c.send(new TdApi.GetFile(fileId), refreshResult -> {
+                if (refreshResult instanceof TdApi.File) fileCache.put(fileId, (TdApi.File) refreshResult);
+                pruningLocalFiles.remove(fileId);
+                synchronized (fileUpdateLock) { fileUpdateLock.notifyAll(); }
+            });
+        });
+    }
+
     private JSONObject toVideoJson(TdApi.Message message) {
         TdApi.File mediaFile = null;
         String fileName = "";
@@ -593,6 +627,7 @@ public final class BitAnimeTelegramManager {
             out.put("thumbnailDataBase64", minithumbnail);
             out.put("messageDate", Math.max(0, message.date));
             java.io.File offlineCopy = findOfflineCopy(mediaFile.id);
+            if (offlineCopy == null) pruneUnusedPlaybackCache(mediaFile);
             out.put("offlinePath", offlineCopy != null && offlineCopy.isFile() ? offlineCopy.getAbsolutePath() : "");
             out.put("downloaded", offlineCopy != null && offlineCopy.isFile());
         } catch (Exception ignored) {}

@@ -292,7 +292,13 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String telegramGetStatusJson() {
-            return telegramManager != null ? telegramManager.getStatusJson() : "{\\"connected\\":false,\\"authState\\":\\"unavailable\\"}";
+            if (telegramManager != null) return telegramManager.getStatusJson();
+            JSONObject unavailable = new JSONObject();
+            try {
+                unavailable.put("connected", false);
+                unavailable.put("authState", "unavailable");
+            } catch (Exception ignored) {}
+            return unavailable.toString();
         }
 
         @JavascriptInterface

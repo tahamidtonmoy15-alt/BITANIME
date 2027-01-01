@@ -601,17 +601,24 @@ public final class BitAnimeTelegramManager {
             TdApi.FormattedText documentCaption = ((TdApi.MessageDocument) message.content).caption;
             String captionText = documentCaption == null ? "" : documentCaption.text;
             String lowerName = name.toLowerCase(Locale.US);
+            String extensionProbe = lowerName.replaceAll("\\s*[\\[(](?:2160p|1080p|720p|480p|360p|4k|uhd|hd|fhd)[^\\])]*[\\])]", "").trim();
             long documentBytes = Math.max(document.document.size, document.document.expectedSize);
-            boolean knownVideoExtension = lowerName.matches("(?s).*\\.(mp4|m4v|mkv|webm|mov|avi|3gp|ts)$");
+            boolean knownVideoExtension = extensionProbe.matches("(?s).*\\.(mp4|m4v|mkv|webm|mov|avi|3gp|ts)$");
+            boolean knownNonVideoExtension = extensionProbe.matches("(?s).*\\.(pdf|jpe?g|png|gif|webp|bmp|svg|mp3|m4a|aac|flac|wav|ogg|opus|srt|ass|ssa|vtt|sub|txt|json|xml|zip|rar|7z|tar|gz|apk|exe|docx?|xlsx?|pptx?)$");
+            boolean genericBinaryMime = mime.isEmpty() || mime.equals("application/octet-stream")
+                    || mime.equals("binary/octet-stream") || mime.equals("application/x-download");
+            boolean extensionlessOrBin = !extensionProbe.matches("(?s).*\\.[a-z0-9]{2,5}$") || extensionProbe.endsWith(".bin");
             boolean explicitEpisodeTag =
                     lowerName.matches("(?is).*\\bs\\s*0?\\d{1,2}[\\s._-]*e(?:p\\.?|pisode)?\\s*0?\\d{1,4}\\b.*")
                     || lowerName.matches("(?is).*\\bseason[\\s._-]*0?\\d{1,2}[\\s._-]*(?:episode|ep\\.?|e)\\s*0?\\d{1,4}\\b.*")
                     || captionText.toLowerCase(Locale.US).matches("(?is).*\\bs\\s*0?\\d{1,2}[\\s._-]*e(?:p\\.?|pisode)?\\s*0?\\d{1,4}\\b.*")
                     || captionText.toLowerCase(Locale.US).matches("(?is).*\\bseason[\\s._-]*0?\\d{1,2}[\\s._-]*(?:episode|ep\\.?|e)\\s*0?\\d{1,4}\\b.*");
-            // Telegram's "Send as file" path may use application/octet-stream and omit the extension.
-            // Only accept that fallback when an explicit season/episode tag and a substantial video-sized payload both exist.
-            boolean taggedLargeVideo = explicitEpisodeTag && documentBytes >= 8L * 1024L * 1024L;
-            if (!mime.startsWith("video/") && !knownVideoExtension && !taggedLargeVideo) {
+            // Telegram's "Send as file" path may use a generic binary MIME and no extension.
+            // Never treat known non-video extensions as video, even when their title contains an episode code.
+            boolean taggedLargeVideo = genericBinaryMime && extensionlessOrBin && !knownNonVideoExtension
+                    && explicitEpisodeTag && documentBytes >= 8L * 1024L * 1024L;
+            boolean knownVideoMime = mime.startsWith("video/") || mime.equals("application/x-matroska");
+            if (!knownVideoMime && !knownVideoExtension && !taggedLargeVideo) {
                 return null;
             }
             mediaFile = document.document;

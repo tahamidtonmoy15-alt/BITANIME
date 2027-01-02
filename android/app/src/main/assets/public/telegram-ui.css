@@ -150,3 +150,12 @@
 #telegramSavedMessagesPanel .tg-progress span{display:block;height:100%;width:0;background:var(--accent,#ff4081);transition:width .15s linear}
 #telegramSavedMessagesPanel .tg-progress-text{font-size:9px;color:var(--text-2,#a8aab4);margin-top:3px}
 @media(max-width:360px){#telegramSavedMessagesPanel .tg-library-grid{gap:7px}#telegramSavedMessagesPanel .tg-poster-cover{padding:5px}#telegramSavedMessagesPanel .tg-map{grid-template-columns:minmax(0,1fr) 100px}}
+/* v177.9 Build 267 — QR phase isolation and scroll-safe authentication */
+#tgAuthModal .tg-modal-card{max-height:calc(100dvh - 28px);max-height:calc(100vh - 28px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#tgAuthModal .tg-auth-step.hidden{display:none!important}
+#tgAuthModal .tg-qr-frame{display:grid;place-items:center;min-height:0;width:min(100%,340px);aspect-ratio:1/1;margin:12px auto 14px;padding:12px;border-radius:18px;background:#fff;border:1px solid rgba(255,255,255,.18);overflow:hidden}
+#tgAuthModal #tgQrImage{display:block;width:100%;height:100%;object-fit:contain;background:#fff}
+#tgAuthModal #tgQrImage:not([src]),#tgAuthModal #tgQrImage[src=""]{display:none}
+#tgAuthModal .tg-auth-step:not(.hidden) p{line-height:1.55}
+#tgAuthModal .tg-modal-error:empty{display:none}
+@media(max-width:480px){#tgAuthModal .tg-modal-card{width:calc(100vw - 24px);max-height:calc(100dvh - 22px);padding-bottom:max(18px,env(safe-area-inset-bottom))}}

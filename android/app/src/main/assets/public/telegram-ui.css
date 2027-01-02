@@ -75,3 +75,22 @@
 @media(max-width:420px){#telegramSavedMessagesPanel .tg-video-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#telegramSavedMessagesPanel .tg-poster-cover{padding:6px}#telegramSavedMessagesPanel .tg-cloud-episode .tg-row-actions button{padding:0 5px;font-size:8px}}
 
 #telegramSavedMessagesPanel .tg-map input[list]{width:100%;min-width:0}
+
+
+/* Provider chooser: compact premium two-way cloud switch */
+.cloud-provider-chooser{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 18px}
+.cloud-provider-card{display:flex;min-width:0;min-height:176px;align-items:center;justify-content:center;flex-direction:column;gap:8px;padding:16px 10px;border:1px solid rgba(255,64,129,.24);border-radius:18px;background:linear-gradient(155deg,#17121c 0%,#0a0a0d 75%);color:#f8f4f8;box-shadow:0 12px 28px rgba(0,0,0,.24);transition:border-color .16s ease,transform .16s ease,background .16s ease}
+.cloud-provider-card:active{transform:scale(.98)}
+.cloud-provider-card:focus-visible,.cloud-provider-back:focus-visible{outline:2px solid #ff69a0;outline-offset:3px}
+.cloud-provider-logo{display:grid;place-items:center;width:58px;height:58px;border-radius:18px;background:#101016;border:1px solid rgba(255,255,255,.1);box-shadow:0 0 22px rgba(255,64,129,.12)}
+.cloud-provider-logo svg{width:36px;height:36px;max-width:none}
+.cloud-provider-drive svg{width:39px;height:39px}
+.cloud-provider-telegram{border-color:rgba(34,158,217,.45);box-shadow:0 0 22px rgba(34,158,217,.14)}
+.cloud-provider-name{font-size:13px;font-weight:850;letter-spacing:.1px}
+.cloud-provider-state{font-size:10px;color:#b9aeb7;text-align:center;line-height:1.35}
+.cloud-provider-action{font-size:10px;font-weight:750;color:#ff80ab;margin-top:2px}
+.cloud-provider-panel{min-width:0;animation:cloudProviderIn .18s ease-out}
+.cloud-provider-panel.is-hidden{display:none!important}
+.cloud-provider-back{min-height:38px;padding:0 12px;margin:6px 0 8px;border:1px solid #3b2a36;border-radius:10px;background:#141016;color:#ff80ab;font-size:11px;font-weight:800}
+@keyframes cloudProviderIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:380px){.cloud-provider-chooser{gap:8px}.cloud-provider-card{min-height:160px;padding:12px 7px}.cloud-provider-logo{width:52px;height:52px}}

@@ -124,8 +124,12 @@
     } else if (state !== "qr" && qrImage) {
       qrImage.removeAttribute("src");
     }
-    $("tgStatusText").textContent = status.message || (status.connected ? "Connected" : "Not connected");
     const ready = !!status.connected || state === "ready";
+    $("tgStatusText").textContent = status.message || (ready ? "Connected" : "Not connected");
+    const emptyNode=$("tgEmpty");
+    if(emptyNode&&!videos.length)emptyNode.textContent=ready
+      ? "Connected. Loading videos and video files from Saved Messages…"
+      : "Connect Telegram to view videos and video files saved in Saved Messages.";
     if(document.body)document.body.dataset.telegramConnected=ready?"true":"false";
     if(typeof window.__bitAnimeUpdateCloudHeader==="function")window.__bitAnimeUpdateCloudHeader();
     if(!ready)didAutoFetch=false;
@@ -245,7 +249,9 @@
     videos=Array.isArray(result&&result.videos)?result.videos:[];
     if(typeof window.__BitAnimeTelegramSyncCloud==="function"){try{window.__BitAnimeTelegramSyncCloud(videos);}catch(_){}}
     renderVideos();
-    writeMessage(videos.length?videos.length+" video(s) found in Saved Messages.":"No video files found in Saved Messages.",false);
+    const empty=$("tgEmpty");
+    if(empty&&!videos.length)empty.textContent="No video or document videos found in Saved Messages. Send a video or use Send as file, then tap Refresh.";
+    writeMessage(videos.length?videos.length+" video/file video(s) found in Saved Messages.":"No video files found in Saved Messages.",false);
   };
   window.__onBitAnimeTelegramProgress = function (progress) {
     const id = Number(progress && progress.fileId);
@@ -409,6 +415,37 @@
     if(typeof window.__BitAnimeTelegramSyncCloud==="function"){try{window.__BitAnimeTelegramSyncCloud(videos);}catch(_){}}
     writeMessage("Removed "+removed+" offline file(s) from this phone. Saved Messages remain in Telegram cloud.",false);
   });
+
+  function setCloudProvider(provider) {
+    const chosen=provider==="telegram"||provider==="drive"?provider:"chooser";
+    const chooser=$("cloudProviderChooser");
+    const telegramPanel=$("cloudTelegramProviderPanel");
+    const drivePanel=$("cloudDriveProviderPanel");
+    const driveUploaded=$("cloudDriveUploadedSection");
+    if(chooser)chooser.classList.toggle("is-hidden",chosen!=="chooser");
+    if(telegramPanel)telegramPanel.classList.toggle("is-hidden",chosen!=="telegram");
+    if(drivePanel)drivePanel.classList.toggle("is-hidden",chosen!=="drive");
+    if(driveUploaded)driveUploaded.classList.toggle("is-hidden",chosen!=="drive");
+    if(document.body)document.body.dataset.cloudProvider=chosen;
+    const meta=$("cloudStatusMeta");
+    if(meta){
+      const connected=[];
+      if(document.body&&document.body.dataset.telegramConnected==="true")connected.push("Telegram connected");
+      if(typeof window.__bitAnimeDriveConnected==="function"&&window.__bitAnimeDriveConnected())connected.push("Google Drive connected");
+      meta.textContent=chosen==="telegram"?"Telegram Saved Messages":chosen==="drive"?"Google Drive":"Choose a cloud provider";
+      if(chosen==="chooser"&&connected.length)meta.textContent=connected.join(" · ");
+    }
+    if(chosen==="telegram"&&document.body&&document.body.dataset.telegramConnected==="true"&&!didAutoFetch){
+      didAutoFetch=true;fetchVideos();
+    }
+  }
+  document.querySelectorAll("[data-cloud-provider]").forEach(button=>{
+    button.addEventListener("click",()=>setCloudProvider(button.getAttribute("data-cloud-provider")));
+  });
+  document.querySelectorAll("[data-cloud-back]").forEach(button=>{
+    button.addEventListener("click",()=>setCloudProvider("chooser"));
+  });
+  setCloudProvider("chooser");
 
   refreshAnimeSuggestions("");
   try {

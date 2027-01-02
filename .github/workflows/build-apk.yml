@@ -2101,6 +2101,8 @@ jobs:
           grep -Fq "telegramPlayOfflineVideo" android/app/src/main/java/com/bitanime/pro/MainActivity.java
           grep -Fq "telegramDeleteOfflineCopy" android/app/src/main/assets/public/index.html
           grep -Fq "Download to phone" android/app/src/main/assets/public/telegram-ui.js
+          grep -Fq 'data-tg-kind' android/app/src/main/assets/public/telegram-ui.js
+          grep -Fq 'isMovie:manual.kind==="movie"' android/app/src/main/assets/public/index.html
           grep -Fq 'id="cloudProviderChooser"' android/app/src/main/assets/public/index.html
           grep -Fq 'id="cloudTelegramProviderPanel"' android/app/src/main/assets/public/index.html
           grep -Fq 'id="cloudDriveProviderPanel"' android/app/src/main/assets/public/index.html

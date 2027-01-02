@@ -165,7 +165,8 @@
     const maps=readMaps(),id=Number(video&&video.fileId||0),map=maps[String(id)]||{},detected=guessMapping(video||{});
     return {id,map,animeTitle:String(map.animeTitle||detected.animeTitle||"").trim(),
       season:Math.max(1,Number(map.season)||Number(detected.season)||1),
-      episode:Math.max(0,Number(map.episode)||Number(detected.episode)||0)};
+      episode:Math.max(0,Number(map.episode)||Number(detected.episode)||0),
+      kind:String(map.kind||detected.kind||"season")};
   }
 
   function refreshAnimeSuggestions(query) {
@@ -191,7 +192,11 @@
       group.episodes.push({video,mapped});
     });
     let groupIndex=0;
-    list.innerHTML=Array.from(groups.values()).map((group)=>{
+    const orderedGroups=Array.from(groups.values()).sort((a,b)=>{
+      const au=a.title==="Needs episode mapping"?0:1,bu=b.title==="Needs episode mapping"?0:1;
+      return au-bu||a.title.localeCompare(b.title);
+    });
+    list.innerHTML=orderedGroups.map((group)=>{
       group.episodes.sort((a,b)=>{
         const seasonDelta=Number(a.mapped.season||1)-Number(b.mapped.season||1);
         if(seasonDelta)return seasonDelta;
@@ -209,7 +214,7 @@
       const gi=groupIndex++;
       const rows=group.episodes.map(({video,mapped})=>{
         const id=mapped.id,name=String(video.fileName||("Telegram video "+id));
-        const epLabel=mapped.episode?"S"+String(mapped.season).padStart(2,"0")+" · EP "+String(mapped.episode).padStart(2,"0"):"Episode not mapped";
+        const epLabel=mapped.kind==="movie"?"Movie":mapped.kind==="special"?"Special · S"+String(mapped.season).padStart(2,"0")+" · EP "+String(mapped.episode||0).padStart(2,"0"):mapped.episode?"S"+String(mapped.season).padStart(2,"0")+" · EP "+String(mapped.episode).padStart(2,"0"):"Episode not mapped";
         const offline=Boolean(video.offlinePath),mapLabel=mapped.animeTitle?"Mapped to "+mapped.animeTitle+" · "+epLabel:"Choose a BitAnime catalog title to show its original poster";
         return '<article class="tg-cloud-episode" data-tg-row="'+id+'"><div class="tg-cloud-episode-title">'+esc(name)+'</div>'+
           '<div class="tg-cloud-episode-meta">'+esc(epLabel)+' · '+duration(video.duration)+' · '+bytes(video.size)+'</div>'+
@@ -219,6 +224,7 @@
           '<div class="tg-progress"><span id="tgProgressBar'+id+'"></span></div>'+
           '<div class="tg-progress-text" id="tgProgressText'+id+'">'+(offline?'Saved offline on this phone · '+bytes(video.size):'Cloud only · streams when played')+'</div>'+
           '<div class="tg-map"><input type="text" list="tgAnimeSuggestions" data-tg-title="'+id+'" aria-label="Anime title for mapping" placeholder="Choose BitAnime catalog title" autocomplete="off" value="'+esc(mapped.animeTitle)+'">'+
+          '<select data-tg-kind="'+id+'" aria-label="Content type"><option value="season"'+(mapped.kind==="season"?" selected":"")+'>Season / Episode</option><option value="special"'+(mapped.kind==="special"?" selected":"")+'>Special episode</option><option value="movie"'+(mapped.kind==="movie"?" selected":"")+'>Movie</option></select>'+
           '<input type="number" min="1" max="99" data-tg-season="'+id+'" aria-label="Season number" placeholder="Season" value="'+esc(mapped.season)+'">'+
           '<input type="number" min="1" max="9999" data-tg-episode="'+id+'" aria-label="Episode number" placeholder="Episode" value="'+(mapped.episode||"")+'">'+
           '<button type="button" class="tg-map-save" data-tg-map="'+id+'">Save anime / season / episode mapping</button>'+
@@ -392,14 +398,15 @@
       const id=Number(mapButton.dataset.tgMap),title=$("tgVideoList").querySelector('[data-tg-title="'+id+'"]').value.trim();
       const season=Number($("tgVideoList").querySelector('[data-tg-season="'+id+'"]').value||1);
       const episode=Number($("tgVideoList").querySelector('[data-tg-episode="'+id+'"]').value||0);
-      if(!title||season<1||episode<1){$("tgMapState"+id).textContent="Enter an anime title, season, and episode.";return;}
+      const kind=$("tgVideoList").querySelector('[data-tg-kind="'+id+'"]').value||"season";
+      if(!title||season<1||(kind!=="movie"&&episode<1)){ $("tgMapState"+id).textContent="Enter an anime title, season, and episode number (movies can use Episode 1).";return;}
       const mappings=readMaps(),catalogMatch=resolveCatalogAnime(title,season);
       if(!catalogMatch){
         $("tgMapState"+id).textContent="Choose an exact BitAnime catalog title from the suggestions.";
         refreshAnimeSuggestions(title);
         return;
       }
-      mappings[String(id)]={animeTitle:catalogMatch.title,season,episode,fileId:id,animeId:catalogMatch.id,updatedAt:Date.now()};
+      mappings[String(id)]={animeTitle:catalogMatch.title,season,episode:episode||1,kind,fileId:id,animeId:catalogMatch.id,updatedAt:Date.now()};
       try{localStorage.setItem(MAP_KEY,JSON.stringify(mappings));}catch(_){}
       if(typeof window.__BitAnimeTelegramSyncCloud==="function"){try{window.__BitAnimeTelegramSyncCloud(videos);}catch(_){}}
       renderVideos();

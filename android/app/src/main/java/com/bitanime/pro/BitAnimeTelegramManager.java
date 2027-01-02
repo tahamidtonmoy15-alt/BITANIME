@@ -605,8 +605,21 @@ public final class BitAnimeTelegramManager {
             long documentBytes = Math.max(document.document.size, document.document.expectedSize);
             boolean knownVideoExtension = extensionProbe.matches("(?s).*\\.(mp4|m4v|mkv|webm|mov|avi|3gp|ts)$");
             boolean knownNonVideoExtension = extensionProbe.matches("(?s).*\\.(pdf|jpe?g|png|gif|webp|bmp|svg|mp3|m4a|aac|flac|wav|ogg|opus|srt|ass|ssa|vtt|sub|txt|json|xml|zip|rar|7z|tar|gz|apk|exe|docx?|xlsx?|pptx?)$");
+            boolean knownNonVideoMime = mime.startsWith("image/") || mime.startsWith("audio/")
+                    || mime.startsWith("text/") || mime.equals("application/pdf")
+                    || mime.equals("application/zip") || mime.equals("application/x-zip-compressed")
+                    || mime.equals("application/x-rar-compressed")
+                    || mime.equals("application/vnd.android.package-archive")
+                    || mime.equals("application/msword")
+                    || mime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                    || mime.equals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    || mime.equals("application/vnd.openxmlformats-officedocument.presentationml.presentation");
+            // Telegram "Send as file" may label a real video with a vendor-specific
+            // application/* MIME. The episode marker + large-file test below is the
+            // fallback, while known non-video MIME/extensions remain excluded.
             boolean genericBinaryMime = mime.isEmpty() || mime.equals("application/octet-stream")
-                    || mime.equals("binary/octet-stream") || mime.equals("application/x-download");
+                    || mime.equals("binary/octet-stream") || mime.equals("application/x-download")
+                    || (mime.startsWith("application/") && !knownNonVideoMime);
             boolean extensionlessOrBin = !extensionProbe.matches("(?s).*\\.[a-z0-9]{2,5}$") || extensionProbe.endsWith(".bin");
             boolean explicitEpisodeTag =
                     lowerName.matches("(?is).*\\bs\\s*0?\\d{1,2}[\\s._-]*e(?:p\\.?|pisode)?\\s*0?\\d{1,4}\\b.*")

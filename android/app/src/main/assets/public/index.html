@@ -1146,6 +1146,8 @@ body.is-scrolling .dl-group-poster {
 
 /* MODALS, REAL SETTINGS, SPOTLIGHT & SEARCH */
 .dialog-backdrop { position: fixed; inset: 0; z-index: 95; background: var(--overlay); display: flex; align-items: flex-end; justify-content: center; padding: 10px; overscroll-behavior: contain; }
+#trailerModal.dialog-backdrop { align-items: center; padding: max(12px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom)); }
+#trailerModal .dialog-card { max-height: calc(100dvh - 24px); }
 @media (min-width: 640px) { .dialog-backdrop { align-items: center; padding: 16px; } }
 .dialog-card { width: 100%; max-width: 560px; max-height: 92dvh; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border-hi); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.90); }
 .dialog-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: nowrap; }
@@ -2056,10 +2058,31 @@ body.detail-open .y2-chrome-shelf {
       <div class="section-head">
         <div class="section-title-group">
           <h2 class="section-title">Cloud Library</h2>
-          <span class="section-sub mono" id="cloudStatusMeta">Google Drive</span>
+          <span class="section-sub mono" id="cloudStatusMeta">Choose a cloud provider</span>
         </div>
       </div>
 
+      <div class="cloud-provider-chooser" id="cloudProviderChooser" aria-label="Choose cloud provider">
+        <button type="button" class="cloud-provider-card" data-cloud-provider="drive">
+          <span class="cloud-provider-logo cloud-provider-drive" aria-hidden="true">
+            <svg viewBox="0 0 48 48"><path fill="#34A853" d="M16 7h10l16 27H32z"/><path fill="#4285F4" d="M16 7h10L10 34H0z"/><path fill="#FBBC04" d="M0 34h32l-5 8H5z"/></svg>
+          </span>
+          <span class="cloud-provider-name">Google Drive</span>
+          <span class="cloud-provider-state" id="cloudDriveProviderState">Not connected</span>
+          <span class="cloud-provider-action">Open Drive library</span>
+        </button>
+        <button type="button" class="cloud-provider-card" data-cloud-provider="telegram">
+          <span class="cloud-provider-logo cloud-provider-telegram" aria-hidden="true">
+            <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="#229ED9"/><path fill="#fff" d="M10 23.1 36.7 12.8c1.2-.4 2.2.3 1.8 1.9l-4.5 21.1c-.3 1.5-1.2 1.8-2.4 1.1l-7.2-5.3-3.5 3.4c-.4.4-.8.7-1.5.7l.5-7.4 13.5-12.2c.6-.5-.1-.8-.8-.3L15.9 26.4l-7.1-2.2c-1.6-.5-1.6-1.6 1.2-2.7z"/></svg>
+          </span>
+          <span class="cloud-provider-name">Telegram</span>
+          <span class="cloud-provider-state" id="cloudTelegramProviderState">Checking connection…</span>
+          <span class="cloud-provider-action">Open Saved Messages</span>
+        </button>
+      </div>
+
+      <div class="cloud-provider-panel is-hidden" id="cloudTelegramProviderPanel">
+        <button type="button" class="cloud-provider-back" data-cloud-back>← All cloud providers</button>
 <div class="tg-panel box" id="telegramSavedMessagesPanel">
   <div class="tg-panel-head">
     <div class="tg-title-wrap">
@@ -2079,6 +2102,7 @@ body.detail-open .y2-chrome-shelf {
   <div class="tg-video-list" id="tgVideoList"></div>
   <datalist id="tgAnimeSuggestions"></datalist>
 </div>
+      </div>
 
 <div class="tg-modal" id="tgAuthModal" aria-hidden="true">
   <div class="tg-modal-backdrop" data-tg-close="1"></div>
@@ -2118,6 +2142,8 @@ body.detail-open .y2-chrome-shelf {
   </div>
 </div>
 
+      <div class="cloud-provider-panel is-hidden" id="cloudDriveProviderPanel">
+        <button type="button" class="cloud-provider-back" data-cloud-back>← All cloud providers</button>
       <div class="panel-box" style="margin-bottom:16px;">
         <div class="cloud-profile-hero">
           <div class="cloud-avatar-ring">
@@ -2190,7 +2216,9 @@ body.detail-open .y2-chrome-shelf {
           </div>
         </div>
       </div>
+      </div>
 
+      <div class="cloud-provider-panel is-hidden" id="cloudDriveUploadedSection">
       <div class="section-head">
         <div class="section-title-group">
           <h3 class="section-title" style="font-size:16px;">Uploaded Anime</h3>
@@ -2199,6 +2227,7 @@ body.detail-open .y2-chrome-shelf {
       </div>
       <div id="cloudCleanupNote" class="mono is-hidden" style="font-size:11px;color:var(--accent-light);padding:2px 0 8px;"></div>
       <div class="poster-grid" id="cloudGroupsGrid"></div>
+      </div>
     </section>
   </main>
 
@@ -8015,16 +8044,10 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     });
 
     const gotLive = mapped.length > 0;
-    if (!gotLive && scheduleCache.items.length === 0) {
-      const todayStr = getDateStr(0);
-      (SEED.todayFallback || []).forEach((tf) => {
-        const lib = findAnimeByIdOrTitle(null, tf.title, tf.anilistId);
-        mapped.push({ ...tf, id: lib ? lib.id : `al_${tf.anilistId}`, dateStr: todayStr, timeLabel: String(tf.timeLabel || "").replace(/\s*BDT/i, ""), poster: (lib && getAnimePoster(lib)) || lookupCachedPoster(tf.title, tf.anilistId) || "" });
-      });
-    }
-
-    scheduleCache = { items: mapped.length ? mapped : scheduleCache.items, fetchedAt: Date.now(), loading: false, isLive: gotLive };
-    if (gotLive) setJson(SCHEDULE_CACHE_KEY, { items: scheduleCache.items, fetchedAt: scheduleCache.fetchedAt, isLive: true });
+    // AniList returned a valid response with no matching schedule: show an honest
+    // empty state instead of replaying seeded or stale dates as today's releases.
+    scheduleCache = { items: mapped, fetchedAt: Date.now(), loading: false, isLive: gotLive };
+    setJson(SCHEDULE_CACHE_KEY, { items: mapped, fetchedAt: scheduleCache.fetchedAt, isLive: gotLive });
     refBtn?.classList.remove("is-spinning");
     renderNewEpisodes();
     renderHomeTrailersSection();
@@ -8287,9 +8310,10 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     (SEED.officialTrailers || []).forEach((tr, idx) => {
       if (!tr || !tr.ytId || seenYt.has(tr.ytId)) return;
       seenYt.add(tr.ytId);
-      const off = Number(tr.dayOffset || 0);
-      const dayKey = tr.upcoming ? "upcoming" : (off === 0 ? "today" : (off === 1 ? "tomorrow" : (off === -1 ? "yesterday" : "past")));
-      const dayLabel = tr.upcoming ? "Upcoming" : (off === 0 ? "Today" : (off === 1 ? "Tomorrow" : (off === -1 ? "Yesterday" : formatShortDate(off))));
+      // Curated seed entries have no verified publication timestamp. Keep them
+      // in the archive ("All") only; never mislabel them as today's releases.
+      const dayKey = "past";
+      const dayLabel = "Archive";
       pool.push({
         title: tr.title,
         sub: tr.sub || "Official Trailer",
@@ -11542,10 +11566,15 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   // F11: Cloud Tab — Profile Picture + Account Name on top, 5 buttons REMOVED, premium storage bar + visible upload queue!
     function updateCloudConnectionMeta() {
     const status=[];
-    if(document.body&&document.body.dataset.telegramConnected==="true")status.push("Telegram");
-    if(Boolean(cloudCfg.connected))status.push("Google Drive");
+    const telegramReady=Boolean(document.body&&document.body.dataset.telegramConnected==="true");
+    const driveReady=Boolean(cloudCfg.connected);
+    if(telegramReady)status.push("Telegram");
+    if(driveReady)status.push("Google Drive");
     const node=$("cloudStatusMeta");
-    if(node)node.textContent=status.length?status.join(" + ")+" connected":"Not connected";
+    if(node)node.textContent=status.length?status.join(" + ")+" connected":"Choose a cloud provider";
+    const tgState=$("cloudTelegramProviderState"),driveState=$("cloudDriveProviderState");
+    if(tgState)tgState.textContent=telegramReady?"Connected · Saved Messages ready":"Not connected";
+    if(driveState)driveState.textContent=driveReady?"Connected · Auto-sync active":"Not connected";
   }
   window.__bitAnimeUpdateCloudHeader=updateCloudConnectionMeta;
 

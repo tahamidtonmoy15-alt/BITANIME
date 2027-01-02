@@ -12,8 +12,8 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./telegram-ui.css" />
-  <title>BitAnime.pro v177.7 — Premium Anime Library · Build 265</title>
-  <meta name="description" content="BitAnime.pro v177.7 (Build 265) — Telegram catalog poster mapping, cloud-only playback, optional offline downloads, and Google Drive Cloud Sync." />
+  <title>BitAnime.pro v177.8 — Premium Anime Library · Build 266</title>
+  <meta name="description" content="BitAnime.pro v177.8 (Build 266) — Telegram catalog poster mapping, cloud-only playback, optional offline downloads, and Google Drive Cloud Sync." />
   <link rel="preconnect" href="https://graphql.anilist.co" />
   <link rel="preconnect" href="https://api.ani.zip" />
   <link rel="preconnect" href="https://api.jikan.moe" />
@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <style id="bitanimeDesignSystem">
-/* hallmark · v2.9.2 · BitAnime Obsidian Rose · v177.7 Build 265 */
+/* hallmark · v2.9.2 · BitAnime Obsidian Rose · v177.8 Build 266 */
 :root {
   --bg: #000000;
   --surface: #0D0E12;
@@ -1727,12 +1727,19 @@ body.detail-open .y2-chrome-shelf {
 }
 
   </style>
+  <style id="v1778TrailerTopScroll">
+    #trailerModal.dialog-backdrop{align-items:flex-start!important;justify-content:center!important;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px))!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch}
+    #trailerModal .dialog-card{margin:0 auto!important;max-height:calc(100svh - 20px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;overflow:hidden!important}
+    #trailerModal .dialog-head{flex:0 0 auto}
+    #trailerModal .dialog-body{flex:1 1 auto;min-height:0;max-height:calc(100svh - 220px);overflow-y:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+    @media(max-width:639px){#trailerModal .dialog-card{width:100%;max-width:100%!important;border-radius:16px}#trailerModal .dialog-body{max-height:calc(100svh - 195px)}}
+  </style>
 </head>
 <body>
   <div id="bootSplash" aria-label="Loading BitAnime.pro">
     <div class="boot-mark">B</div>
     <div class="boot-title">BitAnime.pro</div>
-    <div class="boot-ver">v177.7 · Build 265</div>
+    <div class="boot-ver">v177.8 · Build 266</div>
   </div>
   <script>/* FIX13 P8: Returning from the system file picker recreates the activity — never flash the splash on that return. */try{var __pr=JSON.parse(localStorage.getItem("bitanime_picker_return")||"null");if(__pr&&Date.now()-Number(__pr.ts||0)<900000){var __sp=document.getElementById("bootSplash");if(__sp)__sp.style.display="none";}}catch(__e){}</script>
   <div id="toast" class="is-hidden" role="status" aria-live="polite"></div>
@@ -1983,7 +1990,7 @@ body.detail-open .y2-chrome-shelf {
               <span class="v156-ft-logo">B</span>
               <div style="min-width:0;">
                 <p style="font-size:14px;font-weight:700;color:var(--text);line-height:1.2;">BitAnime <span style="color:var(--accent-light);">Studio</span></p>
-                <p class="mono" style="font-size:10.5px;color:var(--text-2);">BitAnime.pro · v177.7 (Build 265)</p>
+                <p class="mono" style="font-size:10.5px;color:var(--text-2);">BitAnime.pro · v177.8 (Build 266)</p>
               </div>
             </div>
             <button type="button" class="icon-btn" id="footerBackTopBtn" aria-label="Back to top" style="width:36px;height:36px;">
@@ -2828,7 +2835,7 @@ body.detail-open .y2-chrome-shelf {
         <div class="panel-box" style="padding:12px 14px;gap:4px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-size:13px;font-weight:700;">BitAnime.pro</span>
-            <span class="mono" style="font-size:11px;color:var(--accent-light);">v177.7 · Build 265</span>
+            <span class="mono" style="font-size:11px;color:var(--accent-light);">v177.8 · Build 266</span>
           </div>
           <div style="font-size:11px;color:var(--muted);">com.bitanime.pro · Obsidian Rose #FF4081</div>
         </div>
@@ -2963,9 +2970,9 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   "use strict";
 
   // =========================================================================
-  // 1. VERSION LOCK & BOOT MIGRATION (v177.7 · Build 265 — Telegram cloud and offline handling)
+  // 1. VERSION LOCK & BOOT MIGRATION (v177.8 · Build 266 — Telegram cloud and offline handling)
   // =========================================================================
-  const APP_VER = "v177.7";
+  const APP_VER = "v177.8";
   const APP_BUILD = "264";
   const VERSION_NAME = "177.6";
   const VERSION_CODE = 263;
@@ -2993,7 +3000,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   const HERO_LAST_LAUNCH_KEY = "bitanime_v1771_hero_last_launch_v1";
   const PLAYER_BRIGHT_KEY = "bitanime_v1756_player_brightness";
   const PLAYER_VOL_KEY = "bitanime_v1756_player_volume";
-  const SCHEDULE_CACHE_KEY = "bitanime_v1771_schedule_bdt_v2";
+  const SCHEDULE_CACHE_KEY = "bitanime_v1778_schedule_bdt_v3";
   const TRENDING_CACHE_KEY = "bitanime_v1771_trending_live_v1";
   const SEASONAL_CACHE_KEY = "bitanime_v1771_seasonal_cache_v3";
   const META_CACHE_KEY = "bitanime_v1771_meta_cache_v2";
@@ -7999,43 +8006,65 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if (scheduleCache.loading && !force) return;
     const refBtn = $("refreshTodayBtn");
     const cached = safeJson(SCHEDULE_CACHE_KEY, null);
-    if (!force && cached && Array.isArray(cached.items) && cached.items.length && (Date.now() - Number(cached.fetchedAt || 0) < 15 * 60000)) {
+    if (!force && cached && Array.isArray(cached.items) &&
+        (Date.now() - Number(cached.fetchedAt || 0) < 15 * 60000)) {
       scheduleCache = { items: cached.items, fetchedAt: cached.fetchedAt, loading: false, isLive: Boolean(cached.isLive) };
       renderNewEpisodes();
       return;
     }
 
+    const previousItems = Array.isArray(scheduleCache.items) ? scheduleCache.items.slice() : [];
+    const previousFetchedAt = Number(scheduleCache.fetchedAt || 0);
     scheduleCache.loading = true;
     refBtn?.classList.add("is-spinning");
     renderNewEpisodes();
 
     const nowSec = Math.floor(Date.now() / 1000);
-    const q = `query($s:Int,$e:Int){ Page(page:1,perPage:50){ airingSchedules(airingAt_greater:$s,airingAt_lesser:$e,sort:TIME){ airingAt episode media{ id idMal title{english romaji} format episodes seasonYear averageScore genres popularity coverImage{large extraLarge} trailer{id site} isAdult } } } }`;
-    const res = await fetchAniList(q, { s: nowSec - 2 * 86400, e: nowSec + 4 * 86400 }, 6500);
-    const raw = (res && res.data && res.data.Page && res.data.Page.airingSchedules) || [];
+    const q = "query($s:Int,$e:Int,$p:Int){ Page(page:$p,perPage:50){ pageInfo{hasNextPage} airingSchedules(airingAt_greater:$s,airingAt_lesser:$e,sort:TIME){ airingAt episode media{ id idMal title{english romaji} format episodes seasonYear averageScore genres popularity coverImage{large extraLarge} trailer{id site} isAdult } } } }";
+    const allRows = [];
+    let gotValidResponse = false, hasNextPage = true, page = 1;
+    try {
+      while (page <= 5 && hasNextPage) {
+        const res = await fetchAniList(q, { s: nowSec - 2 * 86400, e: nowSec + 4 * 86400, p: page }, 6500);
+        if (!res || !res.data || !res.data.Page || (Array.isArray(res.errors) && res.errors.length)) break;
+        gotValidResponse = true;
+        const pageData = res.data.Page;
+        const rows = Array.isArray(pageData.airingSchedules) ? pageData.airingSchedules : [];
+        allRows.push(...rows);
+        hasNextPage = Boolean(pageData.pageInfo && pageData.pageInfo.hasNextPage);
+        if (!rows.length) break;
+        page++;
+      }
+    } catch (_) {}
 
-    const seen = new Set();
-    const mapped = [];
-    raw.forEach((row) => {
-      if (!row || !row.media || row.media.isAdult) return;
+    if (!gotValidResponse) {
+      scheduleCache = { items: previousItems, fetchedAt: previousFetchedAt, loading: false, isLive: false, unavailable: true };
+      refBtn?.classList.remove("is-spinning");
+      renderNewEpisodes();
+      return;
+    }
+
+    const seen = new Set(), mapped = [];
+    allRows.forEach((row) => {
+      if (!row || !row.media || row.media.isAdult || !Number(row.airingAt)) return;
       const m = row.media;
-      const title = m.title.english || m.title.romaji || "";
+      const title = (m.title && (m.title.english || m.title.romaji)) || "";
       if (!title) return;
-      const d = new Date(row.airingAt * 1000 + 6 * 3600000);
-      const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-      const uniqKey = `${m.id}_${row.episode}_${dateStr}`;
+      const d = new Date(Number(row.airingAt) * 1000 + 6 * 3600000);
+      const dateStr = d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
+      const uniqKey = String(m.id) + "_" + String(row.episode) + "_" + dateStr;
       if (seen.has(uniqKey)) return;
       seen.add(uniqKey);
-
       const ytId = (m.trailer && m.trailer.site === "youtube") ? String(m.trailer.id) : "";
       const poster = (m.coverImage && (m.coverImage.large || m.coverImage.extraLarge)) || "";
       const itemObj = {
-        id: `al_${m.id}`, anilistId: Number(m.id), malId: Number(m.idMal || 0), title,
-        episode: Number(row.episode || 1), totalEp: Number(m.episodes || 12),
-        format: String(m.format || "TV").toUpperCase(), year: Number(m.seasonYear || getLocalNow().getFullYear()),
-        score: m.averageScore ? (m.averageScore / 10).toFixed(1) : "7.6",
-        genres: Array.isArray(m.genres) ? m.genres.slice(0, 3) : ["Action"],
-        popularity: Number(m.popularity || 3000),
+        id: "al_" + m.id, anilistId: Number(m.id), malId: Number(m.idMal || 0), title,
+        episode: Number(row.episode || 1), totalEp: Number(m.episodes || 0),
+        format: String(m.format || "TV").toUpperCase(),
+        year: Number(m.seasonYear || 0),
+        score: m.averageScore ? (m.averageScore / 10).toFixed(1) : "",
+        genres: Array.isArray(m.genres) ? m.genres.slice(0, 3) : [],
+        popularity: Number(m.popularity || 0),
         dateStr, airingAt: Number(row.airingAt), timeLabel: formatLocalTime(row.airingAt),
         poster, trailerYtId: ytId
       };
@@ -8044,11 +8073,8 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
       mapped.push(itemObj);
     });
 
-    const gotLive = mapped.length > 0;
-    // AniList returned a valid response with no matching schedule: show an honest
-    // empty state instead of replaying seeded or stale dates as today's releases.
-    scheduleCache = { items: mapped, fetchedAt: Date.now(), loading: false, isLive: gotLive };
-    setJson(SCHEDULE_CACHE_KEY, { items: mapped, fetchedAt: scheduleCache.fetchedAt, isLive: gotLive });
+    scheduleCache = { items: mapped, fetchedAt: Date.now(), loading: false, isLive: true, unavailable: false };
+    setJson(SCHEDULE_CACHE_KEY, { items: mapped, fetchedAt: scheduleCache.fetchedAt, isLive: true });
     refBtn?.classList.remove("is-spinning");
     renderNewEpisodes();
     renderHomeTrailersSection();
@@ -8084,7 +8110,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if (scheduleCache.loading && !list.length) {
       strip.innerHTML = `<div class="panel-box" style="width:100%;"><div style="font-size:13px;color:var(--text-2);">Loading live episodes…</div></div>`;
     } else if (!list.length) {
-      strip.innerHTML = `<div class="panel-box" style="width:100%;"><div style="font-size:13px;color:var(--text-2);">No episodes scheduled for this day.</div></div>`;
+      strip.innerHTML = `<div class="panel-box" style="width:100%;"><div style="font-size:13px;font-weight:700;color:var(--text);">${scheduleCache.unavailable ? "Schedule unavailable" : "Not found"}</div><div style="font-size:12px;color:var(--text-2);">${scheduleCache.unavailable ? "AniList could not be reached. Refresh when your connection is available." : "No verified AniList airing schedule exists for this Bangladesh date."}</div></div>`;
     } else {
       strip.innerHTML = list.slice(0, 24).map((it, idx) => {
         const lib = findAnimeByIdOrTitle(it.id, it.title, it.anilistId);
@@ -8283,57 +8309,23 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
   }
 
   function buildOfficialTrailersPool() {
-    const tStr = getDateStr(0);
-    const tmStr = getDateStr(1);
-    const yStr = getDateStr(-1);
-    const seenYt = new Set();
-    const pool = [];
-
-    // 1. Live airing trailers matched by actual day (Today / Tomorrow / Yesterday)
-    (scheduleCache.items || []).forEach((it) => {
-      if (!it || !it.trailerYtId || seenYt.has(it.trailerYtId)) return;
-      seenYt.add(it.trailerYtId);
-      const dayKey = it.dateStr === tStr ? "today" : (it.dateStr === tmStr ? "tomorrow" : (it.dateStr === yStr ? "yesterday" : "past"));
-      const dayLabel = dayKey === "today" ? "Today" : (dayKey === "tomorrow" ? "Tomorrow" : (dayKey === "yesterday" ? "Yesterday" : it.dateStr));
-      pool.push({
-        title: it.title,
-        sub: `Official Trailer · ${dayLabel}`,
-        ytId: it.trailerYtId,
-        dur: "PV",
-        dayKey,
-        dayLabel,
-        orderVal: dayKey === "today" ? 0 : (dayKey === "tomorrow" ? 1 : (dayKey === "yesterday" ? 2 : 3)),
-        anilistId: it.anilistId
-      });
-    });
-
-    // 2. Curated official trailers (NO viral clips!) with serial previous-day ordering
+    const seenYt = new Set(), pool = [];
+    // AniList has a trailer ID but does not return its YouTube publication date.
+    // Keep undated curated trailers in Archive; never call an airing date a trailer publish date.
     (SEED.officialTrailers || []).forEach((tr, idx) => {
       if (!tr || !tr.ytId || seenYt.has(tr.ytId)) return;
       seenYt.add(tr.ytId);
-      // Curated seed entries have no verified publication timestamp. Keep them
-      // in the archive ("All") only; never mislabel them as today's releases.
-      const dayKey = "past";
-      const dayLabel = "Archive";
       pool.push({
-        title: tr.title,
-        sub: tr.sub || "Official Trailer",
-        ytId: tr.ytId,
-        dur: tr.dur || "1:45",
-        dayKey,
-        dayLabel,
-        orderVal: 10 + idx,
-        anilistId: tr.anilistId || 0
+        title: tr.title, sub: tr.sub || "Official Trailer", ytId: tr.ytId,
+        dur: tr.dur || "PV", dayKey: "past", dayLabel: "Archive",
+        orderVal: 10 + idx, anilistId: tr.anilistId || 0
       });
     });
-
-    // 3. Live Upcoming trailers from AniList
-    (liveTrailersList || []).forEach((u, idx) => {
-      if (!u || !u.ytId || seenYt.has(u.ytId)) return;
-      seenYt.add(u.ytId);
-      pool.push({ ...u, orderVal: 100 + idx });
+    (liveTrailersList || []).forEach((item, idx) => {
+      if (!item || !item.ytId || seenYt.has(item.ytId)) return;
+      seenYt.add(item.ytId);
+      pool.push({ ...item, dayKey: "upcoming", dayLabel: "Upcoming", orderVal: 100 + idx });
     });
-
     return pool;
   }
 
@@ -12432,7 +12424,10 @@ function renderCloudTab() {
     // Dandadan) must never sit under the new title while the embed check / load is pending.
     if (iframe) { iframe.src = ""; iframe.classList.add("is-hidden"); }
     if (nfBox) nfBox.classList.add("is-hidden");
+    const trailerLayer=$("trailerModal");
+    if(trailerLayer){trailerLayer.scrollTop=0;const body=trailerLayer.querySelector(".dialog-body");if(body)body.scrollTop=0;}
     openModalLayer($("trailerModal"));
+    requestAnimationFrame(()=>{if(trailerLayer){trailerLayer.scrollTop=0;const body=trailerLayer.querySelector(".dialog-body");if(body)body.scrollTop=0;}});
 
     // Live resolve trailer ID from AniList if missing (NEVER open external YouTube/browser!)
     if (!cleanYt && navigator.onLine !== false) {

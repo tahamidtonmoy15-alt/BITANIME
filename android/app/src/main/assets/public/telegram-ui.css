@@ -96,3 +96,57 @@
 @media(max-width:380px){.cloud-provider-chooser{gap:8px}.cloud-provider-card{min-height:160px;padding:12px 7px}.cloud-provider-logo{width:52px;height:52px}}
 
 #telegramSavedMessagesPanel .tg-map select{grid-column:1/-1;width:100%;height:34px;padding:0 8px;background:#080808;color:#fff;border:1px solid #30252b;border-radius:7px;font-size:11px}
+
+
+/* v177.8 Build 266 — separate Telegram import queue and poster library */
+#telegramSavedMessagesPanel .tg-video-list{display:flex;flex-direction:column;gap:18px;min-width:0}
+#telegramSavedMessagesPanel .tg-library-section{display:flex;flex-direction:column;gap:9px;min-width:0}
+#telegramSavedMessagesPanel .tg-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 1px}
+#telegramSavedMessagesPanel .tg-section-title{font-size:13px;font-weight:850;color:var(--text,#f5f6f8)}
+#telegramSavedMessagesPanel .tg-section-sub{margin-top:3px;font-size:9px;line-height:1.4;color:var(--text-2,#a8aab4)}
+#telegramSavedMessagesPanel .tg-section-count{min-width:25px;height:25px;padding:0 7px;display:grid;place-items:center;border-radius:20px;background:var(--accent-soft,rgba(255,64,129,.12));border:1px solid var(--accent-border,rgba(255,64,129,.28));color:var(--accent-light,#ff80ab);font-size:10px;font-weight:850}
+#telegramSavedMessagesPanel .tg-import-queue{display:flex;flex-direction:column;gap:9px;min-width:0}
+#telegramSavedMessagesPanel .tg-import-card{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;padding:11px;border:1px solid var(--border-hi,rgba(255,255,255,.14));border-radius:13px;background:linear-gradient(145deg,rgba(255,255,255,.05),rgba(255,255,255,.015))}
+#telegramSavedMessagesPanel .tg-import-main{min-width:0}
+#telegramSavedMessagesPanel .tg-import-kicker{font-size:8px;font-weight:850;letter-spacing:.12em;color:var(--accent-light,#ff80ab);margin-bottom:4px}
+#telegramSavedMessagesPanel .tg-import-name{font-size:11px;font-weight:800;line-height:1.4;color:var(--text,#f5f6f8);overflow-wrap:anywhere}
+#telegramSavedMessagesPanel .tg-import-meta{font-size:9px;color:var(--text-2,#a8aab4);margin-top:4px}
+#telegramSavedMessagesPanel .tg-import-cloud-note{font-size:9px;color:var(--positive,#6ee7b7);margin-top:5px}
+#telegramSavedMessagesPanel .tg-import-actions{display:flex;gap:6px;flex-wrap:wrap}
+#telegramSavedMessagesPanel .tg-import-actions button{min-height:32px;padding:0 9px;border:1px solid var(--border-hi,rgba(255,255,255,.16));border-radius:8px;background:var(--surface-2,#15171e);color:var(--text,#f5f6f8);font-size:9px;font-weight:800}
+#telegramSavedMessagesPanel .tg-import-actions button:first-child{color:var(--accent-light,#ff80ab)}
+#telegramSavedMessagesPanel .tg-library-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:9px}
+#telegramSavedMessagesPanel .tg-poster-card{min-width:0;overflow:hidden;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:13px;background:var(--surface,#0d0e12)}
+#telegramSavedMessagesPanel .tg-poster-cover{display:grid;grid-template-rows:auto auto;gap:6px;width:100%;padding:7px;background:transparent;border:0;color:var(--text,#f5f6f8);text-align:left}
+#telegramSavedMessagesPanel .tg-poster-image{position:relative;display:block;aspect-ratio:2/3;width:100%;overflow:hidden;border-radius:8px;background:var(--surface-2,#15171e)}
+#telegramSavedMessagesPanel .tg-poster-cover-img{display:block;width:100%;height:100%;object-fit:cover}
+#telegramSavedMessagesPanel .tg-poster-placeholder{display:grid;place-items:center;width:100%;height:100%;font-size:28px;font-weight:900;color:var(--accent-light,#ff80ab);background:linear-gradient(145deg,var(--surface-2,#15171e),rgba(255,64,129,.12))}
+#telegramSavedMessagesPanel .tg-poster-title{font-size:11px;font-weight:850;line-height:1.3;min-height:28px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#telegramSavedMessagesPanel .tg-poster-count{font-size:9px;color:var(--text-2,#a8aab4)}
+#telegramSavedMessagesPanel .tg-poster-episodes{padding:0 7px 8px;max-height:none;overflow:visible}
+#telegramSavedMessagesPanel .tg-season-tabs{display:flex;gap:5px;overflow-x:auto;padding:0 0 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#telegramSavedMessagesPanel .tg-season-tabs::-webkit-scrollbar{display:none}
+#telegramSavedMessagesPanel .tg-season-tab{flex:0 0 auto;min-height:29px;padding:0 8px;border:1px solid var(--border-hi,rgba(255,255,255,.16));border-radius:8px;background:var(--surface-2,#15171e);color:var(--text-2,#a8aab4);font-size:9px;font-weight:850}
+#telegramSavedMessagesPanel .tg-season-tab.is-active{border-color:var(--accent,#ff4081);background:var(--accent-soft,rgba(255,64,129,.12));color:var(--accent-light,#ff80ab)}
+#telegramSavedMessagesPanel .tg-season-panel{display:flex;flex-direction:column;gap:7px}
+#telegramSavedMessagesPanel .tg-cloud-episode{min-width:0;padding:8px;border-top:1px solid var(--border,rgba(255,255,255,.09));border-radius:8px;background:rgba(255,255,255,.02)}
+#telegramSavedMessagesPanel .tg-cloud-episode-head{display:flex;align-items:center;justify-content:space-between;gap:7px}
+#telegramSavedMessagesPanel .tg-cloud-episode-title{font-size:10px;font-weight:850;color:var(--text,#f5f6f8)}
+#telegramSavedMessagesPanel .tg-cloud-episode-size{font-size:9px;color:var(--text-2,#a8aab4)}
+#telegramSavedMessagesPanel .tg-cloud-episode-file{margin-top:4px;font-size:9px;color:var(--text-2,#a8aab4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#telegramSavedMessagesPanel .tg-row-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+#telegramSavedMessagesPanel .tg-row-actions button{min-height:30px;padding:0 7px;border:1px solid var(--border-hi,rgba(255,255,255,.16));border-radius:8px;background:var(--surface-2,#15171e);color:var(--text,#f5f6f8);font-size:8px;font-weight:800}
+#telegramSavedMessagesPanel .tg-row-actions button:first-child{background:var(--accent,#ff4081);border-color:var(--accent,#ff4081);color:#fff}
+#telegramSavedMessagesPanel .tg-map{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,.45fr);gap:6px;margin-top:9px;padding-top:9px;border-top:1px solid var(--border,rgba(255,255,255,.09))}
+#telegramSavedMessagesPanel .tg-map label{font-size:9px;font-weight:750;color:var(--text-2,#a8aab4);align-self:end}
+#telegramSavedMessagesPanel .tg-map input,#telegramSavedMessagesPanel .tg-map select{width:100%;min-width:0;height:35px;padding:0 8px;background:var(--surface-2,#15171e);color:var(--text,#f5f6f8);border:1px solid var(--border-hi,rgba(255,255,255,.16));border-radius:8px;font-size:10px}
+#telegramSavedMessagesPanel .tg-map [data-tg-title]{grid-column:1/-1}
+#telegramSavedMessagesPanel .tg-map-number-row{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(52px,.5fr) auto minmax(52px,.5fr);align-items:center;gap:6px}
+#telegramSavedMessagesPanel .tg-map-number-row label{white-space:nowrap}
+#telegramSavedMessagesPanel .tg-map-save{grid-column:1/-1;min-height:35px;border:1px solid var(--accent,#ff4081);background:var(--accent-soft,rgba(255,64,129,.12));color:var(--accent-light,#ff80ab);border-radius:9px;font-weight:850;font-size:10px}
+#telegramSavedMessagesPanel .tg-map-state{grid-column:1/-1;font-size:9px;color:var(--text-2,#a8aab4)}
+#telegramSavedMessagesPanel .tg-section-empty{padding:13px 10px;border:1px dashed var(--border-hi,rgba(255,255,255,.16));border-radius:10px;color:var(--text-2,#a8aab4);font-size:10px;text-align:center}
+#telegramSavedMessagesPanel .tg-progress{height:4px;background:var(--surface-3,#1e212b);border-radius:8px;overflow:hidden;margin-top:8px}
+#telegramSavedMessagesPanel .tg-progress span{display:block;height:100%;width:0;background:var(--accent,#ff4081);transition:width .15s linear}
+#telegramSavedMessagesPanel .tg-progress-text{font-size:9px;color:var(--text-2,#a8aab4);margin-top:3px}
+@media(max-width:360px){#telegramSavedMessagesPanel .tg-library-grid{gap:7px}#telegramSavedMessagesPanel .tg-poster-cover{padding:5px}#telegramSavedMessagesPanel .tg-map{grid-template-columns:minmax(0,1fr) 100px}}

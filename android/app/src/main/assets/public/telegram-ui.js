@@ -33,50 +33,66 @@
     } catch (_) { return {}; }
   }
   function guessMapping(video) {
-    const parseSource=(source)=>{
-      source=String(source||"");
-      let match=source.match(/\bS(?:eason)?[\s._-]*0?(\d{1,2})[\s._-]*E(?:p(?:isode)?)?[\s._-]*0?(\d{1,4})\b/i);
-      let season=1,episode=0;
-      if(match){season=Number(match[1]||1);episode=Number(match[2]||0);}
+    const parseSource = (source) => {
+      const raw = String(source || "").replace(/[\u200B-\u200D\uFEFF]/g, " ");
+      const kind = /\b(?:movie|film|gekijouban)\b/i.test(raw) ? "movie" :
+        (/\b(?:special|ova|oad|recap)\b/i.test(raw) ? "special" : "season");
+      let match = raw.match(/\bseason[\s._-]*0?(\d{1,2})[\s._-]*(?:episode|ep(?:isode)?|e)[\s._-]*0?(\d{1,4})\b/i);
+      let season = 1, episode = 0;
+      if (match) { season = Number(match[1] || 1); episode = Number(match[2] || 0); }
       else {
-        match=source.match(/\b0?(\d{1,2})x0?(\d{1,4})\b/i);
-        if(match){season=Number(match[1]||1);episode=Number(match[2]||0);}
+        match = raw.match(/\bS(?:eason)?[\s._-]*0?(\d{1,2})[\s._-]*E(?:p(?:isode)?)?[\s._-]*0?(\d{1,4})\b/i);
+        if (match) { season = Number(match[1] || 1); episode = Number(match[2] || 0); }
         else {
-          match=source.match(/\b(?:Episode|Ep\.?|EP|E)[\s._#-]*0?(\d{1,4})\b/i);
-          if(match){episode=Number(match[1]||0);}
+          match = raw.match(/\b0?(\d{1,2})x0?(\d{1,4})\b/i);
+          if (match) { season = Number(match[1] || 1); episode = Number(match[2] || 0); }
+          else {
+            match = raw.match(/\b(?:Episode|Ep\.?|EP|E)[\s._#-]*0?(\d{1,4})\b/i);
+            if (match) episode = Number(match[1] || 0);
+          }
         }
       }
-      if(!match||!episode)return {};
-      const animeTitle=source.slice(0,match.index)
-        .replace(/^\s*\[(?!\s*S\s*0?\d{1,2}[\s._-]*E(?:p\.?|pisode)?\s*0?\d{1,4}\b)([^\[\]]*)(?:\])?/i,"$1 ")
-        .replace(/[\[\](){}]/g," ")
-        .replace(/[._-]+/g," ")
-        .replace(/\b(2160p|1080p|720p|480p|bluray|web.?dl|x264|x265|hevc|aac|mkv|mp4|multi audio|esub|hindi)\b/ig," ")
-        .replace(/\s+/g," ").trim();
-      return {animeTitle,season,episode};
+      if (kind === "movie") { season = 1; episode = 1; }
+      if (!match && kind === "special") {
+        const titleOnly = raw.replace(/\b(?:special|ova|oad|recap)\b.*$/i, "");
+        return { animeTitle: cleanTitle(titleOnly), season, episode: 1, kind };
+      }
+      if (!match || !episode) return { animeTitle: cleanTitle(raw.replace(/\b(?:2160p|1440p|1080p|720p|480p|360p|4k|uhd|hd|fhd|bluray|web.?dl|webrip|x264|x265|hevc|aac|mkv|mp4|multi audio|multi|audio|esub|hindi|english|japanese|dub|sub|dual audio)\b.*$/i, "")), season, episode: 0, kind };
+      return { animeTitle: cleanTitle(raw.slice(0, match.index)), season, episode, kind };
     };
-    const parsed=[String(video.fileName||""),String(video.caption||"")].filter(Boolean).map(parseSource);
-    const withEpisode=parsed.find(item=>Number(item.episode)>0)||{};
-    const withTitle=parsed.find(item=>String(item.animeTitle||"").trim())||{};
-    let animeTitle=String(withTitle.animeTitle||withEpisode.animeTitle||"").trim();
-    const season=Number(withEpisode.season||withTitle.season||1);
-    if(animeTitle){
-      const resolved=resolveCatalogAnime(animeTitle,season);
-      if(resolved)animeTitle=resolved.title;
-    }else{
-      const candidates=new Map();
-      videos.forEach((other)=>{
-        if(Number(other&&other.fileId||0)===Number(video&&video.fileId||0))return;
-        [String(other&&other.fileName||""),String(other&&other.caption||"")].filter(Boolean).forEach((source)=>{
-          const parsedOther=parseSource(source);
-          if(!parsedOther.animeTitle)return;
-          const resolved=resolveCatalogAnime(parsedOther.animeTitle,parsedOther.season);
-          if(resolved)candidates.set(String(resolved.id),resolved);
-        });
+    const cleanTitle = (value) => String(value || "")
+      .replace(/^\s*\[(?!\s*S\s*0?\d{1,2}[\s._-]*E(?:p\.?|pisode)?\s*0?\d{1,4}\b)([^\[\]]*)\]?/i, "$1 ")
+      .replace(/[\[\](){}]/g, " ")
+      .replace(/[._-]+/g, " ")
+      .replace(/\b(2160p|1440p|1080p|720p|480p|360p|4k|uhd|hd|fhd|bluray|web.?dl|webrip|x264|x265|hevc|aac|mkv|mp4|multi audio|multi|audio|esub|hindi|english|japanese|dub|sub|dual audio)\b/ig, " ")
+      .replace(/@\S+/g, " ")
+      .replace(/\s+/g, " ").trim();
+    const parsed = [String(video.fileName || ""), String(video.caption || "")]
+      .filter(Boolean).map(parseSource);
+    const withEpisode = parsed.find((item) => Number(item.episode) > 0) || {};
+    const withTitle = parsed.find((item) => String(item.animeTitle || "").trim()) || {};
+    let animeTitle = String(withTitle.animeTitle || withEpisode.animeTitle || "").trim();
+    const season = Math.max(1, Number(withEpisode.season || withTitle.season) || 1);
+    const kind = String((parsed.find(item => item.kind === "movie") || parsed.find(item => item.kind === "special") || {}).kind || withEpisode.kind || withTitle.kind || "season");
+    let episode = Number(withEpisode.episode || withTitle.episode || 0);
+    if (kind === "movie") episode = 1;
+    if (!animeTitle) {
+      const candidates = new Map();
+      videos.forEach((other) => {
+        if (Number(other && other.fileId || 0) === Number(video && video.fileId || 0)) return;
+        [String(other && other.fileName || ""), String(other && other.caption || "")]
+          .filter(Boolean).forEach((source) => {
+            const item = parseSource(source);
+            if (!item.animeTitle) return;
+            const resolved = resolveCatalogAnime(item.animeTitle, item.season);
+            if (resolved) candidates.set(String(resolved.id), resolved);
+          });
       });
-      if(candidates.size===1)animeTitle=Array.from(candidates.values())[0].title;
+      if (candidates.size === 1) animeTitle = Array.from(candidates.values())[0].title;
     }
-    return {animeTitle,season,episode:Number(withEpisode.episode||withTitle.episode||0)};
+    const resolved = animeTitle ? resolveCatalogAnime(animeTitle, season) : null;
+    if (resolved) animeTitle = resolved.title;
+    return { animeTitle, season, episode, kind };
   }
   function writeMessage(message, isError) {
     const node = $("tgMessage");
@@ -162,11 +178,17 @@
     return null;
   }
   function videoMapping(video) {
-    const maps=readMaps(),id=Number(video&&video.fileId||0),map=maps[String(id)]||{},detected=guessMapping(video||{});
-    return {id,map,animeTitle:String(map.animeTitle||detected.animeTitle||"").trim(),
-      season:Math.max(1,Number(map.season)||Number(detected.season)||1),
-      episode:Math.max(0,Number(map.episode)||Number(detected.episode)||0),
-      kind:String(map.kind||detected.kind||"season")};
+    const maps = readMaps();
+    const id = Number(video && video.fileId || 0);
+    const map = maps[String(id)] || {};
+    const detected = guessMapping(video || {});
+    const kind = String(map.kind || detected.kind || "season");
+    return {
+      id, map, kind,
+      animeTitle: String(map.animeTitle || detected.animeTitle || "").trim(),
+      season: kind === "movie" ? 1 : Math.max(1, Number(map.season) || Number(detected.season) || 1),
+      episode: kind === "movie" ? 1 : Math.max(0, Number(map.episode) || Number(detected.episode) || 0)
+    };
   }
 
   function refreshAnimeSuggestions(query) {
@@ -177,64 +199,103 @@
     list.innerHTML=(Array.isArray(results)?results:[]).map(item=>'<option value="'+esc(item.title||"")+'"></option>').join("");
   }
   function renderVideos() {
-    const list=$("tgVideoList"),empty=$("tgEmpty");
-    if(!list||!empty)return;
-    empty.classList.toggle("hidden",videos.length>0);
-    if(!videos.length){list.innerHTML="";return;}
-    const groups=new Map();
-    videos.forEach((video)=>{
-      const mapped=videoMapping(video);
-      const resolved=mapped.animeTitle?resolveCatalogAnime(mapped.animeTitle,mapped.season):null;
-      if(resolved)mapped.animeTitle=resolved.title;
-      const key=mapped.animeTitle?mapped.animeTitle.toLocaleLowerCase().replace(/\s+/g," ").trim():"__unmapped_"+mapped.id;
-      let group=groups.get(key);
-      if(!group){group={title:mapped.animeTitle||"Needs episode mapping",episodes:[]};groups.set(key,group);}
-      group.episodes.push({video,mapped});
+    const list = $("tgVideoList"), empty = $("tgEmpty");
+    if (!list || !empty) return;
+    empty.classList.toggle("hidden", videos.length > 0);
+    if (!videos.length) { list.innerHTML = ""; return; }
+
+    const pending = [];
+    const groups = new Map();
+    videos.forEach((video) => {
+      const mapped = videoMapping(video);
+      const anime = mapped.animeTitle ? resolveCatalogAnime(mapped.animeTitle, mapped.season) : null;
+      const explicitlyAdded = Boolean(mapped.map && mapped.map.animeTitle && (mapped.map.animeId || anime));
+      if (!explicitlyAdded || !anime) {
+        pending.push({ video, mapped });
+        return;
+      }
+      mapped.animeTitle = anime.title;
+      const key = String(anime.id || anime.title).toLocaleLowerCase().replace(/\s+/g, " ").trim();
+      let group = groups.get(key);
+      if (!group) { group = { anime, title: anime.title, episodes: [] }; groups.set(key, group); }
+      group.episodes.push({ video, mapped });
     });
+
+    const mappingForm = (video, mapped, hidden) => {
+      const id = mapped.id, kind = mapped.kind || "season";
+      const selected = (value) => kind === value ? " selected" : "";
+      return '<div class="tg-map'+(hidden?' hidden':'')+'" data-tg-map-form="'+id+'">'+
+        '<label for="tgTitle'+id+'">Anime title</label>'+
+        '<input id="tgTitle'+id+'" type="text" list="tgAnimeSuggestions" data-tg-title="'+id+'" aria-label="Anime title" placeholder="Type or select a BitAnime catalogue title" autocomplete="off" value="'+esc(mapped.map.animeTitle||mapped.animeTitle||'')+'">'+
+        '<label for="tgKind'+id+'">Content type</label>'+
+        '<select id="tgKind'+id+'" data-tg-kind="'+id+'" aria-label="Content type">'+
+        '<option value="season"'+selected("season")+'>TV Season / Episode</option>'+
+        '<option value="special"'+selected("special")+'>Special / OVA</option>'+
+        '<option value="movie"'+selected("movie")+'>Movie</option></select>'+
+        '<div class="tg-map-number-row"><label for="tgSeason'+id+'">Season</label><input id="tgSeason'+id+'" type="number" min="1" max="99" data-tg-season="'+id+'" aria-label="Season" placeholder="1" value="'+esc(kind==="movie"?1:mapped.season||1)+'">'+
+        '<label for="tgEpisode'+id+'">Episode</label><input id="tgEpisode'+id+'" type="number" min="1" max="9999" data-tg-episode="'+id+'" aria-label="Episode" placeholder="1" value="'+esc(kind==="movie"?1:mapped.episode||'')+'"></div>'+
+        '<button type="button" class="tg-map-save" data-tg-map="'+id+'">Add to Uploaded Anime</button>'+
+        '<span class="tg-map-state" id="tgMapState'+id+'"></span></div>';
+    };
+
+    const pendingMarkup = pending.length ? pending.map(({video,mapped}) => {
+      const id=mapped.id,name=String(video.fileName||("Telegram file "+id));
+      const date=Number(video.messageDate||0)>0?new Date(Number(video.messageDate)*1000).toLocaleDateString():"";
+      const meta=[bytes(video.size),duration(video.duration),date].filter(Boolean).join(" · ");
+      return '<article class="tg-import-card" data-tg-row="'+id+'">'+
+        '<div class="tg-import-main"><div class="tg-import-kicker">NOT ADDED YET</div><div class="tg-import-name" title="'+esc(name)+'">'+esc(name)+'</div>'+
+        '<div class="tg-import-meta">'+esc(meta)+'</div>'+
+        '<div class="tg-import-cloud-note">Saved in Telegram · cloud only · not stored on this phone</div></div>'+
+        '<div class="tg-import-actions"><button type="button" data-tg-download="'+id+'">Download to phone</button><button type="button" data-tg-delete="'+id+'">Delete from Telegram</button></div>'+
+        mappingForm(video,mapped,false)+'</article>';
+    }).join("") : '<div class="tg-section-empty">No files waiting to be organized.</div>';
+
     let groupIndex=0;
-    const orderedGroups=Array.from(groups.values()).sort((a,b)=>{
-      const au=a.title==="Needs episode mapping"?0:1,bu=b.title==="Needs episode mapping"?0:1;
-      return au-bu||a.title.localeCompare(b.title);
-    });
-    list.innerHTML=orderedGroups.map((group)=>{
+    const libraryMarkup=Array.from(groups.values()).map((group) => {
       group.episodes.sort((a,b)=>{
-        const seasonDelta=Number(a.mapped.season||1)-Number(b.mapped.season||1);
-        if(seasonDelta)return seasonDelta;
-        const aEp=Number(a.mapped.episode||0),bEp=Number(b.mapped.episode||0);
-        if(aEp&&bEp&&aEp!==bEp)return aEp-bEp;
-        if(aEp&&!bEp)return -1;
-        if(!aEp&&bEp)return 1;
-        return Number(a.video.messageDate||0)-Number(b.video.messageDate||0);
+        const kindRank=(value)=>value==="movie"?0:value==="special"?1:2;
+        const kr=kindRank(a.mapped.kind)-kindRank(b.mapped.kind);
+        return kr || Number(a.mapped.season||1)-Number(b.mapped.season||1) || Number(a.mapped.episode||1)-Number(b.mapped.episode||1);
       });
-      const first=group.episodes[0];
-      const libraryAnime=resolveCatalogAnime(group.title==="Needs episode mapping"?"":group.title,first.mapped.season);
-      const poster=libraryAnime&&(/^https?:\/\//i.test(String(libraryAnime.poster||""))||/^data:image\//i.test(String(libraryAnime.poster||"")))?String(libraryAnime.poster):
-        (first.video.thumbnailDataBase64?"data:image/jpeg;base64,"+String(first.video.thumbnailDataBase64).replace(/[^A-Za-z0-9+/=]/g,""):"");
-      const cover=poster?'<img class="tg-poster-cover-img" alt="'+esc(group.title)+'" src="'+esc(poster)+'">':'<div class="tg-poster-placeholder">▶</div>';
+      const poster=group.anime&&(/^https?:\/\//i.test(String(group.anime.poster||""))||/^data:image\//i.test(String(group.anime.poster||"")))?String(group.anime.poster):"";
+      const cover=poster?'<img class="tg-poster-cover-img" alt="'+esc(group.title)+'" src="'+esc(poster)+'">':'<div class="tg-poster-placeholder">'+esc(String(group.title||"A").slice(0,1).toUpperCase())+'</div>';
       const gi=groupIndex++;
-      const rows=group.episodes.map(({video,mapped})=>{
-        const id=mapped.id,name=String(video.fileName||("Telegram video "+id));
-        const epLabel=mapped.kind==="movie"?"Movie":mapped.kind==="special"?"Special · S"+String(mapped.season).padStart(2,"0")+" · EP "+String(mapped.episode||0).padStart(2,"0"):mapped.episode?"S"+String(mapped.season).padStart(2,"0")+" · EP "+String(mapped.episode).padStart(2,"0"):"Episode not mapped";
-        const offline=Boolean(video.offlinePath),mapLabel=mapped.animeTitle?"Mapped to "+mapped.animeTitle+" · "+epLabel:"Choose a BitAnime catalog title to show its original poster";
-        return '<article class="tg-cloud-episode" data-tg-row="'+id+'"><div class="tg-cloud-episode-title">'+esc(name)+'</div>'+
-          '<div class="tg-cloud-episode-meta">'+esc(epLabel)+' · '+duration(video.duration)+' · '+bytes(video.size)+'</div>'+
-          '<div class="tg-row-actions"><button type="button" data-tg-play="'+id+'">Play in BitAnime</button>'+
-          (offline?'<button type="button" data-tg-offline-delete="'+id+'">Delete local copy</button>':'<button type="button" data-tg-download="'+id+'">Download to phone</button>')+
-          '<button type="button" data-tg-delete="'+id+'">Delete from Telegram</button></div>'+
-          '<div class="tg-progress"><span id="tgProgressBar'+id+'"></span></div>'+
-          '<div class="tg-progress-text" id="tgProgressText'+id+'">'+(offline?'Saved offline on this phone · '+bytes(video.size):'Cloud only · streams when played')+'</div>'+
-          '<div class="tg-map"><input type="text" list="tgAnimeSuggestions" data-tg-title="'+id+'" aria-label="Anime title for mapping" placeholder="Choose BitAnime catalog title" autocomplete="off" value="'+esc(mapped.animeTitle)+'">'+
-          '<select data-tg-kind="'+id+'" aria-label="Content type"><option value="season"'+(mapped.kind==="season"?" selected":"")+'>Season / Episode</option><option value="special"'+(mapped.kind==="special"?" selected":"")+'>Special episode</option><option value="movie"'+(mapped.kind==="movie"?" selected":"")+'>Movie</option></select>'+
-          '<input type="number" min="1" max="99" data-tg-season="'+id+'" aria-label="Season number" placeholder="Season" value="'+esc(mapped.season)+'">'+
-          '<input type="number" min="1" max="9999" data-tg-episode="'+id+'" aria-label="Episode number" placeholder="Episode" value="'+(mapped.episode||"")+'">'+
-          '<button type="button" class="tg-map-save" data-tg-map="'+id+'">Save anime / season / episode mapping</button>'+
-          '<span class="tg-map-state" id="tgMapState'+id+'">'+esc(mapLabel)+'</span></div></article>';
+      const buckets=new Map();
+      group.episodes.forEach((entry)=>{
+        const key=entry.mapped.kind==="movie"?"movie":entry.mapped.kind==="special"?"special":"season-"+entry.mapped.season;
+        const label=key==="movie"?"Movie":key==="special"?"Specials":"Season "+entry.mapped.season;
+        if(!buckets.has(key))buckets.set(key,{key,label,items:[]});
+        buckets.get(key).items.push(entry);
+      });
+      const seasons=Array.from(buckets.values());
+      const tabs=seasons.map((s,i)=>'<button type="button" class="tg-season-tab'+(i===0?' is-active':'')+'" data-tg-season-tab="'+gi+'" data-tg-season-key="'+esc(s.key)+'">'+esc(s.label)+'</button>').join("");
+      const panels=seasons.map((s,i)=>{
+        const rows=s.items.map(({video,mapped})=>{
+          const id=mapped.id,name=String(video.fileName||("Telegram file "+id));
+          const label=mapped.kind==="movie"?"Movie":mapped.kind==="special"?"Special · EP "+String(mapped.episode||1).padStart(2,"0"):"EP "+String(mapped.episode||1).padStart(2,"0");
+          const offline=Boolean(video.offlinePath);
+          return '<article class="tg-cloud-episode" data-tg-row="'+id+'"><div class="tg-cloud-episode-head"><div class="tg-cloud-episode-title">'+esc(label)+'</div><div class="tg-cloud-episode-size">'+esc(bytes(video.size))+'</div></div>'+
+            '<div class="tg-cloud-episode-file" title="'+esc(name)+'">'+esc(name)+'</div>'+
+            '<div class="tg-row-actions"><button type="button" data-tg-play="'+id+'">Play in BitAnime</button>'+
+            (offline?'<button type="button" data-tg-offline-delete="'+id+'">Delete offline copy</button>':'<button type="button" data-tg-download="'+id+'">Download to phone</button>')+
+            '<button type="button" data-tg-edit="'+id+'">Edit mapping</button><button type="button" data-tg-delete="'+id+'">Delete from Telegram</button></div>'+
+            '<div class="tg-progress"><span id="tgProgressBar'+id+'"></span></div>'+
+            '<div class="tg-progress-text" id="tgProgressText'+id+'">'+(offline?'Saved offline on this phone · '+bytes(video.size):'Cloud only · streams when played')+'</div>'+
+            mappingForm(video,mapped,true)+'</article>';
+        }).join("");
+        return '<div class="tg-season-panel'+(i===0?'':' hidden')+'" data-tg-season-panel="'+gi+'" data-tg-season-key="'+esc(s.key)+'">'+rows+'</div>';
       }).join("");
-      return '<article class="tg-poster-card"><button type="button" class="tg-poster-cover" data-tg-group-toggle="'+gi+'" aria-expanded="false">'+
-        '<span class="tg-poster-image">'+cover+'</span><span class="tg-poster-title">'+esc(group.title)+'</span>'+
-        '<span class="tg-poster-count">'+group.episodes.length+' saved episode'+(group.episodes.length===1?'':'s')+'</span>'+
-        '</button><div class="tg-poster-episodes hidden" data-tg-group-panel="'+gi+'">'+rows+'</div></article>';
+      return '<article class="tg-poster-card"><button type="button" class="tg-poster-cover" data-tg-group-toggle="'+gi+'" aria-expanded="false"><span class="tg-poster-image">'+cover+'</span>'+
+        '<span class="tg-poster-title">'+esc(group.title)+'</span><span class="tg-poster-count">'+group.episodes.length+' mapped item'+(group.episodes.length===1?'':'s')+'</span></button>'+
+        '<div class="tg-poster-episodes hidden" data-tg-group-panel="'+gi+'"><div class="tg-season-tabs">'+tabs+'</div>'+panels+'</div></article>';
     }).join("");
+
+    list.innerHTML=
+      '<section class="tg-library-section"><div class="tg-section-head"><div><div class="tg-section-title">Files to organize</div><div class="tg-section-sub">New Saved Messages videos and send-as-file documents</div></div><span class="tg-section-count">'+pending.length+'</span></div>'+
+      '<div class="tg-import-queue">'+pendingMarkup+'</div></section>'+
+      '<section class="tg-library-section"><div class="tg-section-head"><div><div class="tg-section-title">Uploaded Anime</div><div class="tg-section-sub">Catalogue posters · seasons · movies · specials</div></div><span class="tg-section-count">'+groups.size+'</span></div>'+
+      (libraryMarkup?'<div class="tg-library-grid">'+libraryMarkup+'</div>':'<div class="tg-section-empty">No anime has been added yet. Select a file above, set its title and episode type, then add it here.</div>')+
+      '</section>';
   }
   function fetchVideos() {
     const b = bridge();
@@ -361,6 +422,21 @@
       if(panel){const open=panel.classList.toggle("hidden")===false;groupToggle.setAttribute("aria-expanded",open?"true":"false");}
       return;
     }
+    const seasonTab=event.target.closest("[data-tg-season-tab]");
+    if(seasonTab){
+      const card=seasonTab.closest(".tg-poster-episodes"),key=seasonTab.dataset.tgSeasonKey;
+      if(card){
+        card.querySelectorAll("[data-tg-season-tab]").forEach(el=>el.classList.toggle("is-active",el===seasonTab));
+        card.querySelectorAll("[data-tg-season-panel]").forEach(el=>el.classList.toggle("hidden",el.dataset.tgSeasonKey!==key));
+      }
+      return;
+    }
+    const edit=event.target.closest("[data-tg-edit]");
+    if(edit){
+      const row=edit.closest("[data-tg-row]"),form=row&&row.querySelector("[data-tg-map-form]");
+      if(form)form.classList.toggle("hidden");
+      return;
+    }
     const play=event.target.closest("[data-tg-play]"),download=event.target.closest("[data-tg-download]");
     const deleteSaved=event.target.closest("[data-tg-delete]"),deleteOffline=event.target.closest("[data-tg-offline-delete]");
     const mapButton=event.target.closest("[data-tg-map]"),b=bridge();
@@ -371,20 +447,20 @@
         if(mapped.animeTitle&&mapped.episode>0&&typeof window.__BitAnimeTelegramOpenEpisode==="function"){
           try{opened=window.__BitAnimeTelegramOpenEpisode(id,mapped.animeTitle,mapped.season,mapped.episode)===true;}catch(_){}
         }
-        if(!opened)writeMessage("This episode is not linked to a BitAnime anime/season/episode yet. Save its mapping, then play it from the anime detail page.",true);
+        if(!opened)writeMessage("This file is not linked to a BitAnime anime and episode yet. Add or edit its mapping first.",true);
       }
     }else if(download){
       const id=Number(download.dataset.tgDownload),video=videos.find(item=>Number(item.fileId)===id);
       if(b&&video){
-        if(!confirm("Download this full episode to this phone for offline viewing? This uses app storage. Cancel keeps it cloud-only."))return;
+        if(!confirm("Download this full file to this phone for offline viewing? This uses app storage. Cancel keeps it cloud-only."))return;
         writeMessage("Downloading an offline copy to this device…",false);
         b.telegramDownloadVideo(id,video.fileName||"Telegram video");
       }
     }else if(deleteSaved){
       const id=Number(deleteSaved.dataset.tgDelete),video=videos.find(item=>Number(item.fileId)===id);
       if(!video||!b||typeof b.telegramDeleteSavedMessage!=="function")return;
-      if(!confirm("Delete this message from Telegram Saved Messages? It will be removed from the cloud for this account."))return;
-      if(b.telegramDeleteSavedMessage(Number(video.messageId||0),id)!==false)writeMessage("Deleting the episode from Telegram Saved Messages…",false);
+      if(!confirm("Delete this message from Telegram Saved Messages? The cloud message will be removed for this account."))return;
+      if(b.telegramDeleteSavedMessage(Number(video.messageId||0),id)!==false)writeMessage("Deleting the file from Telegram Saved Messages…",false);
     }else if(deleteOffline){
       const id=Number(deleteOffline.dataset.tgOfflineDelete),video=videos.find(item=>Number(item.fileId)===id);
       if(!video||!b||typeof b.telegramDeleteOfflineCopy!=="function")return;
@@ -395,22 +471,23 @@
         writeMessage("Local offline copy deleted. The Telegram cloud message is unchanged.",false);
       }
     }else if(mapButton){
-      const id=Number(mapButton.dataset.tgMap),title=$("tgVideoList").querySelector('[data-tg-title="'+id+'"]').value.trim();
-      const season=Number($("tgVideoList").querySelector('[data-tg-season="'+id+'"]').value||1);
-      const episode=Number($("tgVideoList").querySelector('[data-tg-episode="'+id+'"]').value||0);
-      const kind=$("tgVideoList").querySelector('[data-tg-kind="'+id+'"]').value||"season";
-      if(!title||season<1||(kind!=="movie"&&episode<1)){ $("tgMapState"+id).textContent="Enter an anime title, season, and episode number (movies can use Episode 1).";return;}
-      const mappings=readMaps(),catalogMatch=resolveCatalogAnime(title,season);
-      if(!catalogMatch){
-        $("tgMapState"+id).textContent="Choose an exact BitAnime catalog title from the suggestions.";
-        refreshAnimeSuggestions(title);
-        return;
-      }
-      mappings[String(id)]={animeTitle:catalogMatch.title,season,episode:episode||1,kind,fileId:id,animeId:catalogMatch.id,updatedAt:Date.now()};
-      try{localStorage.setItem(MAP_KEY,JSON.stringify(mappings));}catch(_){}
+      const id=Number(mapButton.dataset.tgMap),row=mapButton.closest("[data-tg-row]");
+      const title=String(row&&row.querySelector('[data-tg-title="'+id+'"]').value||"").trim();
+      const kind=String(row&&row.querySelector('[data-tg-kind="'+id+'"]').value||"season");
+      const season=kind==="movie"?1:Math.max(1,Number(row&&row.querySelector('[data-tg-season="'+id+'"]').value)||1);
+      const episode=kind==="movie"?1:Math.max(1,Number(row&&row.querySelector('[data-tg-episode="'+id+'"]').value)||0);
+      const state=$("tgMapState"+id);
+      if(!title){if(state)state.textContent="Enter an anime title.";return;}
+      if(kind!=="movie"&&episode<1){if(state)state.textContent="Enter an episode number.";return;}
+      const catalogMatch=resolveCatalogAnime(title,season);
+      if(!catalogMatch){if(state)state.textContent="Choose an exact BitAnime catalogue title from the suggestions.";refreshAnimeSuggestions(title);return;}
+      const mappings=readMaps();
+      mappings[String(id)]={animeTitle:catalogMatch.title,season,episode,fileId:id,kind,animeId:catalogMatch.id,updatedAt:Date.now()};
+      try{localStorage.setItem(MAP_KEY,JSON.stringify(mappings));}
+      catch(_){if(state)state.textContent="Could not save this mapping on the device.";return;}
       if(typeof window.__BitAnimeTelegramSyncCloud==="function"){try{window.__BitAnimeTelegramSyncCloud(videos);}catch(_){}}
       renderVideos();
-      writeMessage(catalogMatch?"Episode mapped to the BitAnime library.":"Episode mapping saved on this device.",false);
+      writeMessage("Added to Uploaded Anime: "+catalogMatch.title,false);
     }
   });
   $("tgClearLocalBtn").addEventListener("click",function(){

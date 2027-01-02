@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v177.7 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v177.8 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
           - 'false'
           - 'true'
   push:
-    branches: [ main, master, feature/telegram-v177.2-build260, feature/cloud-provider-switch-v177.7-build265 ]
+    branches: [ main, master, feature/telegram-v177.2-build260, feature/cloud-provider-switch-v177.8-build265 ]
     paths:
       - 'BitAnime_Pro_v15*_GitHub_APK_Complete*.zip'
       - 'android/**'
@@ -2066,7 +2066,7 @@ jobs:
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Verify Telegram Saved Messages integration
+      - name: Verify Telegram Saved Messages integration · v177.8 Build 266
         shell: bash
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID || vars.TELEGRAM_API_ID }}
@@ -2106,6 +2106,14 @@ jobs:
           grep -Fq 'id="cloudProviderChooser"' android/app/src/main/assets/public/index.html
           grep -Fq 'id="cloudTelegramProviderPanel"' android/app/src/main/assets/public/index.html
           grep -Fq 'id="cloudDriveProviderPanel"' android/app/src/main/assets/public/index.html
+          grep -Fq 'Files to organize' android/app/src/main/assets/public/telegram-ui.js
+          grep -Fq 'Uploaded Anime' android/app/src/main/assets/public/telegram-ui.js
+          grep -Fq 'data-tg-season-tab' android/app/src/main/assets/public/telegram-ui.js
+          grep -Fq 'data-tg-edit' android/app/src/main/assets/public/telegram-ui.js
+          grep -Fq 'pageInfo{hasNextPage}' android/app/src/main/assets/public/index.html
+          grep -Fq 'AniList has a trailer ID but does not return its YouTube publication date' android/app/src/main/assets/public/index.html
+          grep -Fq '#trailerModal.dialog-backdrop{align-items:flex-start' android/app/src/main/assets/public/index.html
+          grep -Fq 'if (knownNonVideoMime || knownNonVideoExtension)' android/app/src/main/java/com/bitanime/pro/BitAnimeTelegramManager.java
           grep -Fq 'knownNonVideoMime' android/app/src/main/java/com/bitanime/pro/BitAnimeTelegramManager.java
           grep -Fq '#trailerModal.dialog-backdrop' android/app/src/main/assets/public/index.html
           grep -Fq 'Connected. Loading videos and video files' android/app/src/main/assets/public/telegram-ui.js
@@ -2314,7 +2322,7 @@ jobs:
             "apkSizeBytes": ${APK_BYTES},
             "sha256": "${APK_SHA256}",
             "releaseNotes": [
-              "BitAnime Pro v177.7 (Build 265): Fixes Telegram Saved Messages sent-as-file video detection (including large extensionless episode-tagged Documents), preserves leading [Sxx-Eyy] tags, safely infers title-less episodes only when one catalogue anime is unambiguous in the refresh batch, groups and sorts episodes by season/episode, routes mapped playback through the shared anime detail player, minimizes native playback when switching app tabs, and shows combined Telegram/Google Drive connection status. Google Drive, Telegram QR login/session, cloud-first streaming, explicit offline downloads, package, signing key, and app data compatibility are preserved."
+              "BitAnime Pro v177.8 (Build 266): Fixes Telegram Saved Messages sent-as-file video detection (including large extensionless episode-tagged Documents), preserves leading [Sxx-Eyy] tags, safely infers title-less episodes only when one catalogue anime is unambiguous in the refresh batch, groups and sorts episodes by season/episode, routes mapped playback through the shared anime detail player, minimizes native playback when switching app tabs, and shows combined Telegram/Google Drive connection status. Google Drive, Telegram QR login/session, cloud-first streaming, explicit offline downloads, package, signing key, and app data compatibility are preserved."
             ],
             "minimumSupportedVersionCode": 94,
             "mandatory": false,

@@ -631,6 +631,9 @@ public final class BitAnimeTelegramManager {
             boolean taggedLargeVideo = genericBinaryMime && extensionlessOrBin && !knownNonVideoExtension
                     && explicitEpisodeTag && documentBytes >= 8L * 1024L * 1024L;
             boolean knownVideoMime = mime.startsWith("video/") || mime.equals("application/x-matroska");
+            if (knownNonVideoMime || knownNonVideoExtension) {
+                return null;
+            }
             if (!knownVideoMime && !knownVideoExtension && !taggedLargeVideo) {
                 return null;
             }

@@ -11577,6 +11577,7 @@ window.__BITANIME_SEED__ = {"catalog":[{"id":"seed_demon_slayer","title":"Demon 
     if(driveState)driveState.textContent=driveReady?"Connected · Auto-sync active":"Not connected";
   }
   window.__bitAnimeUpdateCloudHeader=updateCloudConnectionMeta;
+  window.__bitAnimeDriveConnected=()=>Boolean(cloudCfg.connected);
 
 function renderCloudTab() {
     const isConn = Boolean(cloudCfg.connected);

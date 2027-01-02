@@ -636,7 +636,7 @@ public final class BitAnimeTelegramManager {
             }
             mediaFile = document.document;
             fileName = name;
-            mimeType = mime.isEmpty() || mime.equals("application/octet-stream") ? "video/mp4" : mime;
+            mimeType = knownVideoMime ? mime : "video/mp4";
             caption = captionText;
             thumbnail = document.thumbnail;
             if (document.minithumbnail != null && document.minithumbnail.data != null) {
